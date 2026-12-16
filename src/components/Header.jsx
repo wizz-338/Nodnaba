@@ -120,6 +120,20 @@ export default function Header({ page = 'main' }) {
                     </span>
                   </a>
                 ))}
+                <a href={GAMES.mordy.href} tabIndex={open && gameOpen ? 0 : -1} onClick={() => setOpen(false)}>
+                  <span className="menu__n mono">└</span>
+                  <span className="menu__colony">
+                    <span className="glitch" data-text={GAMES.mordy.title}>
+                      {GAMES.mordy.title}
+                    </span>
+                    <span className="menu__demo">
+                      <span className="glitch" data-text="(DEMO)">(DEMO)</span>
+                    </span>
+                    <span className="menu__platform mono">
+                      {GAMES.mordy.subtitle} · {GAMES.mordy.platform}
+                    </span>
+                  </span>
+                </a>
               </div>
             </div>
           </li>

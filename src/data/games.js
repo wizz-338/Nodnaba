@@ -16,4 +16,13 @@ export const GAMES = {
     href: MANO_SURVIVOR_PC_HASH,
     platform: 'PC 전용 16:9',
   },
+  // MORDY: Endless Hunt — a page of its own (games/mordy/, Three.js), so
+  // its link is a real address, not a hash route
+  mordy: {
+    title: 'MORDY',
+    subtitle: 'ENDLESS HUNT',
+    demo: true,
+    href: './games/mordy/',
+    platform: '모바일 · PC',
+  },
 }

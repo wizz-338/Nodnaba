@@ -11,15 +11,20 @@
     "test:colony": "node scripts/colony-test.mjs && node scripts/colony-sim-check.mjs",
     "test:survivor": "node scripts/survivor-test.mjs",
     "balance:survivor": "node scripts/survivor-campaign.mjs",
-    "sim:survivor": "node scripts/survivor-sims.mjs"
+    "sim:survivor": "node scripts/survivor-sims.mjs",
+    "typecheck:mordy": "tsc -p games/mordy/tsconfig.json"
   },
   "dependencies": {
+    "@fontsource/jua": "5.2.5",
     "@supabase/supabase-js": "^2.117.3",
     "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "react-dom": "^18.3.1",
+    "three": "0.186.0"
   },
   "devDependencies": {
+    "@types/three": "0.186.0",
     "@vitejs/plugin-react": "^4.3.4",
+    "typescript": "5.9.3",
     "vite": "^5.4.11"
   }
 }
