@@ -8,8 +8,9 @@ export default defineConfig({
   base: './',
   build: {
     rollupOptions: {
-      // check.html is the developer-only Supabase self-test page
-      input: { main: 'index.html', check: 'check.html' },
+      // check.html is the developer-only Supabase self-test page;
+      // games/mordy/ is MORDY: Endless Hunt, a page of its own (Three.js)
+      input: { main: 'index.html', check: 'check.html', mordy: 'games/mordy/index.html' },
     },
   },
 })
