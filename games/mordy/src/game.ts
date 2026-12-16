@@ -1,12 +1,15 @@
 // The game: Mordy, her toys, every target, bosses' attacks, growth, camera.
 import * as THREE from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import {
   PLAYER, TARGETS, TargetDef, WEAPONS, WeaponId, StatKey, STAT_INFO, MAX_SLOTS, MAX_WEAPON_LV,
   levelMult, levelRange, levelSize, upgradeCost, hitDamage, hurtDamage, SEALS_NEEDED, ZONES, ZoneId,
 } from './config'
 import { World, GATES, START, GateSpot } from './world'
 import { buildMordy, buildTarget, buildWeapon, MordyRig, Model, G } from './models'
-import { Particles, Orbs, Rings, Arcs, Floaters } from './fx'
+import { Particles, Orbs, Rings, Arcs, Floaters, Trails, Stars, setGround } from './fx'
+import { OCC } from './shaders'
+import { ico } from './icons'
 import { sfx } from './audio'
 import { SaveData, Settings, writeSave } from './save'
 import { Input } from './input'
@@ -56,6 +59,8 @@ class WeaponInst {
   id: WeaponId; slot: number; lv: number
   group: THREE.Group
   glow: THREE.MeshLambertMaterial[]
+  tiers: THREE.Object3D[][] = []
+  spin?: THREE.Object3D
   cd = 0
   striking = false
   t = 0; dur = 0.2
@@ -70,7 +75,7 @@ class WeaponInst {
   constructor(id: WeaponId, slot: number, lv: number) {
     this.id = id; this.slot = slot; this.lv = lv
     const b = buildWeapon(id)
-    this.group = b.group; this.glow = b.glow
+    this.group = b.group; this.glow = b.glow; this.tiers = b.tiers; this.spin = b.spin
   }
 }
 
@@ -84,6 +89,8 @@ export interface UIHooks {
   death(on: boolean): void
   victory(): void
   pulse(stat: StatKey): void
+  weaponGet(id: WeaponId, kind: 'new' | 'up', lv: number, note?: string): void
+  slotGot: number
 }
 
 export class Game {
@@ -100,18 +107,24 @@ export class Game {
   orbs: Orbs
   rings: Rings
   arcs: Arcs
+  trails: Trails
+  stars: Stars
   floaters: Floaters
   beads: THREE.InstancedMesh
   save: SaveData
   settings: Settings
   input: Input
   ui!: UIHooks
-  p = { x: 0, z: 0, hp: 100, angle: 0, hurtT: 99, dead: false, deadT: 0, inv: 0, atkT: 0, hitT: 0, absorbT: 0, upT: 0, moving: 0, reviveT: 0 }
+  p = { x: 0, z: 0, hp: 100, angle: 0, hurtT: 99, dead: false, deadT: 0, inv: 0, atkT: 0, atkDur: 1, atkKind: 'glove' as WeaponId, hitT: 0, absorbT: 0, upT: 0, moving: 0, reviveT: 0 }
+  // Mordy's animation state
+  an = { gait: 0, lastA: 0, turn: 0, prevMv: 0, stopT: 0, blinkT: 2, blink: 0, earT: 3, ear: 0, earSide: 1, tailA: 0, tailV: 0, tail2A: 0, flapA: 0, flapV: 0, flap2A: 0 }
   time = 0 // game seconds
   freeze = 0 // hit stop
   shakeAmp = 0
   camPos = new THREE.Vector3()
   camLook = new THREE.Vector3()
+  leadX = 0; leadZ = 0
+  camMul = 1 // dev checks only: how far out the camera sits
   hinted = new Set<string>()
   bossShown: Target | null = null
   zone: ZoneId = 'meadow'
@@ -127,8 +140,9 @@ export class Game {
     this.renderer.shadowMap.enabled = settings.shadows
     this.renderer.shadowMap.type = THREE.PCFShadowMap
     this.renderer.outputColorSpace = THREE.SRGBColorSpace
-    this.camera = new THREE.PerspectiveCamera(38, 1, 1, 160)
+    this.camera = new THREE.PerspectiveCamera(40, 1, 1, 160)
     this.world = new World()
+    setGround((x, z) => this.world.groundY(x, z))
 
     const hemi = new THREE.HemisphereLight(0xeaf6ff, 0x5a6a4a, 1.6)
     this.scene.add(hemi)
@@ -136,7 +150,8 @@ export class Game {
     this.sun.castShadow = true
     this.sun.shadow.mapSize.set(settings.quality === 'high' ? 2048 : 1024, settings.quality === 'high' ? 2048 : 1024)
     const sc = this.sun.shadow.camera
-    sc.left = -20; sc.right = 20; sc.top = 20; sc.bottom = -20; sc.near = 1; sc.far = 70
+    // only what a phone shows round her casts shadows (the shadow pass was half the draw calls)
+    sc.left = -15; sc.right = 15; sc.top = 15; sc.bottom = -15; sc.near = 1; sc.far = 60
     this.sun.shadow.bias = -0.0008
     this.scene.add(this.sun, this.sun.target)
     this.scene.fog = new THREE.Fog(0xbfe9ff, 34, 75)
@@ -145,6 +160,8 @@ export class Game {
     this.orbs = new Orbs(this.scene)
     this.rings = new Rings(this.scene)
     this.arcs = new Arcs(this.scene)
+    this.trails = new Trails(this.scene)
+    this.stars = new Stars(this.scene)
     this.floaters = new Floaters(floatRoot)
     this.beads = new THREE.InstancedMesh(G('bead', () => new THREE.OctahedronGeometry(0.06, 0)), new THREE.MeshBasicMaterial({ color: 0xffffff }), MAX_SLOTS * 9)
     this.beads.frustumCulled = false
@@ -164,7 +181,44 @@ export class Game {
   // steps of building, so the loading bar can move between them
   buildTerrain() {
     this.scene.add(this.world.buildTerrain())
+    for (const o of this.world.buildWater()) this.scene.add(o)
+    // bridges, arches and the ruins are many small parts that never move:
+    // baked into one mesh per material and 32-unit cell (fewer draw calls,
+    // still culled by cell); the turning rune ring stays as it is
+    const parts = this.world.buildStructures()
+    const buckets = new Map<string, { mat: THREE.Material; geos: THREE.BufferGeometry[]; shadow: boolean }>()
+    for (const o of parts) {
+      o.updateMatrixWorld(true)
+      const keep: THREE.Object3D[] = []
+      o.traverse((m) => {
+        if (!(m as THREE.Mesh).isMesh) return
+        let a: THREE.Object3D | null = m.parent, inRune = false
+        while (a) { if (a === this.world.rune) inRune = true; a = a.parent }
+        if (inRune) return // goes along with the rune
+        const mesh = m as THREE.Mesh
+        if (m === this.world.rune || Array.isArray(mesh.material)) { keep.push(m); return }
+        let geo = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone()
+        for (const k of Object.keys(geo.attributes)) if (k !== 'position' && k !== 'normal') geo.deleteAttribute(k)
+        geo.applyMatrix4(mesh.matrixWorld)
+        if (!geo.attributes.normal) geo.computeVertexNormals()
+        const c = new THREE.Vector3(); mesh.getWorldPosition(c)
+        const key = `${mesh.material.uuid}|${Math.floor(c.x / 32)},${Math.floor(c.z / 32)}|${mesh.castShadow}`
+        if (!buckets.has(key)) buckets.set(key, { mat: mesh.material as THREE.Material, geos: [], shadow: mesh.castShadow })
+        buckets.get(key)!.geos.push(geo)
+      })
+      if (keep.length === 0) continue
+      // what has to move stays in its own group, with its world place
+      for (const k of keep) { const w = new THREE.Matrix4().copy(k.matrixWorld); k.removeFromParent(); w.decompose(k.position, k.quaternion, k.scale); this.scene.add(k) }
+    }
+    for (const b of buckets.values()) {
+      const geo = mergeGeometries(b.geos, false)
+      if (!geo) continue
+      const mesh = new THREE.Mesh(geo, b.mat)
+      mesh.castShadow = b.shadow; mesh.receiveShadow = true
+      this.scene.add(mesh)
+    }
   }
+  gy(x: number, z: number) { return this.world.groundY(x, z) }
   buildDecor() {
     for (const o of this.world.buildDecor()) this.scene.add(o)
   }
@@ -190,7 +244,7 @@ export class Game {
     const def = TARGETS[id]
     const model = buildTarget(id)
     const t = new Target(def, x, z, model)
-    model.group.position.set(x, 0, z)
+    model.group.position.set(x, this.gy(x, z), z)
     model.group.rotation.y = t.angle
     model.group.visible = false
     if (def.kind === 'env' || def.kind === 'gate') model.group.rotation.y = def.kind === 'env' ? Math.random() * 6.28 : 0
@@ -213,9 +267,10 @@ export class Game {
     })
   }
   styleWeapon(w: WeaponInst) {
+    // bigger with each level; new parts at Lv3, 6 and 9; a warm glow at the top
     w.group.scale.setScalar(levelSize(w.lv) * (w.id === 'hammer' ? 1.15 : 1))
-    const c = new THREE.Color(WEAPONS[w.id].color)
-    const e = w.lv >= 9 ? new THREE.Color(0xffc040).multiplyScalar(0.55) : w.lv >= 6 ? c.clone().multiplyScalar(0.45) : w.lv >= 3 ? c.clone().multiplyScalar(0.2) : new THREE.Color(0)
+    w.tiers.forEach((list, k) => { for (const o of list) o.visible = w.lv >= [3, 6, 9][k] })
+    const e = w.lv >= 9 ? new THREE.Color(0xffb040).multiplyScalar(0.35) : w.lv >= 6 ? new THREE.Color(WEAPONS[w.id].color).multiplyScalar(0.18) : new THREE.Color(0)
     for (const m of w.glow) if (m.emissive && m.userData.base === undefined) m.userData.base = m.emissive.getHex()
     for (const m of w.glow) m.emissive.copy(e).add(new THREE.Color(m.userData.base ?? 0))
   }
@@ -258,10 +313,40 @@ export class Game {
     this.orbs.update(realDt, this.p.x, 0.8, this.p.z)
     this.rings.update(dt)
     this.arcs.update(realDt)
+    this.weapons.forEach((w, i) => {
+      const on = w.id === 'ghost' ? !!w.target && Math.hypot(w.gx - (w.target?.x ?? 0), w.gz - (w.target?.z ?? 0)) > 0.8 : w.striking && w.id !== 'bell'
+      const wd = ({ glove: 0.26, hammer: 0.4, rod: 0.16, yarn: 0.2, ghost: 0.24, bell: 0.3 } as Record<WeaponId, number>)[w.id] * levelSize(w.lv)
+      this.trails.feed(i, w.group.position.x, w.group.position.y, w.group.position.z, on, WEAPONS[w.id].color, wd, this.time)
+    })
+    this.trails.update(this.time, this.camera.position)
+    this.stars.update(realDt)
+    this.world.update(realDt)
     this.updateCamera(realDt)
     this.floaters.update(realDt, (x, y, z) => this.project(x, y, z))
     this.saveT += realDt
     if (this.saveT > 8) { this.saveT = 0; this.persist() }
+  }
+
+  // ── the title screen: Mordy idles at the start, the camera swings slowly
+  // round her face so the world is seen behind the logo
+  titleStep(dt: number, t: number) {
+    const p = this.p
+    this.animateMordy(dt)
+    this.world.update(dt)
+    this.particles.update(dt)
+    const portrait = this.camera.aspect < 1
+    const a = Math.sin(t * 0.18) * 0.55 + 0.25
+    const D = portrait ? 7.2 : 7
+    const y = this.gy(p.x, p.z)
+    // she faces the camera: the look sits a little under her so she stands low on screen
+    this.camLook.set(p.x, y + (portrait ? 2.2 : 1.4), p.z)
+    this.camera.position.set(p.x + Math.sin(a) * D, y + 3.4, p.z + Math.cos(a) * D)
+    this.camera.lookAt(this.camLook)
+    this.mordy.root.rotation.y += (a - this.mordy.root.rotation.y) * damp(2, dt)
+    OCC.uPlayer.value.set(p.x, y + 0.9, p.z)
+    OCC.uCam.value.copy(this.camera.position)
+    this.sun.position.set(p.x + 10, 26, p.z + 8)
+    this.sun.target.position.set(p.x, 0, p.z)
   }
 
   persist() {
@@ -272,7 +357,7 @@ export class Game {
   }
 
   project(x: number, y: number, z: number): [number, number, boolean] {
-    const v = this.tmpV.set(x, y, z).project(this.camera)
+    const v = this.tmpV.set(x, y + this.gy(x, z), z).project(this.camera)
     const el = this.renderer.domElement
     return [(v.x * 0.5 + 0.5) * el.clientWidth, (-v.y * 0.5 + 0.5) * el.clientHeight, v.z < 1 && v.z > -1]
   }
@@ -392,7 +477,7 @@ export class Game {
               this.rings.wave(p.x, p.z, r * 0.7, 0xffffff, 0.3)
               sfx.wave()
               for (const t of this.targets) if (t.alive && t.active && Math.hypot(t.x - p.x, t.z - p.z) - t.def.size <= r) this.damage(t, this.rawOf(w), 'bell')
-              p.atkT = 0.2
+              this.pose('bell')
             }
             continue
           }
@@ -415,7 +500,7 @@ export class Game {
               w.hop = 0
               w.dur = 0.14 * w.hops.length + 0.18
             }
-            p.atkT = 0.2
+            this.pose(w.id)
             sfx.swish()
             const ang = Math.atan2(t.x - p.x, t.z - p.z)
             if (!this.input.active) { let da = ang - p.angle; da = Math.atan2(Math.sin(da), Math.cos(da)); p.angle += da * 0.5 }
@@ -424,6 +509,7 @@ export class Game {
       }
       if (w.striking) this.strike(w, dt)
       w.group.position.copy(w.pos)
+      w.group.position.y += this.gy(w.pos.x, w.pos.z)
       w.group.rotation.y = this.time * (w.id === 'yarn' && w.striking ? 14 : 1.2) + w.slot
       if (w.id === 'hammer') w.group.rotation.z = w.striking ? -1.2 + Math.min(1, w.t / w.dur) * 2.4 : Math.sin(this.time * 2) * 0.2
     }
@@ -519,6 +605,7 @@ export class Game {
       this.arcs.swing(t.x, ty, t.z, Math.atan2(dx, dz) + Math.PI / 2, 0.8 * levelSize(w.lv), 0xb98cff)
     }
     w.group.position.copy(w.pos)
+    w.group.position.y += this.gy(w.pos.x, w.pos.z)
     w.group.rotation.y = Math.atan2(dx, dz)
     if (Math.random() < 0.3) this.particles.burst(w.gx, w.gy - 0.2, w.gz, 0xb98cff, 1, 0.4, 0.5, -1)
   }
@@ -532,8 +619,8 @@ export class Game {
         const idx = s * n + i
         if (!w || this.p.dead) { this.beads.setMatrixAt(idx, m.makeScale(0, 0, 0)); continue }
         const k = (i + 1) / (n + 1)
-        const ax = this.p.x, ay = 0.95, az = this.p.z
-        const bx = w.pos.x, by = w.pos.y, bz = w.pos.z
+        const ax = this.p.x, ay = this.mordy.root.position.y + 0.95, az = this.p.z
+        const bx = w.pos.x, by = w.group.position.y, bz = w.pos.z
         const sag = Math.sin(k * Math.PI) * (0.35 + Math.hypot(bx - ax, bz - az) * 0.04)
         const sc = w.id === 'ghost' ? 0.7 : 1
         m.makeScale(sc, sc, sc).setPosition(ax + (bx - ax) * k, ay + (by - ay) * k - sag, az + (bz - az) * k)
@@ -549,8 +636,8 @@ export class Game {
   damage(t: Target, raw: number, weapon: WeaponId, heavy = false) {
     if (!t.alive) return
     if (t.def.id === 'sealGate' && !SEALS_NEEDED.every((s) => this.save.seals.includes(s))) {
-      if (this.hintOnce('seal', 6)) this.ui.toast('🔒 봉인되어 있다. 버섯왕과 협곡 거인의 봉인을 모아야 한다', 'hint')
-      this.floaters.show(t.x, t.model.height, t.z, '🔒', 'blocked', 0.6)
+      if (this.hintOnce('seal', 6)) this.ui.toast(`${ico('lock')} 봉인되어 있다. 버섯왕과 협곡 거인의 봉인을 모아야 한다`, 'hint')
+      this.floaters.show(t.x, t.model.height, t.z, ico('lock'), 'blocked icon', 0.6)
       return
     }
     const r = hitDamage(raw, t.def, weapon)
@@ -559,7 +646,14 @@ export class Game {
     t.wobble = 0.25
     const y = t.model.height * 0.8 + t.baseY
     this.floaters.show(t.x, y, t.z, r.weak ? `${fmt(r.dmg)}!` : fmt(r.dmg), r.blocked ? 'blocked' : r.weak ? 'weak' : heavy ? 'heavy' : 'dmg', r.weak ? 0.9 : 0.7)
-    this.particles.burst(t.x, y * 0.6, t.z, r.blocked ? 0xbfc4cc : t.model.mats[0]?.color.getHex() ?? 0xffffff, r.blocked ? 2 : heavy ? 8 : 4, heavy ? 5 : 3.5, heavy ? 1.2 : 0.8)
+    {
+      // chips fly away from Mordy; a star pops on the side facing her
+      const hx = t.x - this.p.x, hz = t.z - this.p.z, hd = Math.hypot(hx, hz) || 1
+      const ux = hx / hd, uz = hz / hd
+      this.particles.burst(t.x, y * 0.6, t.z, r.blocked ? 0xbfc4cc : t.model.mats[0]?.color.getHex() ?? 0xffffff, r.blocked ? 2 : heavy ? 9 : 5, heavy ? 5 : 3.5, heavy ? 1.2 : 0.8, 9, ux * 0.8, uz * 0.8)
+      const sz = Math.min(2.6, 0.9 + t.def.size * 0.35) * (heavy ? 1.5 : 1) * (r.blocked ? 0.6 : 1)
+      this.stars.pop(t.x - ux * t.def.size * 0.6, y * 0.6, t.z - uz * t.def.size * 0.6, r.blocked ? 0x9aa0aa : r.weak ? 0xffd24a : WEAPONS[weapon].color, sz)
+    }
     sfx.hit(heavy, r.blocked)
     this.freeze = Math.max(this.freeze, heavy ? 0.06 : 0.018)
     if (t.def.kind === 'mon' || t.def.kind === 'elite') {
@@ -572,8 +666,8 @@ export class Game {
     if (r.blocked && this.hintOnce('hard:' + t.def.id, 0)) {
       const hasHammer = !!this.save.weapons.hammer
       this.ui.toast(hasHammer && t.def.hard && weapon !== 'hammer'
-        ? `${t.def.name}: 너무 단단해! 🐟 생선 망치를 장착하거나 ⚔ 공격력을 올리자`
-        : `${t.def.name}: 너무 단단해! ⚔ 공격력을 더 올리고 오자`, 'hint')
+        ? `${t.def.name}: 너무 단단해! 생선 망치를 장착하거나 ${ico('atk')} 공격력을 올리자`
+        : `${t.def.name}: 너무 단단해! ${ico('atk')} 공격력을 더 올리고 오자`, 'hint')
     }
     if (t.hp <= 0) this.kill(t)
   }
@@ -597,6 +691,8 @@ export class Game {
     this.particles.burst(t.x, t.model.height * 0.5, t.z, c, big ? 50 : 16, big ? 8 : 5, big ? 1.8 : 1.1)
     this.particles.burst(t.x, t.model.height * 0.5, t.z, 0xffffff, big ? 20 : 6, big ? 6 : 4, 0.8)
     this.rings.wave(t.x, t.z, def.size + 1.5, 0xffffff, 0.35)
+    this.stars.pop(t.x, t.model.height * 0.5, t.z, 0xffffff, (big ? 4.5 : 2.2) + def.size * 0.5, big ? 0.3 : 0.2)
+    if (big) this.rings.wave(t.x, t.z, def.size + 4, c, 0.55, def.size)
     sfx.kill()
     if (big) { this.shake(0.5); this.freeze = 0.14; sfx.slam() }
     this.hazards = this.hazards.filter((h) => h.from !== t)
@@ -615,7 +711,7 @@ export class Game {
           this.p.absorbT = 0.3
           sfx.pickup(1 + ei * 0.15 + i * 0.05)
           if (lastOne) {
-            this.floaters.show(this.p.x, 2.7 + ei * 0.35, this.p.z, `${STAT_INFO[k].icon} +${statText(k, amount)}`, 'stat', 1.2, 1)
+            this.floaters.show(this.p.x, 2.7 + ei * 0.35, this.p.z, `${ico(k)}+${statText(k, amount)}`, 'stat', 1.2, 1)
             sfx.stat()
             this.ui.pulse(k)
           }
@@ -635,7 +731,7 @@ export class Game {
       if (d.slot && this.save.slots < MAX_SLOTS) this.unlockSlot()
       if (d.seal && !this.save.seals.includes(d.seal)) {
         this.save.seals.push(d.seal)
-        this.ui.toast(`◆ 고대 봉인 ${this.save.seals.length}/${SEALS_NEEDED.length} 획득`, 'big')
+        this.ui.toast(`${ico('seal')} 고대 봉인 ${this.save.seals.length}/${SEALS_NEEDED.length} 획득`, 'big')
       }
     }
     if (def.kind === 'gate' && t.gate) {
@@ -663,13 +759,13 @@ export class Game {
       this.save.weapons[id] = 1
       const free = this.save.equipped.findIndex((e, i) => i < this.save.slots && !e)
       if (free >= 0) this.save.equipped[free] = id
-      this.ui.toast(`${WEAPONS[id].icon} ${name} 획득! ${WEAPONS[id].desc}${free < 0 ? ' (슬롯을 눌러 장착)' : ''}`, 'big')
+      this.ui.weaponGet(id, 'new', 1, free < 0 ? '슬롯을 눌러 장착' : '')
     } else if (had < MAX_WEAPON_LV) {
       this.save.weapons[id] = had + 1
-      this.ui.toast(`${WEAPONS[id].icon} ${name} 강화! Lv.${had + 1}`, 'big')
+      this.ui.weaponGet(id, 'up', had + 1)
     } else {
       this.stats.shards += 3
-      this.ui.toast(`${WEAPONS[id].icon} ${name}은 최대 레벨 → 💎 +3`, 'big')
+      this.ui.toast(`${name}은 최대 레벨 → ${ico('shards')}+3`, 'big')
     }
     if (from) this.orbs.spawn(from.x, 1.5, from.z, WEAPONS[id].color)
     this.celebrate()
@@ -681,7 +777,8 @@ export class Game {
     // fill it with a toy not in use
     const owned = (Object.keys(this.save.weapons) as WeaponId[]).filter((w) => !this.save.equipped.includes(w))
     if (owned.length) this.save.equipped[this.save.slots - 1] = owned[0]
-    this.ui.toast(`🔓 무기 슬롯 ${this.save.slots}개!`, 'big')
+    this.ui.toast(`${ico('star')} 무기 슬롯 ${this.save.slots}칸!`, 'big')
+    this.ui.slotGot = this.save.slots - 1
     this.celebrate()
     this.rebuildWeapons()
     this.ui.slots()
@@ -696,7 +793,7 @@ export class Game {
     this.celebrate()
     this.rebuildWeapons()
     this.ui.stats(); this.ui.slots()
-    this.ui.toast(`${WEAPONS[id].icon} ${WEAPONS[id].name} Lv.${lv + 1}!`, 'big')
+    this.ui.weaponGet(id, 'up', lv + 1)
     this.persist()
     return true
   }
@@ -737,7 +834,7 @@ export class Game {
         }
         continue
       }
-      g.visible = d < 36
+      g.visible = d < 28 // the view reaches about 20 units north of her; past that nothing is drawn
       if (!t.active) continue
       this.updateTarget(t, d, dt)
       // draw
@@ -748,7 +845,7 @@ export class Game {
       g.scale.set(sc * (1 + t.wobble * 0.3), sc * (1 - t.wobble * 0.25), sc * (1 + t.wobble * 0.3))
       for (const m of t.model.mats) {
         if (m.userData.e === undefined) m.userData.e = m.emissive.getHex()
-        if (t.flash > 0) m.emissive.setHex(0xff5050)
+        if (t.flash > 0) m.emissive.setHex(t.flash > 0.07 ? 0xdddddd : 0xff5050)
         else if (m.emissive.getHex() !== m.userData.e) m.emissive.setHex(m.userData.e)
       }
       let y = t.baseY
@@ -756,7 +853,7 @@ export class Game {
         const k = t.leap.t / t.leap.dur
         y += Math.sin(k * Math.PI) * 4
       }
-      g.position.set(t.x, y, t.z)
+      g.position.set(t.x, y + this.gy(t.x, t.z), t.z)
       if (t.def.kind !== 'env' && t.def.kind !== 'gate') {
         let da = t.angle - g.rotation.y
         da = Math.atan2(Math.sin(da), Math.cos(da))
@@ -793,7 +890,7 @@ export class Game {
     t.skillN = 0
     t.pop = 0.4
     t.model.group.visible = true
-    t.model.group.position.set(t.x, t.baseY, t.z)
+    t.model.group.position.set(t.x, t.baseY + this.gy(t.x, t.z), t.z)
     this.particles.burst(t.x, 0.3, t.z, 0xe8e0c8, 8, 2.5, 0.9)
   }
 
@@ -1005,49 +1102,141 @@ export class Game {
     this.hazards = this.hazards.filter((h) => (h.kind === 'circle' ? !h.done : h.r < (h.max ?? 0) || !h.done))
   }
 
-  // ── Mordy's moves (all made in code: idle, walk, attack, hit, absorb, level, death, revive)
+  // ── Mordy's moves, all made in code: idle (breath, blinks, ears), run
+  // (legs, arms, bounce, lean, bank in turns, a recoil on stopping), an
+  // attack of its own per toy (wind-up, then the snap), hit, gulp, joy,
+  // death, revive; the tail and the scarf's ends lag behind on springs.
+  pose(kind: WeaponId) {
+    const dur: Record<string, number> = { glove: 0.28, hammer: 0.5, rod: 0.42, yarn: 0.45, bell: 0.45, ghost: 0.3 }
+    // a quick toy does not cut off a big swing still going
+    if (this.p.atkT > 0 && this.p.atkKind === 'hammer' && kind !== 'hammer' && this.p.atkT > 0.15) return
+    this.p.atkKind = kind; this.p.atkDur = dur[kind] ?? 0.3; this.p.atkT = this.p.atkDur
+  }
   animateMordy(dt: number) {
-    const m = this.mordy, p = this.p, t = this.time
-    m.root.position.set(p.x, 0, p.z)
+    const m = this.mordy, p = this.p, t = this.time, an = this.an
+    m.root.position.set(p.x, this.gy(p.x, p.z), p.z)
     p.atkT = Math.max(0, p.atkT - dt)
     p.hitT = Math.max(0, p.hitT - dt)
     p.absorbT = Math.max(0, p.absorbT - dt)
     p.upT = Math.max(0, p.upT - dt)
     p.reviveT = Math.max(0, p.reviveT - dt)
-    const mv = p.moving
     if (p.dead) {
       const k = Math.min(1, p.deadT / 0.5)
-      m.body.rotation.x = -k * 1.45
+      m.body.rotation.set(-k * 1.45, 0, 0)
       m.body.position.y = 0.25 * k
       m.root.rotation.y = p.angle
       m.legL.rotation.x = m.legR.rotation.x = -k
+      m.setFace('dead')
       return
     }
-    m.body.rotation.x = 0
-    const bounce = Math.abs(Math.sin(t * 12)) * 0.13 * mv
-    let y = bounce
-    let spin = 0
-    if (p.upT > 0) { const k = 1 - p.upT; y += Math.sin(Math.min(1, k * 1.6) * Math.PI) * 0.9; spin = k < 0.62 ? (k / 0.62) * Math.PI * 2 : 0 }
-    m.body.position.y = y
-    m.root.rotation.y = p.angle + spin
-    const breath = 1 + Math.sin(t * 2.4) * 0.025 * (1 - mv)
-    const squash = p.hitT > 0 ? 1 - Math.sin((p.hitT / 0.25) * Math.PI) * 0.15 : 1
+    const sdt = Math.min(dt, 1 / 30)
+    const mv = p.moving
+    // the gait runs only while she moves, so stopping freezes the stride
+    an.gait += sdt * 12.5 * mv
+    const sw = Math.sin(an.gait), bob = Math.abs(Math.cos(an.gait))
+    // turning speed, for banking and the tail
+    let da = p.angle - an.lastA; da = Math.atan2(Math.sin(da), Math.cos(da)); an.lastA = p.angle
+    an.turn += (THREE.MathUtils.clamp(da / Math.max(sdt, 1e-3), -8, 8) - an.turn) * damp(10, sdt)
+    // a little recoil when she stops running
+    if (an.prevMv > 0.75 && mv < 0.6 && an.stopT <= 0) an.stopT = 0.3
+    an.prevMv = mv
+    an.stopT = Math.max(0, an.stopT - sdt)
+    const stop = an.stopT > 0 ? Math.sin((1 - an.stopT / 0.3) * Math.PI) : 0
+
+    let lean = mv * 0.2 - stop * 0.22, roll = -an.turn * 0.035 * mv + sw * 0.05 * mv, twist = 0
+    let y = bob * 0.15 * mv + stop * 0.03
+    let sqY = 1 - (1 - bob) * 0.07 * mv + stop * 0.05
+    let armLx = -sw * 0.85 * mv, armRx = sw * 0.85 * mv, armLz = 0, armRz = 0
+    let legLx = sw * 0.95 * mv, legRx = -sw * 0.95 * mv
+    let headX = -0.14 + mv * 0.08 + Math.sin(t * 1.7) * 0.025 * (1 - mv), headZ = Math.sin(t * 1.3) * 0.04 * (1 - mv) - roll * 0.5
+    let eyes = 1, spin = 0
+
+    // attacks: each toy its own move
+    if (p.atkT > 0) {
+      const k = 1 - p.atkT / p.atkDur
+      const kind = p.atkKind
+      if (kind === 'glove') {
+        // pull back, then punch
+        const e = k < 0.3 ? -k / 0.3 : k < 0.5 ? (k - 0.3) / 0.2 : 1 - (k - 0.5) / 0.5
+        armRx = e > 0 ? -1.9 * e : 0.8 * -e; twist = e * 0.4; lean += Math.max(0, e) * 0.12
+      } else if (kind === 'hammer') {
+        // both arms up over the head, then the slam with a squash
+        if (k < 0.45) { const e = k / 0.45; armLx = armRx = -2.9 * e; lean -= 0.22 * e; sqY *= 1 + 0.08 * e }
+        else if (k < 0.62) { const e = (k - 0.45) / 0.17; armLx = armRx = -2.9 + 2.6 * e; lean += -0.22 + 0.6 * e; sqY *= 1 - 0.15 * e }
+        else { const e = (k - 0.62) / 0.38; armLx = armRx = -0.3 * (1 - e); lean += 0.38 * (1 - e); sqY *= 0.85 + 0.15 * e }
+      } else if (kind === 'rod') {
+        // the rod arm back over the shoulder, then the whip
+        if (k < 0.4) { const e = k / 0.4; armRx = -2.6 * e; armRz = 0.4 * e; lean -= 0.15 * e; twist = -0.3 * e }
+        else { const e = Math.min(1, (k - 0.4) / 0.2), r = Math.max(0, (k - 0.6) / 0.4); armRx = -2.6 + 3.2 * e - 0.6 * r; armRz = 0.4 * (1 - e); lean += 0.2 * e * (1 - r); twist = 0.4 * e * (1 - r) }
+      } else if (kind === 'yarn') {
+        // a twirl, arms out
+        spin = Math.sin(Math.min(1, k * 1.25) * Math.PI / 2) * Math.PI * 2
+        armLz = -1.3 * Math.sin(k * Math.PI); armRz = 1.3 * Math.sin(k * Math.PI)
+      } else if (kind === 'bell') {
+        // crouch, then a hop with the arms flung out
+        if (k < 0.3) { const e = k / 0.3; sqY *= 1 - 0.18 * e; armLz = -0.3 * e; armRz = 0.3 * e }
+        else { const e = (k - 0.3) / 0.7; y += Math.sin(e * Math.PI) * 0.45; sqY *= 1 + Math.sin(e * Math.PI) * 0.12; armLz = -2.2 * Math.sin(e * Math.PI); armRz = 2.2 * Math.sin(e * Math.PI) }
+      }
+    }
+    // hit: jerk back and squash
+    if (p.hitT > 0) {
+      const e = Math.sin((p.hitT / 0.25) * Math.PI)
+      lean -= 0.4 * e; headX -= 0.25 * e; sqY *= 1 - 0.12 * e; eyes = 0.3
+    }
+    // joy on a new toy or an upgrade: a hop with a spin, arms up, eyes shut happy
+    if (p.upT > 0) {
+      const k = 1 - p.upT
+      y += Math.sin(Math.min(1, k * 1.6) * Math.PI) * 0.9
+      spin += k < 0.62 ? (k / 0.62) * Math.PI * 2 : 0
+      armLz = -2.5 + Math.sin(t * 22) * 0.25; armRz = 2.5 - Math.sin(t * 22) * 0.25; armLx = armRx = 0
+      eyes = 0.2
+    }
+    // blinks
+    an.blinkT -= sdt
+    if (an.blinkT <= 0) { an.blink = 0.13; an.blinkT = 2 + Math.random() * 3.5 }
+    an.blink = Math.max(0, an.blink - sdt)
+    if (an.blink > 0) eyes = Math.min(eyes, 0.1)
+    // the painted face: joy on a new toy, a wince when hit, blinks
+    m.setFace(p.upT > 0 ? 'joy' : p.hitT > 0 ? 'hurt' : eyes < 0.15 ? 'blink' : 'smug')
+    // ears: back when running, a flick now and then when idle
+    an.earT -= sdt
+    if (an.earT <= 0) { an.ear = 0.25; an.earSide = Math.random() < 0.5 ? -1 : 1; an.earT = 2.5 + Math.random() * 4 }
+    an.ear = Math.max(0, an.ear - sdt)
+    const flick = an.ear > 0 ? Math.sin((an.ear / 0.25) * Math.PI * 2) * 0.45 : 0
+    const earBack = -mv * 0.4 + bob * 0.1 * mv
+    m.earL.rotation.x = earBack + (an.earSide < 0 ? flick : 0)
+    m.earR.rotation.x = earBack + (an.earSide > 0 ? flick : 0)
+
+    const breath = 1 + Math.sin(t * 2.4) * 0.03 * (1 - mv)
     const gulp = p.absorbT > 0 ? 1 + Math.sin((p.absorbT / 0.3) * Math.PI) * 0.1 : 1
     const rev = p.reviveT > 0 ? 1 - p.reviveT / 0.5 : 1
-    m.body.scale.set(gulp * (2 - squash) * rev, breath * squash * gulp * rev, gulp * (2 - squash) * rev)
-    m.legL.rotation.x = Math.sin(t * 12) * 0.7 * mv
-    m.legR.rotation.x = -Math.sin(t * 12) * 0.7 * mv
-    const swipe = p.atkT > 0 ? Math.sin((p.atkT / 0.2) * Math.PI) : 0
-    m.armL.rotation.x = -Math.sin(t * 12) * 0.6 * mv
-    m.armR.rotation.x = Math.sin(t * 12) * 0.6 * mv - swipe * 1.6
-    m.armR.rotation.z = swipe * 0.6
-    if (p.upT > 0) { m.armL.rotation.z = -2.4; m.armR.rotation.z = 2.4 } else m.armL.rotation.z = 0
-    m.tail.rotation.z = Math.sin(t * (mv > 0.2 ? 9 : 2.2)) * (0.25 + mv * 0.2)
-    m.tail.rotation.x = -mv * 0.3
-    m.flap.rotation.x = 0.3 + mv * 0.9 + Math.sin(t * 14) * 0.25 * mv + Math.sin(t * 2) * 0.05
-    m.head.rotation.z = Math.sin(t * 1.3) * 0.04 + (p.absorbT > 0 ? 0.1 : 0)
-    m.head.rotation.x = p.absorbT > 0 ? -0.25 : mv * 0.06
-    m.tongue.scale.y = 1.05 + Math.sin(t * 6) * 0.08
+    const sx = gulp * (1 + (1 - sqY) * 0.6) * rev
+    m.body.position.y = y
+    m.body.rotation.set(lean, twist, roll)
+    m.body.scale.set(sx, breath * sqY * gulp * rev, sx)
+    m.root.rotation.y = p.angle + spin
+    m.legL.rotation.x = legLx; m.legR.rotation.x = legRx
+    m.armL.rotation.x = armLx; m.armR.rotation.x = armRx
+    m.armL.rotation.z = armLz; m.armR.rotation.z = armRz
+    m.head.rotation.x = headX + (p.absorbT > 0 ? -0.2 : 0)
+    m.head.rotation.z = headZ
+    m.head.rotation.y = THREE.MathUtils.clamp(an.turn * 0.06, -0.35, 0.35)
+    // springs: the tail and the scarf's ends lag behind
+    const tailWant = -an.turn * 0.12 + Math.sin(t * 2.2) * 0.3 * (1 - mv) + sw * 0.35 * mv
+    an.tailV += ((tailWant - an.tailA) * 90 - an.tailV * 12) * sdt
+    an.tailA += an.tailV * sdt
+    an.tail2A += (an.tailA - an.tail2A) * damp(9, sdt)
+    m.tail.rotation.z = an.tailA
+    m.tail.rotation.x = -mv * 0.3 + y * 0.4
+    m.tail2.rotation.z = an.tail2A * 0.9
+    const flapWant = 0.2 + mv * 1.05 + Math.sin(an.gait * 2) * 0.18 * mv + Math.sin(t * 2) * 0.06 + y * 0.6
+    an.flapV += ((flapWant - an.flapA) * 120 - an.flapV * 10) * sdt
+    an.flapA += an.flapV * sdt
+    an.flap2A += (an.flapA - an.flap2A) * damp(8, sdt)
+    m.flap.rotation.x = an.flapA
+    m.flap.rotation.z = THREE.MathUtils.clamp(an.turn * 0.08, -0.5, 0.5)
+    m.flap2.rotation.x = (an.flap2A - an.flapA) * 1.2 + 0.1
+    m.tongue.scale.y = 1.05 + Math.sin(t * 6) * 0.08 + mv * 0.1
     const flashing = p.hitT > 0 || (p.inv > 0 && Math.floor(t * 12) % 2 === 0)
     for (const mat of m.mats) {
       const mm = mat as THREE.MeshToonMaterial
@@ -1066,21 +1255,27 @@ export class Game {
   updateCamera(dt: number) {
     const p = this.p
     const portrait = this.camera.aspect < 1
-    // keep about 15 units of ground across a phone, a little more on PC
+    // a close quarter view: about 9.5 units of ground across a phone, 18 on PC
     const fov = THREE.MathUtils.degToRad(this.camera.fov)
-    const wantW = portrait ? 11.5 : 21
+    const wantW = portrait ? 9.5 : 18
     const hfov = 2 * Math.atan(Math.tan(fov / 2) * this.camera.aspect)
-    const D = portrait ? Math.max(16, wantW / 2 / Math.tan(hfov / 2)) : Math.max(21, wantW / 2 / Math.tan(hfov / 2))
-    const pitch = THREE.MathUtils.degToRad(58)
-    const tx = p.x, tz = p.z - (portrait ? 0.8 : 0)
-    this.camLook.x += (tx - this.camLook.x) * damp(7, dt)
-    this.camLook.z += (tz - this.camLook.z) * damp(7, dt)
-    this.camLook.y = 0.6
+    const D = Math.max(portrait ? 15 : 17, wantW / 2 / Math.tan(hfov / 2)) * this.camMul
+    const pitch = THREE.MathUtils.degToRad(portrait ? 50 : 52)
+    // look a little ahead of where she runs
+    const lead = portrait ? 1.4 : 2
+    this.leadX += (this.input.x * lead * p.moving - this.leadX) * damp(2.5, dt)
+    this.leadZ += (this.input.z * lead * p.moving - this.leadZ) * damp(2.5, dt)
+    const tx = p.x + this.leadX, tz = p.z + this.leadZ - (portrait ? 0.6 : 0)
+    this.camLook.x += (tx - this.camLook.x) * damp(6, dt)
+    this.camLook.z += (tz - this.camLook.z) * damp(6, dt)
+    this.camLook.y += (this.gy(p.x, p.z) + 0.7 - this.camLook.y) * damp(4, dt)
     this.camPos.set(this.camLook.x, this.camLook.y + D * Math.sin(pitch), this.camLook.z + D * Math.cos(pitch))
     this.shakeAmp = Math.max(0, this.shakeAmp - dt * 2.2)
     const s = this.shakeAmp * this.shakeAmp
     this.camera.position.set(this.camPos.x + (Math.random() - 0.5) * s, this.camPos.y + (Math.random() - 0.5) * s, this.camPos.z + (Math.random() - 0.5) * s)
     this.camera.lookAt(this.camLook)
+    OCC.uPlayer.value.set(p.x, this.mordy.root.position.y + 0.9, p.z)
+    OCC.uCam.value.copy(this.camera.position)
     this.sun.position.set(p.x + 10, 26, p.z + 8)
     this.sun.target.position.set(p.x, 0, p.z)
     // fog and sky blend into each land's colour

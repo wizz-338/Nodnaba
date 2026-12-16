@@ -21,19 +21,27 @@ export const PLAYER = {
   reviveSeconds: 2.2,
 }
 
-export const STAT_INFO: Record<StatKey, { icon: string; label: string; color: string }> = {
-  maxHp: { icon: '❤', label: '최대 체력', color: '#ff5d73' },
-  regen: { icon: '✚', label: '체력 재생', color: '#5fe08a' },
-  atk: { icon: '⚔', label: '공격력', color: '#ffb340' },
-  def: { icon: '🛡', label: '방어력', color: '#7cc4ff' },
-  aspd: { icon: '⚡', label: '공격 속도', color: '#ffe14a' },
-  shards: { icon: '💎', label: '수정 조각', color: '#c58bff' },
+export const STAT_INFO: Record<StatKey, { label: string; color: string }> = {
+  maxHp: { label: '최대 체력', color: '#ff5d73' },
+  regen: { label: '체력 재생', color: '#5fe08a' },
+  atk: { label: '공격력', color: '#ffb340' },
+  def: { label: '방어력', color: '#7cc4ff' },
+  aspd: { label: '공격 속도', color: '#ffe14a' },
+  shards: { label: '수정 조각', color: '#c58bff' },
+}
+
+export type Rarity = 'common' | 'rare' | 'epic' | 'legend'
+export const RARITY: Record<Rarity, { name: string; color: string }> = {
+  common: { name: '일반', color: '#9fb4d0' },
+  rare: { name: '희귀', color: '#4aa8ff' },
+  epic: { name: '영웅', color: '#b57bff' },
+  legend: { name: '전설', color: '#ffb81f' },
 }
 
 export interface WeaponDef {
   id: WeaponId
   name: string
-  icon: string
+  rarity: Rarity
   desc: string
   mult: number // damage = atk × mult × level bonus
   cd: number // seconds between attacks
@@ -49,27 +57,27 @@ export interface WeaponDef {
 
 export const WEAPONS: Record<WeaponId, WeaponDef> = {
   glove: {
-    id: 'glove', name: '고양이 발 장갑', icon: '🐾', desc: '빠른 근접 연타. 한 마리에 강함',
+    id: 'glove', name: '고양이 발 장갑', rarity: 'common', desc: '빠른 근접 연타. 한 마리에 강함',
     mult: 1, cd: 0.4, range: 2.5, color: 0xffb3c7,
   },
   hammer: {
-    id: 'hammer', name: '생선 망치', icon: '🐟', desc: '느리고 무거운 한 방. 단단한 적의 방어 60% 무시',
+    id: 'hammer', name: '생선 망치', rarity: 'rare', desc: '느리고 무거운 한 방. 단단한 적의 방어 60% 무시',
     mult: 3, cd: 1.25, range: 2.7, pierce: 0.6, splash: 1.6, color: 0x7fd3ff,
   },
   rod: {
-    id: 'rod', name: '장난감 낚싯대', icon: '🎣', desc: '긴 사거리. 멀리 있는 적을 끌어당김',
+    id: 'rod', name: '장난감 낚싯대', rarity: 'rare', desc: '긴 사거리. 멀리 있는 적을 끌어당김',
     mult: 1.3, cd: 1.0, range: 7.5, pull: 3.2, color: 0xffd34a,
   },
   yarn: {
-    id: 'yarn', name: '털실 뭉치', icon: '🧶', desc: '적 사이를 튕기는 연쇄 공격. 무리에 강함',
+    id: 'yarn', name: '털실 뭉치', rarity: 'epic', desc: '적 사이를 튕기는 연쇄 공격. 무리에 강함',
     mult: 0.9, cd: 0.85, range: 6.5, chains: 3, color: 0xff6fae,
   },
   bell: {
-    id: 'bell', name: '고양이 방울', icon: '🔔', desc: '주기적인 범위 충격파. 주변 전체 공격',
+    id: 'bell', name: '고양이 방울', rarity: 'epic', desc: '주기적인 범위 충격파. 주변 전체 공격',
     mult: 1.2, cd: 2.1, range: 3.6, radius: 3.6, color: 0xffd700,
   },
   ghost: {
-    id: 'ghost', name: '유령 고양이', icon: '👻', desc: '혼자 날아다니며 적을 추적해 공격',
+    id: 'ghost', name: '유령 고양이', rarity: 'legend', desc: '혼자 날아다니며 적을 추적해 공격',
     mult: 1.0, cd: 0.55, range: 1.6, hunt: 12, color: 0xb98cff,
   },
 }
@@ -172,17 +180,21 @@ export interface ZoneDef {
   name: string
   ground: number // ground colour
   ground2: number // second shade
-  cliff: number
+  ground3: number // patches
+  dirt: number // paths
+  cliff: number // rock
+  top: number // the cover on cliff tops
+  top2: number
   fog: number
   tier: number
 }
 
 export const ZONES: Record<ZoneId, ZoneDef> = {
-  meadow: { id: 'meadow', name: '초원', ground: 0x8fd16a, ground2: 0x6fbf55, cliff: 0x8c929e, fog: 0xbfe9ff, tier: 1 },
-  forest: { id: 'forest', name: '버섯 숲', ground: 0x4f9a5a, ground2: 0x3f7f55, cliff: 0x6b6f80, fog: 0x9fd0c0, tier: 2 },
-  canyon: { id: 'canyon', name: '바위 협곡', ground: 0xd9a066, ground2: 0xc48650, cliff: 0xa4623a, fog: 0xffd9b0, tier: 3 },
-  cave: { id: 'cave', name: '수정 동굴', ground: 0x4a4f8a, ground2: 0x3a3d72, cliff: 0x2c2a55, fog: 0x6a6fb8, tier: 4 },
-  ruins: { id: 'ruins', name: '고대 유적', ground: 0xb9b08f, ground2: 0x9d9474, cliff: 0x6f6a5a, fog: 0xd8d0b0, tier: 5 },
+  meadow: { id: 'meadow', name: '초원', ground: 0x74bf48, ground2: 0x5aa83c, ground3: 0x98d158, dirt: 0xc99a5c, cliff: 0x9d9a90, top: 0x66b444, top2: 0x4d9a3a, fog: 0xbfe6ff, tier: 1 },
+  forest: { id: 'forest', name: '버섯 숲', ground: 0x3f8a48, ground2: 0x2f723e, ground3: 0x6a9a3a, dirt: 0x9a6a3c, cliff: 0x75707e, top: 0x2f7a40, top2: 0x245c34, fog: 0x9fd0c0, tier: 2 },
+  canyon: { id: 'canyon', name: '바위 협곡', ground: 0xd39a5e, ground2: 0xbd8048, ground3: 0xe2b474, dirt: 0xa8683a, cliff: 0xb36a3c, top: 0xc29048, top2: 0x9a8c4a, fog: 0xffd9b0, tier: 3 },
+  cave: { id: 'cave', name: '수정 동굴', ground: 0x3e4282, ground2: 0x30346c, ground3: 0x584a9c, dirt: 0x2a2a5a, cliff: 0x34305e, top: 0x3a3872, top2: 0x4a3a8c, fog: 0x6a6fb8, tier: 4 },
+  ruins: { id: 'ruins', name: '고대 유적', ground: 0x86a85c, ground2: 0x74964c, ground3: 0xa8b070, dirt: 0xc8bc98, cliff: 0x938a74, top: 0x7a9a50, top2: 0x5a7a40, fog: 0xd8d0b0, tier: 5 },
 }
 
 // Damage that one hit of `raw` power does to a target.

@@ -1,5 +1,7 @@
 // MORDY: Endless Hunt — boot, loading bar, the loop, pause and save.
+import '@fontsource/jua/400.css'
 import { Game } from './game'
+import { renderWeaponIcons } from './icons'
 import { UI } from './ui'
 import { Input } from './input'
 import { loadSave, freshSave, loadSettings } from './save'
@@ -38,6 +40,7 @@ async function boot() {
   game.buildDecor()
   await step(0.6, '몬스터 깨우는 중…')
   game.buildTargets()
+  renderWeaponIcons(game.renderer)
   const ui = new UI(game, settings)
   game.ui = ui
   await step(0.8, '그래픽 준비 중…')
@@ -48,13 +51,32 @@ async function boot() {
   game.render()
   await step(1, resumed ? `이어하기 · 플레이 ${Math.floor(save.time / 60)}분` : '준비 완료')
 
+  const title = $('loading')
+  title.classList.remove('booting')
+  title.classList.add('ready')
+  $('game').classList.add('titling')
+  $('title-btns').hidden = false
   const start = $('start')
-  start.hidden = false
-  start.textContent = resumed ? '이어서 사냥하기' : '터치해서 시작'
+  start.textContent = resumed ? '이어서 사냥하기' : '사냥 시작'
+  $('title-set').onclick = () => ui.openSettings(true)
+  let onTitle = true
+  const t0 = performance.now()
+  let last = t0
+  const titleTick = (now: number) => {
+    if (!onTitle) return
+    requestAnimationFrame(titleTick)
+    const dt = Math.min(0.05, (now - last) / 1000)
+    last = now
+    if (!document.hidden) { game.titleStep(dt, (now - t0) / 1000); game.render() }
+  }
+  requestAnimationFrame(titleTick)
   start.onclick = () => {
+    onTitle = false
     initAudio()
     setSound(settings.sound, settings.volume)
-    $('loading').classList.remove('open')
+    title.classList.remove('open')
+    $('game').classList.remove('titling')
+    game.paused = false
     input.enabled = true
     setTimeout(() => $('hint').classList.add('out'), 5000)
     loop(game, ui)
