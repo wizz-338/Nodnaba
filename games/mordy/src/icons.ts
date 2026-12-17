@@ -1,8 +1,6 @@
 // The game's own icons: stats and signs drawn as SVG (no emoji), and the
 // toys' icons rendered from their real 3D models, so an icon always matches.
-import * as THREE from 'three'
-import { WeaponId, WEAPON_ORDER } from './config'
-import { buildWeapon } from './models'
+import type { WeaponId } from './config'
 
 const O = 'stroke="#2a1824" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"'
 const SV = (body: string) => `<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">${body}</svg>`
@@ -18,7 +16,8 @@ export const SVG: Record<string, string> = {
   skull: SV(`<path d="M32 6C17 6 8 16 8 29c0 8 4 13 9 16v9h30v-9c5-3 9-8 9-16C56 16 47 6 32 6z" fill="#f3eee0" ${O}/><circle cx="22" cy="30" r="7" fill="#2a1824"/><circle cx="42" cy="30" r="7" fill="#2a1824"/><path d="M32 37l-4 7h8z" fill="#2a1824"/><path d="M25 54v-6M32 54v-6M39 54v-6" stroke="#2a1824" stroke-width="3"/>`),
   seal: SV(`<path d="M32 4 56 32 32 60 8 32z" fill="#b57bff" ${O}/><path d="M32 16 44 32 32 48 20 32z" fill="#f2e0ff" stroke="#2a1824" stroke-width="3"/><circle cx="32" cy="32" r="4" fill="#7a3acc"/>`),
   sealOff: SV(`<path d="M32 4 56 32 32 60 8 32z" fill="#4a3f66" ${O}/><path d="M32 16 44 32 32 48 20 32z" fill="#6a5f88" stroke="#2a1824" stroke-width="3"/>`),
-  gear: SV(`<path d="M27 4h10l2 8 6 3 7-4 7 7-4 7 3 6 8 2v10l-8 2-3 6 4 7-7 7-7-4-6 3-2 8H27l-2-8-6-3-7 4-7-7 4-7-3-6-8-2V27l8-2 3-6-4-7 7-7 7 4 6-3z" fill="#eef1f8" ${O}/><circle cx="32" cy="32" r="9" fill="#7a86a8" stroke="#2a1824" stroke-width="4"/>`),
+  gear: SV(`<g fill="none" stroke="#f1fbff"><circle cx="32" cy="32" r="18" stroke-width="10"/><circle cx="32" cy="32" r="23" stroke-width="10" stroke-dasharray="10 8.064"/></g>`),
+
   close: SV(`<path d="M16 16l32 32M48 16 16 48" stroke="#2a1824" stroke-width="12" stroke-linecap="round"/><path d="M16 16l32 32M48 16 16 48" stroke="#fff" stroke-width="6" stroke-linecap="round"/>`),
   up: SV(`<path d="M32 6 56 32H42v24H22V32H8z" fill="#5fe08a" ${O}/><path d="M32 14 46 28" stroke="#c8ffd8" stroke-width="4" stroke-linecap="round"/>`),
   temple: SV(`<path d="M6 22 32 6l26 16z" fill="#e8dcb4" ${O}/><path d="M12 26h40v4H12z" fill="#c8bc94" ${O}/><path d="M16 30v20M28 30v20M36 30v20M48 30v20" stroke="#2a1824" stroke-width="9"/><path d="M16 30v20M28 30v20M36 30v20M48 30v20" stroke="#f0e6c4" stroke-width="4"/><path d="M8 52h48v6H8z" fill="#c8bc94" ${O}/>`),
@@ -41,64 +40,10 @@ export function svgImage(name: string) {
   return im
 }
 
-// the toys' icons: each model drawn once into a small picture, Lv1 and Lv9 looks
-export const WEAPON_ICON: Record<string, string> = {}
-export function renderWeaponIcons(renderer: THREE.WebGLRenderer) {
-  const size = 160
-  const rt = new THREE.WebGLRenderTarget(size, size, { samples: 4 })
-  rt.texture.colorSpace = THREE.SRGBColorSpace
-  const scene = new THREE.Scene()
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x8890a8, 2.2))
-  const sun = new THREE.DirectionalLight(0xffffff, 2)
-  sun.position.set(2, 4, 5)
-  scene.add(sun)
-  const cam = new THREE.PerspectiveCamera(30, 1, 0.1, 20)
-  const pixels = new Uint8Array(size * size * 4)
-  const canvas = document.createElement('canvas')
-  canvas.width = canvas.height = size
-  const ctx = canvas.getContext('2d')!
-  const raw = document.createElement('canvas')
-  raw.width = raw.height = size
-  const pose: Record<WeaponId, [number, number, number]> = {
-    glove: [0.5, -0.5, 0.15], hammer: [0.2, 0.5, 0.5], rod: [0.1, 0.3, 0], yarn: [0.3, 0.4, 0], bell: [0.25, 0.3, 0], ghost: [0.15, 0.5, 0],
-  }
-  const prevTarget = renderer.getRenderTarget()
-  const clear = renderer.getClearColor(new THREE.Color()), alpha = renderer.getClearAlpha()
-  renderer.setClearColor(0x000000, 0)
-  for (const id of WEAPON_ORDER) {
-    for (const lv of [1, 3, 6, 9]) {
-      const w = buildWeapon(id)
-      w.tiers.forEach((list, k) => { for (const o of list) o.visible = lv >= [3, 6, 9][k] })
-      const [rx, ry, rz] = pose[id]
-      w.group.rotation.set(rx, ry, rz)
-      scene.add(w.group)
-      const box = new THREE.Box3().setFromObject(w.group)
-      const c = box.getCenter(new THREE.Vector3()), r = box.getSize(new THREE.Vector3()).length() / 2
-      cam.position.set(c.x, c.y + r * 0.2, c.z + r / Math.tan(THREE.MathUtils.degToRad(15)) * 1.02)
-      cam.lookAt(c)
-      renderer.setRenderTarget(rt)
-      renderer.clear()
-      renderer.render(scene, cam)
-      renderer.readRenderTargetPixels(rt, 0, 0, size, size, pixels)
-      const img = ctx.createImageData(size, size)
-      for (let y = 0; y < size; y++) img.data.set(pixels.subarray((size - 1 - y) * size * 4, (size - y) * size * 4), y * size * 4)
-      // crop to what was drawn and fill the icon with it (a little margin)
-      let x0 = size, y0 = size, x1 = -1, y1 = -1
-      for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if (img.data[(y * size + x) * 4 + 3] > 8) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y }
-      raw.getContext('2d')!.putImageData(img, 0, 0)
-      ctx.clearRect(0, 0, size, size)
-      if (x1 >= x0) {
-        const bw = x1 - x0 + 1, bh = y1 - y0 + 1, k = (size * 0.9) / Math.max(bw, bh)
-        ctx.drawImage(raw, x0, y0, bw, bh, (size - bw * k) / 2, (size - bh * k) / 2, bw * k, bh * k)
-      }
-      WEAPON_ICON[lv === 1 ? id : `${id}:${lv}`] = canvas.toDataURL('image/png')
-      scene.remove(w.group)
-    }
-  }
-  renderer.setRenderTarget(prevTarget)
-  renderer.setClearColor(clear, alpha)
-  rt.dispose()
+// Four pre-rendered tiers per model avoid synchronous GPU readback at boot.
+export function wIcon(id: WeaponId, lv = 1, cls = '') {
+  const tier = lv >= 9 ? '-9' : lv >= 6 ? '-6' : lv >= 3 ? '-3' : ''
+  const key = id + tier
+  const src = new URL(`./icons/${key}.png`, import.meta.url).href
+  return `<img class="wic ${cls}" src="${src}" alt="" draggable="false">`
 }
-// the picture grows with the weapon: its Lv3 / 6 / 9 parts show in the icon too
-const tierKey = (id: WeaponId, lv: number) => (lv >= 9 ? id + ':9' : lv >= 6 ? id + ':6' : lv >= 3 ? id + ':3' : id)
-export const wIcon = (id: WeaponId, lv = 1, cls = '') => `<img class="wic ${cls}" src="${WEAPON_ICON[tierKey(id, lv)] ?? WEAPON_ICON[id] ?? ''}" alt="" draggable="false">`

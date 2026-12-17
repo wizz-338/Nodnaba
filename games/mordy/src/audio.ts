@@ -67,6 +67,8 @@ function burst(dur: number, vol: number, freq: number, q = 1, delay = 0) {
 }
 
 export const sfx = {
+  dash() { burst(.19,.27,3300,.65); tone(540,.18,'triangle',.14,.18) },
+  chain() { [660,880,1320].forEach((hz,i)=>tone(hz,.14,'triangle',.12,1.1,i*.05)) },
   hit(heavy = false, blocked = false) {
     if (!gap(heavy ? 'hh' : 'h', heavy ? 40 : 55)) return
     if (blocked) { tone(900, 0.06, 'square', 0.05, 0.8); burst(0.05, 0.1, 3000, 4); return }

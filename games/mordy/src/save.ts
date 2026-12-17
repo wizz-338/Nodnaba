@@ -20,7 +20,7 @@ export interface SaveData {
   cleared: boolean
 }
 
-export interface Settings { sound: boolean; volume: number; shake: number; shadows: boolean; quality: 'low' | 'high' }
+export interface Settings { zoom: number; sound: boolean; volume: number; shake: number; shadows: boolean; quality: 'low' | 'high' }
 
 export function freshSave(): SaveData {
   return {
@@ -52,7 +52,8 @@ export function clearSave() {
 }
 
 export function loadSettings(): Settings {
-  const def: Settings = { sound: true, volume: 0.7, shake: 1, shadows: true, quality: 'high' }
+  const mobile = matchMedia('(pointer: coarse)').matches
+  const def: Settings = { zoom: 1.5, sound: true, volume: 0.7, shake: 1, shadows: !mobile, quality: mobile ? 'low' : 'high' }
   try {
     const raw = localStorage.getItem(SETTINGS_KEY)
     return raw ? { ...def, ...JSON.parse(raw) } : def

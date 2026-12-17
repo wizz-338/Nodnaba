@@ -1,4 +1,4 @@
-// Moving is the only control: touch/mouse drag makes a joystick where the
+// Touch/mouse drag makes a joystick where the
 // finger lands; WASD / arrows on a keyboard.
 export class Input {
   x = 0 // -1..1, right
@@ -14,11 +14,21 @@ export class Input {
   private jz = 0
   onKey: (code: string) => void = () => {}
   enabled = true
+  dashQueued = false
 
   constructor(surface: HTMLElement, base: HTMLElement, knob: HTMLElement) {
     this.base = base
     this.knob = knob
-    const R = 56
+    const R = 48
+    const dash = document.getElementById('dash')!
+    dash.addEventListener('pointerdown', e => {
+      e.stopPropagation()
+      if (this.enabled) this.dashQueued = true
+      e.preventDefault()
+    })
+    dash.addEventListener('click', e => {
+      if (!e.detail && this.enabled) this.dashQueued = true
+    })
     surface.addEventListener('pointerdown', (e) => {
       if (!this.enabled || this.pid !== null) return
       if (e.pointerType === 'mouse' && e.button !== 0) return
@@ -56,11 +66,14 @@ export class Input {
     }
     surface.addEventListener('pointerup', end)
     surface.addEventListener('pointercancel', end)
+    surface.addEventListener('lostpointercapture', end)
     surface.addEventListener('contextmenu', (e) => e.preventDefault())
     addEventListener('keydown', (e) => {
       if ((e.target as HTMLElement)?.tagName === 'INPUT') return
       this.keys.add(e.code)
       if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault()
+      if (e.repeat) return
+      if (this.enabled && (e.code === 'Space' || e.code.startsWith('Shift'))) this.dashQueued = true
       this.onKey(e.code)
     })
     addEventListener('keyup', (e) => this.keys.delete(e.code))
@@ -68,6 +81,8 @@ export class Input {
   }
 
   release() {
+    this.keys.clear()
+    this.dashQueued = false
     this.pid = null
     this.jx = this.jz = 0
     this.base.style.display = 'none'

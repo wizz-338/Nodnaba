@@ -38,7 +38,7 @@ export function occlude(mat: THREE.Material, minHeight: number, band = false) {
           if (uBand > 0.5) {
             vec2 dh = normalize(seg.xz);
             float s = dot(rel.xz, dh);
-            float kb = smoothstep(2.0, 4.5, s) * smoothstep(1.4, 2.4, rel.y) * 0.9;
+            float kb = smoothstep(1.0, 3.0, s) * (1.0 - smoothstep(4.0, 7.0, s)) * smoothstep(1.4, 2.4, rel.y);
             if (kb > th) discard;
           }
           if (t > 0.6 && t < L && vOccW.y > uPlayer.y + uMinH) {

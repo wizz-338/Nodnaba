@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-    <meta name="theme-color" content="#2a1824" />
+    <meta name="theme-color" content="#08132d" />
     <title>MORDY: Endless Hunt — NODNABA</title>
     <meta name="description" content="MORDY: Endless Hunt — 모르디의 끝없는 사냥. Made by Nodnaba." />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='36' r='24' fill='%23fff'/%3E%3Cpath d='M12 22 18 4 30 14ZM52 22 46 4 34 14Z' fill='%23fff'/%3E%3Cpath d='M18 40h28' stroke='%232f6fe0' stroke-width='6'/%3E%3C/svg%3E" />
@@ -31,15 +31,17 @@
         <div id="panel"></div>
         <div id="slots"></div>
         <div id="hint"></div>
+        <button id="dash" aria-label="대시"><svg viewBox="0 0 48 32" width="36" fill="currentColor"><path d="M4 3h10l10 13-14 13H0l14-13zM23 3h10l10 13-14 13H19l14-13z"/></svg><span>대시</span></button>
+        <div id="chain" hidden></div>
       </div>
       <div id="get"></div>
 
-      <div id="dead" class="overlay"><div class="card small"><b>쓰러졌다…</b><p>성장은 그대로! 곧 초원에서 다시 일어난다</p></div></div>
+      <div id="dead" class="overlay"><div class="card small"><b>쓰러졌다…</b><p>성장은 그대로! 곧 네온 항구에서 다시 일어난다</p></div></div>
 
       <div id="win" class="overlay">
         <div class="card">
           <div class="card-title">데모 클리어!</div>
-          <p>고대 수호자를 쓰러뜨렸다.</p>
+          <p>오버로드를 쓰러뜨렸다.</p>
           <p id="win-time"></p>
           <p class="dim">사냥은 계속된다. 무기를 끝까지 키워 보자.</p>
           <button id="win-go" class="btn">계속 사냥하기</button>
@@ -51,6 +53,7 @@
           <div class="card-title">설정 <small>일시정지</small></div>
           <label class="row"><span>효과음</span><input type="checkbox" class="sw" id="set-sound" /></label>
           <label class="row"><span>음량</span><input type="range" id="set-vol" min="0" max="1" step="0.05" /></label>
+          <label class="row"><span>카메라 거리 <output id="zoom-value"></output></span><input type="range" min="1" max="2" step="0.1" id="set-zoom" /></label>
           <label class="row"><span>화면 흔들림</span><input type="range" id="set-shake" min="0" max="1.5" step="0.1" /></label>
           <label class="row"><span>그림자</span><input type="checkbox" class="sw" id="set-shadow" /></label>
           <label class="row"><span>고화질</span><input type="checkbox" class="sw" id="set-hq" /></label>
@@ -66,20 +69,36 @@
       </div>
 
       <div id="loading" class="overlay open title booting">
-        <div class="title-shade"></div>
-        <div class="title-logo">
-          <div class="t3d" data-t="MORDY">MORDY</div>
-          <div class="t-sub"><span>ENDLESS HUNT</span></div>
-        </div>
-        <div class="title-bottom">
-          <div class="bar"><i id="load-fill"></i></div>
-          <p id="load-text">불러오는 중…</p>
-          <div class="title-btns" id="title-btns" hidden>
-            <button id="start" class="btn big"></button>
-            <button id="title-set" class="btn blue">설정</button>
+        <div class="title-art"></div>
+        <a class="studio" href="../../" aria-label="노드나바 홈"><i></i>NODNABA</a>
+        <div class="title-content">
+          <h1 aria-label="MORDY Endless Hunt">
+            <svg class="logo" viewBox="0 0 507 110" aria-hidden="true">
+              <defs>
+                <path id="mark" fill-rule="evenodd" d="M1 95V4H30L53 44 75 4H104V95H76V49L53 85 29 49V95Z
+                 M114 19L130 4H190L205 19V80L190 95H129L114 80Z M143 29V70H176V29Z
+                 M215 4H292L307 19V53L290 66 311 95H276L249 53H278V29H244V95H215Z
+                 M317 4H381L407 29V70L381 95H317V42H346V70H369L378 61V38L369 29H317Z
+                 M400 4H434L454 37 473 4H505L468 62V95H439V62Z"/>
+              </defs>
+              <g transform="translate(15 1) skewX(-9) scale(.97 1)">
+                <use href="#mark" x="-4" y="7" fill="#fa2585"/>
+                <use href="#mark" x="3" y="3" fill="#00eaff"/>
+                <use href="#mark" fill="#f8fcff" stroke="#0b1846" stroke-width="2"/>
+              </g>
+            </svg>
+            <span class="subtitle">ENDLESS HUNT</span>
+          </h1>
+          <div class="title-bottom">
+            <div class="bar"><i id="load-fill"></i></div>
+            <p id="load-text">불러오는 중…</p>
+            <div class="title-btns" id="title-btns" hidden>
+              <button id="start" class="btn big"></button>
+              <button id="title-set" aria-label="설정"></button>
+            </div>
           </div>
-          <p class="credit">Made by <b>Nodnaba</b></p>
         </div>
+        <div class="edition"><i></i> NEON CITY &nbsp; / &nbsp; DEMO</div>
       </div>
       <noscript><p style="color:#fff;padding:20px">JavaScript가 필요합니다.</p></noscript>
     </div>

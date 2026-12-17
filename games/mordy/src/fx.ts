@@ -355,3 +355,46 @@ export class Stars {
     }
   }
 }
+
+// One draw for contact shadows and reflected light, including on low quality.
+export class Reflections {
+  mesh: THREE.InstancedMesh
+  constructor(scene: THREE.Scene) {
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 96
+    const c = canvas.getContext('2d')!
+    const gradient = c.createRadialGradient(48,48,0,48,48,48)
+    gradient.addColorStop(0,'#030519df')
+    gradient.addColorStop(.28,'#080b20bd')
+    gradient.addColorStop(.37,'#ffffff87')
+    gradient.addColorStop(.52,'#ffffff44')
+    gradient.addColorStop(1,'#ffffff00')
+    c.fillStyle = gradient
+    c.fillRect(0,0,96,96)
+    const material = new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(canvas), transparent:true, depthWrite:false})
+    this.mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2),material,192)
+    this.mesh.frustumCulled = false
+    this.mesh.renderOrder = -1
+    scene.add(this.mesh)
+  }
+  add(x:number,z:number,r:number,color:number) {
+    const i = this.mesh.count
+    if (i >= this.mesh.instanceMatrix.count) return
+    this.mesh.setMatrixAt(i,tmpM.makeScale(r*5,1,r*5).setPosition(x,.02,z))
+    this.mesh.setColorAt(i,tmpC.setHex(color))
+    this.mesh.count++
+  }
+  update(p:{x:number;z:number},targets:import('./game').Target[]) {
+    this.mesh.count=0
+    this.add(p.x,p.z,.88,0x24ecff)
+    for (const t of targets) {
+      if (!t.alive || !t.model.group.visible || t.gate) continue
+      const color = t.def.kind === 'env'
+        ? t.def.id === 'sapling' ? 0xff307b : t.def.reward.atk ? 0xff9c0e : 0x27dfff
+        : t.def.flee ? 0xaaff42 : 0xff1961
+      this.add(t.x,t.z,t.def.size,t.flash ? 0xffffff : color)
+    }
+    this.mesh.instanceMatrix.needsUpdate = true
+    this.mesh.instanceColor!.needsUpdate = true
+  }
+}
