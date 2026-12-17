@@ -3,7 +3,7 @@
 // head, the curl on the forehead, half-closed eyes, the tongue out with a
 // fang, pink cheeks and paws, the blue scarf and the X on the belly.
 import * as THREE from 'three'
-import { WeaponId } from './config'
+import { WeaponId, TARGETS, ZONES } from './config'
 
 const geoCache = new Map<string, THREE.BufferGeometry>()
 export const G = (key: string, make: () => THREE.BufferGeometry) => {
@@ -89,16 +89,16 @@ function drawFace(mood: Mood) {
   for (const sx of [-1, 1]) { c.beginPath(); c.ellipse(fx(sx * 0.15), fy(0.25), 11, 9, 0, 0, Math.PI * 2); c.fill() }
   // eyes
   for (const sx of [-1, 1]) {
-    const x = fx(sx * 0.225), y = fy(0.07), w = 64
+    const x = fx(sx * 0.225), y = fy(0.065), w = 61
     if (mood === 'smug') {
       // a flat heavy lid, the eye a half moon under it, looking aside
       c.fillStyle = '#fbe9ec'
       c.beginPath(); c.moveTo(x - w, y); c.quadraticCurveTo(x - w * 0.6, y + 30, x, y + 32); c.quadraticCurveTo(x + w * 0.7, y + 30, x + w, y); c.closePath(); c.fill()
       c.save(); c.beginPath(); c.moveTo(x - w, y); c.quadraticCurveTo(x - w * 0.6, y + 30, x, y + 32); c.quadraticCurveTo(x + w * 0.7, y + 30, x + w, y); c.closePath(); c.clip()
-      c.fillStyle = iris; c.beginPath(); c.arc(x + 14, y - 2, 34, 0, Math.PI * 2); c.fill()
+      c.fillStyle = iris; c.beginPath(); c.arc(x + 7, y - 2, 37, 0, Math.PI * 2); c.fill()
       c.fillStyle = 'rgba(255,255,255,0.85)'; c.beginPath(); c.arc(x + 2, y + 10, 6, 0, Math.PI * 2); c.fill()
       c.restore()
-      c.strokeStyle = lid; c.lineWidth = 15
+      c.strokeStyle = lid; c.lineWidth = 18
       c.beginPath(); c.moveTo(x - w - 4, y - 2 + (sx < 0 ? 3 : 0)); c.lineTo(x + w + 4, y - 2 + (sx > 0 ? 3 : 0)); c.stroke()
     } else if (mood === 'blink') {
       c.strokeStyle = lid; c.lineWidth = 13
@@ -114,31 +114,26 @@ function drawFace(mood: Mood) {
       for (const d of [-1, 1]) { c.beginPath(); c.moveTo(x - 30, y - 24 * d); c.lineTo(x + 30, y + 24 * d); c.stroke() }
     }
   }
-  // the grin: a wide open mouth, one fang, the tongue out to the side
+  // Crooked smirk, single left fang and tongue at the right corner.
   const mx = fx(0.01), my = fy(-0.09)
   if (mood === 'hurt' || mood === 'dead') {
     c.strokeStyle = mouth; c.lineWidth = 10
     c.beginPath(); c.moveTo(mx - 40, my + 10); c.quadraticCurveTo(mx - 20, my - 6, mx, my + 6); c.quadraticCurveTo(mx + 20, my - 6, mx + 40, my + 10); c.stroke()
     return
   }
-  const open = mood === 'joy' ? 1.35 : 1
-  c.fillStyle = mouth; c.strokeStyle = '#4a0f18'; c.lineWidth = 5
-  c.beginPath()
-  c.moveTo(mx - 58, my - 6)
-  c.quadraticCurveTo(mx - 30, my + 4, mx - 4, my - 4)
-  c.quadraticCurveTo(mx + 28, my + 4, mx + 58, my - 8)
-  c.quadraticCurveTo(mx + 46, my + 44 * open, mx + 2, my + 46 * open)
-  c.quadraticCurveTo(mx - 44, my + 44 * open, mx - 58, my - 6)
-  c.closePath(); c.fill(); c.stroke()
-  // fang
-  c.fillStyle = '#ffffff'
-  c.beginPath(); c.moveTo(mx - 40, my - 2); c.lineTo(mx - 28, my - 1); c.lineTo(mx - 33, my + 15); c.closePath(); c.fill()
-  // tongue, hanging out at the right
-  c.fillStyle = '#f2808f'; c.strokeStyle = '#c24a5c'; c.lineWidth = 5
-  const tx = mx + 30, ty = my + 22 * open
-  c.beginPath(); c.moveTo(tx - 22, ty - 8); c.quadraticCurveTo(tx - 26, ty + 34, tx + 2, ty + 38); c.quadraticCurveTo(tx + 30, ty + 34, tx + 24, ty - 10); c.closePath(); c.fill(); c.stroke()
-  c.strokeStyle = '#d4586c'; c.lineWidth = 4
-  c.beginPath(); c.moveTo(tx, ty + 2); c.lineTo(tx + 1, ty + 22); c.stroke()
+  c.save()
+  c.translate(mx, my)
+  c.scale(1, mood === 'joy' ? 1.55 : 1)
+  c.fillStyle = mouth; c.strokeStyle = '#420c20'; c.lineWidth = 6
+  const outline = new Path2D('M-60 -4 C-43 21 26 -19 54 -7 Q60 -7 62 -14 C56 7 36 -1 16 7 Q-47 49 -60 -4 Z')
+  c.fill(outline); c.stroke(outline)
+  c.fillStyle = '#fff'
+  c.fill(new Path2D('M-51 5 L-31 5 L-42 20 Z'))
+  const tongue = new Path2D('M12 3 Q30 -7 48 -5 C81 34 41 57 31 24 Q24 6 12 3 Z')
+  c.fillStyle = '#ff6789'; c.fill(tongue); c.stroke(tongue)
+  c.strokeStyle = '#cd344f'; c.lineWidth = 3
+  c.stroke(new Path2D('M32 0 Q42 4 45 17'))
+  c.restore()
 }
 
 export function buildMordy(): MordyRig {
@@ -154,7 +149,7 @@ export function buildMordy(): MordyRig {
   const blueD = toon(0x1f52b8)
   const xmark = toon(0xb3a4b0)
   const shine = toon(0xffffff)
-  const ink = new THREE.MeshBasicMaterial({ color: 0x7c7886, side: THREE.BackSide })
+  const ink = new THREE.MeshBasicMaterial({ color: 0x222442, side: THREE.BackSide })
   const mats = [white, shade, pink, pinkD, dark, red, blue, blueL, blueD, xmark]
   // an ink outline: the same shape a little bigger, faces turned inside out
   const line = (m: THREE.Mesh, k = 1.07) => {
@@ -212,6 +207,18 @@ export function buildMordy(): MordyRig {
   const head = new THREE.Group(); head.position.set(0, 1.14, 0.03); body.add(head)
   const skull = line(part(sphere(0.53, 20, 14), white, 0, 0, 0, head), 1.045)
   skull.scale.set(1.14, 0.95, 1)
+  const carbon = toon(0x151938)
+  const led = toon(0x27dfff, {emissive:0x08c6ff})
+  const yellow = toon(0xffee22)
+  for (const side of [-1,1]) {
+    const arm = side < 0 ? armL : armR
+    part(cyl(.142,.144,.13,12),carbon,side*.128,-.19,.04,arm).rotation.z=side*.48
+    part(cyl(.148,.148,.04,12),yellow,side*.14,-.21,.04,arm).rotation.z=side*.48
+    for (const [offset,radius,mat] of [[.585,.228,carbon],[.65,.17,led],[.68,.115,carbon]] as const) {
+      part(cyl(radius,radius,.105,16),mat,side*offset,.102,.016,head).rotation.z=Math.PI/2
+    }
+    part(box(.105,.12,.2),yellow,side*.558,.296,0,head).rotation.z=side*-.4
+  }
   // fluff at the cheeks
   for (const sx of [-1, 1]) {
     // round tufts at the cheeks, as in the art (two soft bumps a side)
@@ -231,19 +238,22 @@ export function buildMordy(): MordyRig {
   }
   const earL = ear(-1), earR = ear(1)
 
-  // the curl on the forehead: one lock of fur rolling forward
-  // a swirl that rises from the forehead and rolls in on itself, facing
-  // forward like the one in the art (a soft-serve lock of fur)
-  const swirl: THREE.Vector3[] = []
-  for (let i = 0; i <= 28; i++) {
-    const a = (i / 28) * Math.PI * 2.6
-    const r = 0.17 * (1 - (i / 28) * 0.82)
-    swirl.push(new THREE.Vector3(-Math.sin(a) * r * 0.9, 0.1 + r - Math.cos(a) * r + i * 0.004, 0.02 + Math.sin(a * 0.5) * 0.02))
+  // Sideways S curl, extruded so the silhouette stays visible from above.
+  const curl = G('forelock', () => {
+    const shape = new THREE.Shape()
+    shape.moveTo(.04, .02)
+    shape.bezierCurveTo(-.22,-.04,-.25,.15,-.09,.23)
+    shape.bezierCurveTo(.02,.28,-.04,.34,-.085,.29)
+    shape.bezierCurveTo(-.24,.32,-.09,.51,.07,.45)
+    shape.bezierCurveTo(.24,.39,.28,.19,.13,.14)
+    shape.bezierCurveTo(.16,.08,.12,.02,.04,.02)
+    return new THREE.ExtrudeGeometry(shape, {depth:.12,bevelThickness:.045,bevelSize:.024,bevelSegments:3})
+  })
+  line(part(curl,white,0,.32,.29,head),1.07).rotation.x = -.52
+  for (const s of [-1,1]) {
+    part(sphere(.064),white,s*.4,.45,.09,head).scale.set(1,1.36,.6)
   }
-  const curlPath = new THREE.CatmullRomCurve3(swirl)
-  const curl = line(part(G('curl', () => new THREE.TubeGeometry(curlPath, 48, 0.065, 8, false)), white, 0.03, 0.43, 0.16, head), 1.1)
-  curl.rotation.set(-0.15, 0, 0.1)
-  const tuft = line(part(sphere(0.2, 12, 10), white, 0.02, 0.42, 0.12, head), 1.06); tuft.scale.set(1.15, 0.65, 1)
+  part(cone(.3,.29,4),blue,0,.674,.367,body).rotation.x = Math.PI
 
   // the face is drawn, not modelled: the original art's flat eyes, dots,
   // blush and grin painted on the front of the head, one picture per mood
@@ -298,528 +308,132 @@ function kit() {
   group.add(inner)
   return { mats, M, group, inner }
 }
-const eyes = (M: (c: number, extra?: Partial<THREE.MeshLambertMaterialParameters>) => THREE.MeshLambertMaterial, parent: THREE.Object3D, y: number, z: number, gap: number, r = 0.07, color = 0x1a1020, brow = false) => {
-  const c = new THREE.Color(color)
-  const bright = c.r + c.g + c.b > 1.2
-  if (bright) {
-    // glowing eyes: round and bright with a white shine (no dark socket, no
-    // frown: the game stays cute even when the eyes glow)
-    const glow = M(color, { emissive: color, emissiveIntensity: 0.7 })
-    const shine = M(0xffffff, { emissive: 0xffffff })
-    for (const s of [-1, 1]) {
-      const e = part(sphere(r * 1.1, 10, 8), glow, s * gap, y, z, parent); e.scale.set(1, 1.1, 0.6); e.castShadow = false
-      const sh = part(sphere(r * 0.3, 6, 4), shine, s * gap + r * 0.3, y + r * 0.35, z + r * 0.55, parent); sh.castShadow = false
+// A shared mechanical chassis with animated legs, fins or thrusters.
+// Only the inner rig is scaled here. The game owns the hit and spawn scale.
+export function buildTarget(id: string): Model {
+  const def = TARGETS[id]
+  const {group,inner,mats,M} = kit()
+  const shell = M(0x313856), dark = M(0x090e28), white = M(0xc4dafa)
+  const light = (c: number) => M(c,{emissive:c, emissiveIntensity:.88})
+  const zone = ZONES[def.zone].neon
+  const glow = light(zone)
+  const big = def.kind === 'elite' || def.boss
+  const accent = light(big ? 0xffb21d : def.flee ? 0x48ffcc : 0xff1454)
+  const block = (w:number,h:number,d:number,m:THREE.Material,x:number,y:number,z:number,parent=inner) =>
+    part(box(w,h,d),m,x,y,z,parent)
+
+  if (def.kind === 'gate') {
+    for (const s of [-1,1]) {
+      block(1,3.2,.65,shell,0,1.6,s*3.4)
+      block(1.02,2.5,.14,glow,0,1.65,s*3.3)
+      block(.96,.3,.88,dark,0,3.25,s*3.4)
     }
-    return
+    block(.24,2.8,6.4,M(zone,{transparent:true,opacity:.26}),0,1.4,0)
+    for (let k=0;k<5;k++) block(.3,.064,6.4,accent,0,.25+k*.53,0)
+    return {group,mats,height:3.2,anim(t) { accent.emissiveIntensity=.6+.4*Math.sin(t*5) }}
   }
-  const white = M(0xffffff), pupil = M(color), shine = M(0xffffff, { emissive: 0xffffff })
-  for (const s of [-1, 1]) {
-    const w = part(sphere(r * 1.3, 10, 8), white, s * gap, y, z, parent); w.scale.set(1, 1.15, 0.55); w.castShadow = false
-    const pu = part(sphere(r * 0.8, 8, 6), pupil, s * gap, y - r * 0.1, z + r * 0.55, parent); pu.scale.set(1, 1.2, 0.5); pu.castShadow = false
-    const sh = part(sphere(r * 0.28, 6, 4), shine, s * gap + r * 0.3, y + r * 0.3, z + r * 0.8, parent); sh.castShadow = false
-    if (brow) { const b = part(box(r * 2.2, r * 0.35, r * 0.5), pupil, s * gap, y + r * 1.55, z + r * 0.3, parent); b.rotation.z = s * 0.22; b.castShadow = false }
+
+  const size = def.size
+  inner.scale.setScalar(size)
+  if (def.kind === 'env') {
+    const hp = id === 'sapling', power = id === 'mushroom' || id === 'toadstool'
+    const display = light(hp ? 0xff4276 : power ? 0xffb018 : zone)
+    const tall = power || id === 'cluster' || id === 'urn'
+    const h = tall ? 2.1 : 1.25
+    if (tall) {
+      part(cyl(.69,.69,h,8),display,0,h/2,0,inner)
+      for (const s of [-1,1]) block(.23,h,.72,dark,s*.64,h/2,0)
+      part(cyl(.46,.49,.22,8),display,0,h+.19,0,inner)
+    } else {
+      block(1.6,h,1.45,shell,0,h/2,0)
+      for (const s of [-1,1]) block(.19,h,1.56,white,s*.57,h/2,0)
+    }
+    for (const y of [.12,h]) block(1.65,.23,1.55,dark,0,y,0)
+    block(1.61,.08,1.6,display,0,h-.19,0)
+    if (hp) {
+      block(.92,.06,.29,display,0,h+.14,0)
+      block(.29,.06,.92,display,0,h+.14,0)
+    } else if (!tall) {
+      for (const s of [-1,0,1]) block(.16,.06,.8,display,s*.36,h+.14,0).rotation.y=.43
+    }
+    if (def.drops) part(oct(.48),accent,0,h+.82,0,inner)
+    return {group,mats,height:size*(h+(def.drops ? 1.4 : .35)),anim(t) { display.emissiveIntensity=.6+.3*Math.sin(t*4) }}
+  }
+
+  const hound = ['wolf','wolfAlpha','boar'].includes(id)
+  const wing = def.flying || id === 'gargoyle'
+  const tank = def.hard || id === 'guardian'
+  const hover = wing || ['slime','kingSlime','shroomling','mushroomKing'].includes(id)
+  const trim = M(def.flee ? 0xf7e664 : tank ? 0xff8227 : hound ? 0x9872ff : wing ? 0x56bbff : 0xff396a)
+  const y = hover ? 1.27 : .94
+  const face = new THREE.Group()
+  inner.add(face)
+  face.position.set(0,y,hound ? .67 : 0)
+  face.rotation.x = -.33
+  if (hound) {
+    block(1.18,.84,1.68,shell,0,.87,-.25)
+    block(.24,.24,1.15,glow,0,1.26,-1.23).rotation.x=.73
+  }
+  if (tank) block(1.73,1.16,1.38,shell,0,0,0,face)
+  else part(ico(.96,1),shell,0,0,0,face).scale.set(1,.84,.85)
+  block(1.45,.61,.37,dark,0,0,.65,face)
+  block(1.15,.18,.1,accent,0,.02,.86,face)
+  block(.22,.3,.12,white,0,.02,.87,face)
+  block(1.22,.17,.8,trim,0,.66,0,face)
+  const fins: THREE.Group[] = [], legs: THREE.Mesh[] = []
+  for (const s of [-1,1]) {
+    block(.35,.58,.94,trim,s*.8,.17,.02,face).rotation.z=-s*.24
+    if (def.flee || hound || big) {
+      const length = def.flee ? 1.32 : .77
+      block(.28,length,.31,trim,s*.64,.56+length*.31,-.07,face).rotation.z=-s*.35
+      block(.14,length*.75,.18,glow,s*.68,.63+length*.31,.04,face).rotation.z=-s*.35
+    }
+    if (hover || big || id === 'crab') {
+      const f = new THREE.Group()
+      f.position.set(s*.82,y,0)
+      inner.add(f)
+      fins.push(f)
+      const len = wing ? 1.38 : .65
+      block(len,.28,.88,white,s*len/2,0,0,f)
+      block(len,.11,.22,accent,s*len/2,.08,.44,f)
+      if (!wing || big) {
+        block(.56,.64,.75,dark,s*len,-.22,.12,f)
+        block(.44,.18,.56,glow,s*len,-.59,.12,f)
+      }
+    }
+    if (!hover) {
+      for (const z of hound || tank ? [-.62,.62] : [.12]) {
+        legs.push(block(.46,.72,.51,trim,s*.56,.41,z))
+        block(.52,.24,.7,dark,s*.56,.15,z+.06)
+      }
+    }
+  }
+  if (big) {
+    const ring = part(G('halo',()=>new THREE.TorusGeometry(1.28,.049,6,36)),accent,0,y+.83,-.38,inner)
+    ring.rotation.x = 1.05
+    part(oct(.29),glow,0,y+1.23,0,inner)
+  }
+  const warningMat = new THREE.MeshBasicMaterial({color:0xff2354,transparent:true,depthWrite:false})
+  const warning = part(G('warning',()=>new THREE.RingGeometry(.91,1,48).rotateX(-Math.PI/2)),
+    warningMat,0,.04-(def.flying ? .4 : 0),0,group)
+  warning.castShadow=false
+  warning.scale.setScalar(size+(def.reach ?? 1.2)+.6)
+  warning.visible=false
+  return {
+    group,mats,height:size*(y+(big || def.flee ? 1.55 : 1)),
+    anim(t,move,attack) {
+      warning.visible = attack>0
+      warningMat.opacity = .3+attack*.7
+      face.rotation.x = -.33+attack*.66
+      inner.position.y = size*((hover ? Math.sin(t*5)*.14 : Math.abs(Math.sin(t*10))*.12*move)+attack*.18)
+      inner.rotation.x = move*.14-attack*.27
+      for (let i=0;i<fins.length;i++) fins[i].rotation.z=(i ? 1 : -1)*(.32+Math.sin(t*8)*(wing ? .48 : .15)+attack)
+      for (let i=0;i<legs.length;i++) legs[i].rotation.x=Math.sin(t*14+i*2.4)*.72*move
+    }
   }
 }
-// a small dark mouth with teeth, for the angry ones
-const grin = (M: (c: number) => THREE.MeshLambertMaterial, parent: THREE.Object3D, y: number, z: number, w: number, teeth = 2) => {
-  const m = part(sphere(w / 2, 8, 6), M(0x2a1018), 0, y, z, parent); m.scale.set(1, 0.45, 0.35); m.castShadow = false
-  const tm = M(0xfffbe8)
-  for (let i = 0; i < teeth; i++) { const t = part(cone(w * 0.09, w * 0.2, 4), tm, (i - (teeth - 1) / 2) * w * 0.3, y + w * 0.08, z + w * 0.12, parent); t.rotation.x = Math.PI; t.castShadow = false }
-}
 
-type Builder = () => Model
-
-const B: Record<string, Builder> = {
-  sapling() {
-    const { mats, M, group, inner } = kit()
-    part(cyl(0.1, 0.14, 0.7, 5), M(0x8a5a33), 0, 0.35, 0, inner)
-    const leaf = M(0x5cc25a)
-    part(ico(0.5), leaf, 0, 0.95, 0, inner)
-    part(ico(0.32), leaf, 0.25, 1.3, 0.1, inner)
-    part(ico(0.12), M(0xff6f8f), -0.25, 1.15, 0.3, inner)
-    return { group, mats, height: 1.6, anim: (t) => { inner.rotation.z = Math.sin(t * 1.3) * 0.04 } }
-  },
-  mushroom() {
-    const { mats, M, group, inner } = kit()
-    part(cyl(0.12, 0.16, 0.4, 6), M(0xfff2dc), 0, 0.2, 0, inner)
-    const cap = part(G('cap', () => new THREE.SphereGeometry(0.36, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2)), M(0xff9a3c), 0, 0.38, 0, inner)
-    cap.scale.y = 0.8
-    const dot = M(0xffffff)
-    for (const [x, z] of [[0.15, 0.15], [-0.18, 0.05], [0.02, -0.2]]) part(sphere(0.06, 5, 4), dot, x, 0.6, z, inner)
-    return { group, mats, height: 0.9, anim: (t) => { inner.scale.y = 1 + Math.sin(t * 2) * 0.03 } }
-  },
-  toadstool() {
-    const { mats, M, group, inner } = kit()
-    part(cyl(0.18, 0.26, 0.7, 6), M(0xf6ecd8), 0, 0.35, 0, inner)
-    const cap = part(G('cap2', () => new THREE.SphereGeometry(0.6, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2)), M(0xc93a6a), 0, 0.66, 0, inner)
-    cap.scale.y = 0.75
-    const dot = M(0xfff4a0, { emissive: 0x554400 })
-    for (const [x, z] of [[0.25, 0.2], [-0.3, 0.1], [0.05, -0.32], [-0.05, 0.35]]) part(sphere(0.08, 5, 4), dot, x, 0.95, z, inner)
-    return { group, mats, height: 1.4, anim: (t) => { inner.scale.y = 1 + Math.sin(t * 1.6) * 0.03 } }
-  },
-  slime() {
-    const { mats, M, group, inner } = kit()
-    const b = part(G('slimeB', () => new THREE.SphereGeometry(0.55, 14, 10).translate(0, 0.25, 0)), M(0x5fd47a, { transparent: true, opacity: 0.92 }), 0, 0.2, 0, inner)
-    b.scale.set(1, 0.82, 1)
-    part(sphere(0.16, 8, 6), M(0xd8ffe0, { emissive: 0x335533 }), -0.22, 0.75, 0.25, inner).scale.set(1, 0.6, 0.6)
-    part(sphere(0.07, 6, 4), M(0xd8ffe0, { emissive: 0x335533 }), -0.05, 0.86, 0.3, inner)
-    eyes(M, inner, 0.55, 0.43, 0.17, 0.075)
-    const mouth = part(sphere(0.07, 8, 6), M(0x1a4a2a), 0, 0.38, 0.5, inner); mouth.scale.set(1.4, 0.6, 0.4)
-    return { group, mats, height: 1, anim: (t, mv, at) => {
-      // a bounce: squash on landing, stretch in the air
-      const ph = (t * (mv > 0.1 ? 1.6 : 0.7)) % 1, air = mv > 0.1 ? Math.sin(ph * Math.PI) : 0
-      const land = mv > 0.1 ? Math.max(0, 1 - ph * 5) : Math.abs(Math.sin(t * 3)) * 0.4
-      inner.position.y = air * 0.45
-      inner.scale.set(1 + land * 0.18 - air * 0.08 + at * 0.25, 1 - land * 0.2 + air * 0.15 - at * 0.3, 1 + land * 0.18 - air * 0.08 + at * 0.25)
-      mouth.scale.y = 0.6 + at * 1.2
-    } }
-  },
-
-  bunny() {
-    const { mats, M, group, inner } = kit()
-    const fur = M(0xfff4ea), pink = M(0xffb3c7)
-    const b = part(sphere(0.4, 12, 8), fur, 0, 0.38, -0.05, inner); b.scale.set(1, 0.92, 1.15)
-    const hd = part(sphere(0.31, 12, 10), fur, 0, 0.74, 0.22, inner); hd.scale.set(1.08, 0.95, 0.95)
-    const ears = [-1, 1].map((s) => {
-      const g = new THREE.Group(); g.position.set(s * 0.12, 0.98, 0.12); g.rotation.z = s * -0.18; inner.add(g)
-      part(G('bear', () => new THREE.CapsuleGeometry(0.075, 0.38, 3, 8).translate(0, 0.25, 0)), fur, 0, 0, 0, g).scale.set(1, 1, 0.6)
-      part(G('bearIn', () => new THREE.CapsuleGeometry(0.04, 0.28, 3, 6).translate(0, 0.25, 0)), pink, 0, 0, 0.035, g).scale.set(1, 1, 0.4)
-      return g
-    })
-    eyes(M, inner, 0.79, 0.47, 0.13, 0.055)
-    part(sphere(0.04, 6, 4), M(0xff7fa0), 0, 0.7, 0.52, inner)
-    for (const s of [-1, 1]) part(sphere(0.06, 6, 4), M(0xffc6d4), s * 0.19, 0.66, 0.44, inner).scale.set(1, 0.6, 0.4)
-    const feet = [-1, 1].map((s) => { const f = part(sphere(0.12, 8, 6), fur, s * 0.17, 0.08, 0.12, inner); f.scale.set(0.9, 0.6, 1.4); return f })
-    part(sphere(0.14, 8, 6), fur, 0, 0.42, -0.5, inner)
-    return { group, mats, height: 1.4, anim: (t, mv) => {
-      // hops: crouch, jump, ears flop behind
-      const ph = (t * 1.8) % 1, hop = mv > 0.1 ? Math.max(0, Math.sin(ph * Math.PI * 1.25)) : 0
-      inner.position.y = hop * 0.38
-      inner.rotation.x = mv > 0.1 ? (hop - 0.4) * -0.25 : 0
-      const squash = mv > 0.1 && ph > 0.8 ? 0.85 : 1 + Math.sin(t * 2.5) * 0.02
-      b.scale.y = 0.92 * squash
-      ears.forEach((e, i) => { e.rotation.x = -hop * 0.7 + (mv > 0.1 ? 0 : Math.max(0, Math.sin(t * 1.3 + i * 2) - 0.9) * 3) })
-      feet.forEach((f) => { f.rotation.x = hop * -0.6 })
-    } }
-  },
-
-  beetle() {
-    const { mats, M, group, inner } = kit()
-    const shell = part(G('shell', () => new THREE.SphereGeometry(0.6, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2)), M(0x3b4fa8), 0, 0.25, -0.05, inner)
-    shell.scale.set(0.9, 0.8, 1.2)
-    part(box(0.02, 0.45, 1.3), M(0x1f2a66), 0, 0.5, -0.05, inner)
-    const hd = part(sphere(0.25, 8, 6), M(0x22285a), 0, 0.33, 0.62, inner); hd.scale.set(1, 0.8, 0.9)
-    const horn = part(cone(0.07, 0.5, 5), M(0xffc94a), 0, 0.6, 0.78, inner); horn.rotation.x = 0.6
-    eyes(M, inner, 0.4, 0.82, 0.12, 0.05, 0xffe14a)
-    const legs: THREE.Mesh[] = []
-    const lm = M(0x1a1a33)
-    for (const s of [-1, 1]) for (const z of [-0.35, 0.05, 0.4]) { const l = part(box(0.38, 0.06, 0.06), lm, s * 0.6, 0.12, z, inner); l.rotation.z = s * -0.4; legs.push(l) }
-    return { group, mats, height: 1.1, anim: (t, mv) => { legs.forEach((l, i) => { l.rotation.y = mv > 0.1 ? Math.sin(t * 14 + i) * 0.4 : 0 }) } }
-  },
-  boulder() {
-    const { mats, M, group, inner } = kit()
-    const r = part(dode(0.95), M(0x9aa0ab), 0, 0.6, 0, inner); r.scale.set(1, 0.75, 0.9)
-    const r2 = part(dode(0.5), M(0x80868f), 0.6, 0.35, 0.3, inner); r2.rotation.set(0.4, 0.3, 0)
-    part(dode(0.35), M(0x6fbf55), -0.2, 1.15, 0, inner).scale.set(1.2, 0.4, 1)
-    return { group, mats, height: 1.5, anim: () => {} }
-  },
-  sparkRock() {
-    const { mats, M, group, inner } = kit()
-    const r = part(dode(1.3), M(0x8d93a0), 0, 0.85, 0, inner); r.scale.set(1, 0.8, 0.9)
-    const gem = M(0xffd34a, { emissive: 0x664400 })
-    const gems: THREE.Mesh[] = []
-    for (const [x, y, z, s] of [[0.5, 1.5, 0.5, 0.3], [-0.6, 1.1, 0.7, 0.22], [0.1, 1.9, -0.2, 0.26]]) { const g = part(oct(s), gem, x, y, z, inner); g.scale.y = 1.6; gems.push(g) }
-    return { group, mats, height: 2.4, anim: (t) => { gems.forEach((g, i) => { g.rotation.y = t * 1.5 + i }) } }
-  },
-  kingSlime() {
-    const { mats, M, group, inner } = kit()
-    const b = part(sphere(1.6, 14, 10), M(0x4fd47a, { transparent: true, opacity: 0.9 }), 0, 1.25, 0, inner)
-    b.scale.set(1, 0.78, 1)
-    part(sphere(0.5, 8, 6), M(0xb8ffcc), -0.6, 1.8, 0.6, inner)
-    eyes(M, inner, 1.5, 1.38, 0.5, 0.18)
-    const crown = M(0xffd34a, { emissive: 0x553300 })
-    part(cyl(0.6, 0.7, 0.35, 8), crown, 0, 2.5, 0, inner)
-    for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2; part(cone(0.14, 0.4, 4), crown, Math.cos(a) * 0.6, 2.85, Math.sin(a) * 0.6, inner) }
-    part(oct(0.16), M(0xff4f6f, { emissive: 0x440011 }), 0, 2.55, 0.68, inner)
-    return { group, mats, height: 3.4, anim: (t, mv, at) => { const s = Math.abs(Math.sin(t * (mv > 0.1 ? 5 : 2))); inner.scale.set(1 + s * 0.08 + at * 0.2, 1 - s * 0.1 - at * 0.25, 1 + s * 0.08 + at * 0.2) } }
-  },
-  shroomling() {
-    const { mats, M, group, inner } = kit()
-    const st = part(capsule(0.22, 0.3), M(0xf3e7cf), 0, 0.42, 0, inner)
-    st.scale.set(1, 1, 0.9)
-    const cap = part(G('cap3', () => new THREE.SphereGeometry(0.5, 9, 5, 0, Math.PI * 2, 0, Math.PI / 2)), M(0xa45cff), 0, 0.72, 0, inner)
-    cap.scale.y = 0.85
-    const dot = M(0xffffff)
-    for (const [x, z] of [[0.2, 0.25], [-0.25, 0.1], [0.05, -0.3]]) part(sphere(0.07, 5, 4), dot, x, 1.0, z, inner)
-    eyes(M, inner, 0.55, 0.2, 0.09, 0.05)
-    const legs = [part(capsule(0.07, 0.1), M(0xe6d4b4), -0.1, 0.1, 0, inner), part(capsule(0.07, 0.1), M(0xe6d4b4), 0.1, 0.1, 0, inner)]
-    return { group, mats, height: 1.3, anim: (t, mv) => { legs[0].position.y = 0.1 + Math.max(0, Math.sin(t * 12)) * 0.12 * mv; legs[1].position.y = 0.1 + Math.max(0, -Math.sin(t * 12)) * 0.12 * mv; inner.rotation.z = Math.sin(t * 6) * 0.08 * mv } }
-  },
-  wolf() {
-    const { mats, M, group, inner } = kit()
-    const fur = M(0x6a7690), light = M(0xd4dbea), dark = M(0x3d4458)
-    const body = new THREE.Group(); body.position.y = 0.62; inner.add(body)
-    const torso = part(capsule(0.3, 0.55), fur, 0, 0, -0.08, body); torso.rotation.x = Math.PI / 2
-    const chest = part(sphere(0.36, 10, 8), fur, 0, 0.06, 0.3, body); chest.scale.set(1, 1.05, 0.95)
-    for (let i = 0; i < 7; i++) { const a = -1.2 + i * 0.4; const c = part(cone(0.12, 0.32, 5), light, Math.sin(a) * 0.3, 0.1 + Math.cos(a) * 0.22, 0.42, body); c.rotation.set(1.2, 0, -a) }
-    const hd = new THREE.Group(); hd.position.set(0, 0.25, 0.55); body.add(hd)
-    const skull = part(sphere(0.26, 10, 8), fur, 0, 0, 0, hd); skull.scale.set(1, 0.9, 1)
-    const snout = part(G('snout', () => new THREE.CylinderGeometry(0.1, 0.16, 0.3, 7).rotateX(Math.PI / 2)), light, 0, -0.07, 0.25, hd)
-    part(sphere(0.05, 6, 4), M(0x111111), 0, -0.02, 0.41, hd)
-    for (const s of [-1, 1]) { const e = part(cone(0.1, 0.24, 5), fur, s * 0.15, 0.24, -0.04, hd); e.rotation.z = s * -0.25; part(cone(0.05, 0.14, 4), dark, s * 0.15, 0.22, 0.0, hd).rotation.z = s * -0.25 }
-    eyes(M, hd, 0.06, 0.2, 0.11, 0.045, 0xffd34a)
-    grin(M, hd, -0.15, 0.36, 0.14, 2)
-    const tail = new THREE.Group(); tail.position.set(0, 0.1, -0.5); body.add(tail)
-    part(G('wtail', () => new THREE.ConeGeometry(0.14, 0.6, 7).translate(0, 0.3, 0)), fur, 0, 0, 0, tail).rotation.x = -0.6
-    part(sphere(0.1, 6, 5), light, 0, 0.45, -0.25, tail)
-    const legs: THREE.Group[] = []
-    for (const [x, z] of [[-0.17, 0.3], [0.17, 0.3], [-0.17, -0.32], [0.17, -0.32]]) {
-      const g = new THREE.Group(); g.position.set(x, 0.42, z); inner.add(g)
-      part(capsule(0.075, 0.26), fur, 0, -0.18, 0, g)
-      part(sphere(0.085, 6, 5), dark, 0, -0.36, 0.03, g).scale.set(1, 0.6, 1.3)
-      legs.push(g)
-    }
-    return { group, mats, height: 1.4, anim: (t, mv, at) => {
-      legs.forEach((l, i) => { l.rotation.x = Math.sin(t * 13 + (i === 0 || i === 3 ? 0 : Math.PI)) * 0.7 * mv })
-      body.position.y = 0.62 + Math.abs(Math.sin(t * 13)) * 0.06 * mv
-      // the wind-up: crouch back with the head low, then the bite
-      body.position.z = -at * 0.25; body.rotation.x = at * 0.25
-      hd.rotation.x = Math.sin(t * 13) * 0.06 * mv + at * 0.3
-      tail.rotation.z = Math.sin(t * (mv > 0.1 ? 10 : 4)) * 0.4; tail.rotation.x = -mv * 0.4
-    } }
-  },
-
-  moth() {
-    const { mats, M, group, inner } = kit()
-    part(capsule(0.16, 0.35), M(0xffe9a8), 0, 1.2, 0, inner).rotation.x = Math.PI / 2
-    const glow = part(sphere(0.18, 8, 6), M(0xfff17a, { emissive: 0xaa9900 }), 0, 1.15, -0.35, inner)
-    glow.castShadow = false
-    eyes(M, inner, 1.28, 0.3, 0.08, 0.06)
-    const wm = M(0x9fe6c7, { side: THREE.DoubleSide, transparent: true, opacity: 0.9 })
-    const wg = G('wing', () => new THREE.CircleGeometry(0.45, 5).rotateX(-Math.PI / 2).translate(0.42, 0, 0))
-    const wl = part(wg, wm, 0, 1.25, 0, inner), wr = part(wg, wm, 0, 1.25, 0, inner)
-    wr.scale.x = -1
-    return { group, mats, height: 1.8, anim: (t) => { const a = Math.sin(t * 18) * 0.8; wl.rotation.z = a; wr.rotation.z = -a; inner.position.y = Math.sin(t * 2.5) * 0.15 } }
-  },
-  wolfAlpha() {
-    const m = B.wolf()
-    m.group.scale.setScalar(1.7)
-    m.mats[0].color.setHex(0x3a3f55)
-    m.mats[2].color.setHex(0x1f2233)
-    m.height = 2.4
-    return m
-  },
-  mushroomKing() {
-    const { mats, M, group, inner } = kit()
-    const st = part(capsule(0.8, 1.2), M(0xf3e7cf), 0, 1.4, 0, inner); st.scale.set(1, 1, 0.9)
-    const cap = part(G('capK', () => new THREE.SphereGeometry(1.9, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2)), M(0xd8325a), 0, 2.5, 0, inner)
-    cap.scale.y = 0.8
-    const dot = M(0xffffff)
-    for (let i = 0; i < 8; i++) { const a = i * 0.8; part(sphere(0.22, 6, 5), dot, Math.cos(a) * 1.1, 3.4 - (i % 2) * 0.35, Math.sin(a) * 1.1, inner) }
-    const crown = M(0xffd34a, { emissive: 0x553300 })
-    part(cyl(0.5, 0.6, 0.35, 8), crown, 0, 4.05, 0, inner)
-    for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2; part(cone(0.12, 0.35, 4), crown, Math.cos(a) * 0.5, 4.35, Math.sin(a) * 0.5, inner) }
-    eyes(M, inner, 1.8, 0.72, 0.3, 0.12, 0x2a0a10)
-    const brow = M(0x5a1a2a)
-    for (const s of [-1, 1]) { const b = part(box(0.35, 0.08, 0.05), brow, s * 0.3, 2.0, 0.74, inner); b.rotation.z = s * 0.35 }
-    const arms = [-1, 1].map((s) => { const a = part(capsule(0.22, 0.6), M(0xe6d4b4), s * 1.0, 1.4, 0.1, inner); a.rotation.z = s * 0.6; return a })
-    return { group, mats, height: 4.8, anim: (t, mv, at) => { inner.rotation.z = Math.sin(t * 2) * 0.05; arms.forEach((a, i) => { a.rotation.z = (i ? 0.6 : -0.6) * (1 + at * 1.5) }); inner.scale.y = 1 - at * 0.15 } }
-  },
-  crab() {
-    const { mats, M, group, inner } = kit()
-    const shell = M(0xb0603a)
-    const b = part(dode(0.65), shell, 0, 0.5, 0, inner); b.scale.set(1.2, 0.6, 0.9)
-    part(dode(0.3), M(0x8a8f99), -0.2, 0.85, -0.1, inner)
-    part(dode(0.22), M(0x8a8f99), 0.3, 0.8, 0.1, inner)
-    eyes(M, inner, 0.85, 0.5, 0.18, 0.07, 0x111111)
-    const claws = [-1, 1].map((s) => { const c = part(dode(0.3), M(0xd0784a), s * 0.75, 0.5, 0.55, inner); c.scale.set(1, 0.7, 1.3); return c })
-    return { group, mats, height: 1.2, anim: (t, mv, at) => { claws.forEach((c, i) => { c.position.y = 0.5 + Math.sin(t * 6 + i * 3) * 0.08 + at * 0.3 }); inner.rotation.y = Math.sin(t * 10) * 0.1 * mv } }
-  },
-  goblin() {
-    const { mats, M, group, inner } = kit()
-    const skin = M(0x74c24e), cloth = M(0x7a5233), dark = M(0x4a3020)
-    const body = part(sphere(0.32, 10, 8), cloth, 0, 0.55, 0, inner); body.scale.set(1, 1.05, 0.9)
-    part(box(0.6, 0.08, 0.45), dark, 0, 0.42, 0, inner)
-    const hd = new THREE.Group(); hd.position.set(0, 1.08, 0.04); inner.add(hd)
-    const skull = part(sphere(0.36, 12, 10), skin, 0, 0, 0, hd); skull.scale.set(1.15, 0.95, 1)
-    for (const s of [-1, 1]) { const e = part(cone(0.11, 0.42, 5), skin, s * 0.44, 0.04, -0.02, hd); e.rotation.z = s * -1.25; e.scale.set(1, 1, 0.5) }
-    const nose = part(cone(0.07, 0.22, 6), M(0x5aa83a), 0, -0.02, 0.4, hd); nose.rotation.x = 1.4
-    eyes(M, hd, 0.07, 0.3, 0.14, 0.06, 0x2a1a10, true)
-    grin(M, hd, -0.17, 0.3, 0.24, 3)
-    // a miner's helmet and its lamp
-    const helm = part(G('ghelm', () => new THREE.SphereGeometry(0.39, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2)), M(0xffc94a), 0, 0.08, 0, hd); helm.scale.set(1.08, 0.75, 1.02)
-    part(cyl(0.42, 0.42, 0.05, 12), M(0xe0a830), 0, 0.08, 0, hd)
-    part(cyl(0.08, 0.08, 0.06, 8), M(0xfff6b0, { emissive: 0xccaa22 }), 0, 0.22, 0.36, hd).rotation.x = 1.3
-    const feet = [-1, 1].map((s) => part(sphere(0.12, 8, 6), dark, s * 0.15, 0.1, 0.06, inner))
-    const pick = new THREE.Group(); pick.position.set(0.36, 0.7, 0.1); inner.add(pick)
-    part(cyl(0.035, 0.04, 0.85, 5), M(0x8a5a33), 0, 0.3, 0, pick)
-    part(G('pickHead', () => new THREE.TorusGeometry(0.3, 0.05, 4, 10, Math.PI * 0.8).rotateZ(Math.PI * 0.1)), M(0xb0b6c0), 0, 0.55, 0, pick).rotation.y = Math.PI / 2
-    return { group, mats, height: 1.6, anim: (t, mv, at) => {
-      pick.rotation.x = -0.3 - at * 2 + Math.sin(t * 11) * 0.15 * mv
-      inner.rotation.z = Math.sin(t * 11) * 0.08 * mv
-      inner.position.y = Math.abs(Math.sin(t * 11)) * 0.08 * mv
-      feet.forEach((f, i) => { f.position.z = 0.06 + Math.sin(t * 11 + i * Math.PI) * 0.12 * mv })
-      hd.rotation.x = -at * 0.25
-    } }
-  },
-
-  boar() {
-    const { mats, M, group, inner } = kit()
-    const fur = M(0x7a4a33)
-    const b = part(sphere(0.6, 10, 8), fur, 0, 0.65, 0, inner); b.scale.set(0.95, 0.85, 1.3)
-    part(box(0.3, 0.3, 0.6), M(0x4a2a1a), 0, 1.05, -0.1, inner)
-    const hd = part(sphere(0.38, 8, 6), fur, 0, 0.7, 0.7, inner)
-    part(cyl(0.16, 0.18, 0.15, 7), M(0xd08a7a), 0, 0.62, 1.05, inner).rotation.x = Math.PI / 2
-    const tusk = M(0xfff4dc)
-    for (const s of [-1, 1]) { const t = part(cone(0.05, 0.3, 4), tusk, s * 0.18, 0.62, 0.98, inner); t.rotation.x = -0.6 }
-    eyes(M, inner, 0.85, 0.98, 0.15, 0.05, 0xff3b3b)
-    const legs: THREE.Mesh[] = []
-    for (const [x, z] of [[-0.25, 0.4], [0.25, 0.4], [-0.25, -0.4], [0.25, -0.4]]) legs.push(part(capsule(0.1, 0.25), M(0x4a2a1a), x, 0.22, z, inner))
-    return { group, mats, height: 1.5, anim: (t, mv) => { legs.forEach((l, i) => { l.rotation.x = Math.sin(t * 13 + i * 1.6) * 0.5 * mv }) } }
-  },
-  outcrop() {
-    const { mats, M, group, inner } = kit()
-    part(dode(0.8), M(0xa4623a), 0, 0.45, 0, inner).scale.set(1.1, 0.6, 1)
-    const gem = M(0x8ff0ff, { emissive: 0x115566 })
-    for (const [x, y, z, s, r] of [[0, 1, 0, 0.35, 0], [0.4, 0.8, 0.2, 0.25, 0.5], [-0.35, 0.8, 0.1, 0.22, -0.5]]) { const g = part(oct(s), gem, x, y, z, inner); g.scale.y = 2; g.rotation.z = r }
-    return { group, mats, height: 1.8, anim: () => {} }
-  },
-  canyonTitan() {
-    const { mats, M, group, inner } = kit()
-    const rock = M(0xa4623a), dark = M(0x7a4a2c)
-    part(dode(1.5), rock, 0, 2.2, 0, inner).scale.set(1.2, 1, 0.9)
-    part(dode(0.9), dark, 0, 3.7, 0.2, inner)
-    eyes(M, inner, 3.8, 0.9, 0.34, 0.13, 0xffb340)
-    grin(M, inner, 3.4, 0.92, 0.5, 4)
-    const arms = [-1, 1].map((s) => { const g = new THREE.Group(); g.position.set(s * 1.8, 3, 0); inner.add(g); part(dode(0.6), dark, 0, -0.6, 0, g); part(dode(0.8), rock, 0, -1.6, 0.2, g); return g })
-    const legs = [-1, 1].map((s) => part(dode(0.7), dark, s * 0.8, 0.7, 0, inner))
-    part(oct(0.5), M(0x8ff0ff, { emissive: 0x115566 }), 0.6, 3.2, -0.9, inner).scale.y = 2
-    return { group, mats, height: 5, anim: (t, mv, at) => { arms.forEach((a, i) => { a.rotation.x = Math.sin(t * 3 + i * 3) * 0.25 * mv - at * 1.8 }); legs.forEach((l, i) => { l.position.y = 0.7 + Math.max(0, Math.sin(t * 5 + i * 3)) * 0.3 * mv }) } }
-  },
-  bat() {
-    const { mats, M, group, inner } = kit()
-    part(sphere(0.32, 8, 6), M(0x4a3a7a), 0, 1.4, 0, inner)
-    for (const s of [-1, 1]) part(cone(0.08, 0.2, 4), M(0x4a3a7a), s * 0.15, 1.75, 0, inner)
-    eyes(M, inner, 1.45, 0.27, 0.11, 0.06, 0x8ff0ff)
-    const wm = M(0x7a5ac0, { side: THREE.DoubleSide })
-    const wg = G('batwing', () => new THREE.CircleGeometry(0.55, 3).rotateX(-Math.PI / 2).translate(0.5, 0, 0))
-    const wl = part(wg, wm, 0.2, 1.4, 0, inner), wr = part(wg, wm, -0.2, 1.4, 0, inner)
-    wr.scale.x = -1
-    part(oct(0.12), M(0x8ff0ff, { emissive: 0x226677 }), 0, 1.2, 0.25, inner)
-    return { group, mats, height: 2, anim: (t) => { const a = Math.sin(t * 20) * 0.9; wl.rotation.z = a; wr.rotation.z = -a; inner.position.y = Math.sin(t * 3) * 0.2 } }
-  },
-  crystalSlime() {
-    const { mats, M, group, inner } = kit()
-    const b = part(G('cslime', () => new THREE.IcosahedronGeometry(0.6, 1)), M(0x7fd3ff, { transparent: true, opacity: 0.85, emissive: 0x113355 }), 0, 0.5, 0, inner)
-    b.scale.set(1, 0.8, 1)
-    for (const [x, z, r] of [[0.2, 0.1, 0.3], [-0.25, -0.1, -0.4], [0, -0.25, 0]]) { const g = part(oct(0.16), M(0xc58bff, { emissive: 0x331155 }), x, 0.95, z, inner); g.scale.y = 2; g.rotation.z = r }
-    eyes(M, inner, 0.55, 0.5, 0.17, 0.07)
-    return { group, mats, height: 1.4, anim: (t, mv) => { const s = Math.abs(Math.sin(t * (mv > 0.1 ? 6 : 2.5))); inner.scale.set(1 + s * 0.1, 1 - s * 0.12, 1 + s * 0.1) } }
-  },
-  golem() {
-    const { mats, M, group, inner } = kit()
-    const st = M(0x434780), st2 = M(0x34376a), cr = M(0x8ff0ff, { emissive: 0x1a6677 }), cr2 = M(0xc58bff, { emissive: 0x3a1a66 })
-    const body = new THREE.Group(); body.position.y = 1.2; inner.add(body)
-    const torso = part(dode(0.75), st, 0, 0.1, 0, body); torso.scale.set(1.25, 1, 0.9)
-    part(dode(0.45), st2, 0, -0.45, 0.05, body).scale.set(1.3, 0.6, 1)
-    // the head sunk between the shoulders, a glowing visor
-    const hd = part(dode(0.36), st2, 0, 0.75, 0.25, body); hd.scale.set(1.2, 0.85, 1)
-    part(box(0.48, 0.09, 0.08), cr, 0, 0.77, 0.56, body)
-    for (const [x, y, z, r, m] of [[0.35, 0.75, -0.35, 0.4, 0], [-0.4, 0.65, -0.3, -0.5, 1], [0.05, 0.95, -0.25, 0.1, 0], [-0.55, 0.3, 0.2, -1.1, 1]] as [number, number, number, number, number][]) {
-      const g = part(oct(0.22), m ? cr2 : cr, x, y, z, body); g.scale.y = 2.4; g.rotation.z = r
-    }
-    const arms = [-1, 1].map((s) => {
-      const g = new THREE.Group(); g.position.set(s * 0.95, 0.45, 0); body.add(g)
-      part(dode(0.32), st2, 0, 0, 0, g)
-      part(dode(0.3), st, 0, -0.45, 0.05, g).scale.set(0.9, 1.2, 0.9)
-      part(dode(0.42), st2, 0, -0.95, 0.1, g)
-      const k = part(oct(0.12), cr, s * 0.12, -0.9, 0.42, g); k.scale.y = 1.8
-      return g
-    })
-    const legs = [-1, 1].map((s) => { const l = part(dode(0.34), st2, s * 0.4, 0.32, 0, inner); l.scale.set(1, 1.15, 1.1); return l })
-    return { group, mats, height: 2.7, anim: (t, mv, at) => {
-      // heavy steps: a sway from foot to foot, a drop as each lands
-      const ph = t * 4.5
-      body.rotation.z = Math.sin(ph) * 0.1 * mv
-      body.position.y = 1.2 - Math.abs(Math.cos(ph)) * 0.1 * mv + Math.sin(t * 1.5) * 0.02
-      legs.forEach((l, i) => { l.position.y = 0.32 + Math.max(0, Math.sin(ph + i * Math.PI)) * 0.25 * mv; l.position.z = Math.sin(ph + i * Math.PI) * 0.2 * mv })
-      // the slam: both fists up, then down
-      arms.forEach((a, i) => { a.rotation.x = Math.sin(ph + i * Math.PI) * 0.3 * mv - at * 2.6; a.rotation.z = (i ? 1 : -1) * (0.1 + at * 0.2) })
-      body.rotation.x = -at * 0.2
-    } }
-  },
-
-  cluster() {
-    const { mats, M, group, inner } = kit()
-    part(dode(0.6), M(0x2c2a55), 0, 0.3, 0, inner).scale.set(1.3, 0.5, 1.2)
-    const cs = [M(0xc58bff, { emissive: 0x331155 }), M(0x8ff0ff, { emissive: 0x115566 })]
-    const gems: THREE.Mesh[] = []
-    for (let i = 0; i < 6; i++) { const a = i * 1.05; const g = part(oct(0.3 + (i % 3) * 0.08), cs[i % 2], Math.cos(a) * 0.45, 0.9, Math.sin(a) * 0.45, inner); g.scale.y = 2.4; g.rotation.set(Math.sin(a) * 0.4, 0, Math.cos(a) * 0.4); gems.push(g) }
-    return { group, mats, height: 2, anim: () => {} }
-  },
-  spectre() {
-    const { mats, M, group, inner } = kit()
-    const body = part(G('ghost', () => new THREE.ConeGeometry(0.9, 2.2, 9, 1, true).rotateX(Math.PI)), M(0xc9b8ff, { transparent: true, opacity: 0.75, emissive: 0x3a2a77, side: THREE.DoubleSide }), 0, 1.9, 0, inner)
-    part(sphere(0.85, 10, 8), M(0xd8ccff, { transparent: true, opacity: 0.85, emissive: 0x3a2a77 }), 0, 2.9, 0, inner)
-    for (const s of [-1, 1]) part(cone(0.25, 0.5, 4), M(0xd8ccff, { transparent: true, opacity: 0.85 }), s * 0.5, 3.7, 0, inner)
-    eyes(M, inner, 2.95, 0.78, 0.3, 0.14, 0x8ff0ff)
-    const orbs = [0, 1, 2].map((i) => part(oct(0.25), M(0x8ff0ff, { emissive: 0x2288aa }), 0, 2, 0, inner))
-    return { group, mats, height: 4.2, anim: (t, mv, at) => { inner.position.y = 0.4 + Math.sin(t * 2) * 0.25; body.rotation.y = t; orbs.forEach((o, i) => { const a = t * 1.8 + i * 2.1; o.position.set(Math.cos(a) * 1.5, 2.4 + Math.sin(t * 3 + i) * 0.3, Math.sin(a) * 1.5) }); inner.scale.setScalar(1 + at * 0.15) } }
-  },
-  skeleton() {
-    const { mats, M, group, inner } = kit()
-    const bone = M(0xf1ecdc), boneD = M(0xcfc6b0), rust = M(0x8a6a4a)
-    const body = new THREE.Group(); body.position.y = 0.75; inner.add(body)
-    part(cyl(0.05, 0.05, 0.6, 5), boneD, 0, 0.3, -0.05, body)
-    for (let i = 0; i < 3; i++) { const r = part(G('rib', () => new THREE.TorusGeometry(0.2, 0.035, 4, 10, Math.PI * 1.4).rotateZ(-Math.PI * 0.2)), bone, 0, 0.25 + i * 0.13, 0.02, body); r.rotation.x = Math.PI / 2; r.scale.set(1.1 - i * 0.12, 1, 1) }
-    part(sphere(0.15, 8, 6), boneD, 0, 0, 0, body).scale.set(1.3, 0.55, 0.9)
-    const hd = new THREE.Group(); hd.position.set(0, 0.82, 0.02); body.add(hd)
-    const skull = part(sphere(0.25, 10, 8), bone, 0, 0.05, 0, hd); skull.scale.set(1, 1.05, 1)
-    const jaw = part(box(0.3, 0.1, 0.22), bone, 0, -0.16, 0.06, hd)
-    for (const s of [-1, 1]) { const k = part(sphere(0.075, 8, 6), M(0x1a1020), s * 0.1, 0.06, 0.2, hd); k.scale.set(1, 1.1, 0.5); part(sphere(0.035, 6, 4), M(0xff3b3b, { emissive: 0xff2020 }), s * 0.1, 0.06, 0.24, hd) }
-    part(cone(0.035, 0.07, 3), M(0x1a1020), 0, -0.04, 0.24, hd).rotation.x = Math.PI
-    const helm = part(G('shelm', () => new THREE.SphereGeometry(0.28, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2.3)), rust, 0, 0.1, -0.01, hd); helm.scale.set(1.05, 1, 1.05)
-    part(box(0.05, 0.2, 0.05), rust, 0, 0.38, 0, hd)
-    const legs = [-1, 1].map((s) => { const g = new THREE.Group(); g.position.set(s * 0.12, 0.75, 0); inner.add(g); part(cyl(0.04, 0.035, 0.7, 5), bone, 0, -0.36, 0, g); part(box(0.1, 0.06, 0.18), boneD, 0, -0.72, 0.05, g); return g })
-    const shield = new THREE.Group(); shield.position.set(-0.36, 0.35, 0.2); body.add(shield)
-    const sh = part(cyl(0.3, 0.3, 0.06, 7), M(0x7a5233), 0, 0, 0, shield); sh.rotation.x = Math.PI / 2
-    part(cyl(0.12, 0.12, 0.08, 7), M(0xffd34a), 0, 0, 0.02, shield).rotation.x = Math.PI / 2
-    const sword = new THREE.Group(); sword.position.set(0.34, 0.35, 0.1); body.add(sword)
-    part(cyl(0.025, 0.025, 0.25, 4), boneD, 0, -0.05, 0, sword)
-    part(box(0.08, 0.85, 0.025), M(0xc9d2e4), 0, 0.5, 0, sword)
-    part(box(0.28, 0.06, 0.06), M(0xffd34a), 0, 0.08, 0, sword)
-    return { group, mats, height: 2, anim: (t, mv, at) => {
-      legs.forEach((l, i) => { l.rotation.x = Math.sin(t * 9 + i * Math.PI) * 0.55 * mv })
-      body.rotation.z = Math.sin(t * 9) * 0.07 * mv + (Math.random() - 0.5) * 0.02
-      jaw.position.y = -0.16 - Math.max(0, Math.sin(t * 14)) * 0.05 * (mv + at)
-      sword.rotation.x = -at * 2.2 + Math.sin(t * 9) * 0.15 * mv
-      shield.rotation.y = at * 0.4
-    } }
-  },
-
-  wisp() {
-    const { mats, M, group, inner } = kit()
-    const core = part(sphere(0.38, 10, 8), M(0x7ff0d0, { emissive: 0x2a8a70, transparent: true, opacity: 0.9 }), 0, 1.4, 0, inner)
-    const flame = part(cone(0.32, 0.9, 7), M(0x4fd0ff, { emissive: 0x1a5a88, transparent: true, opacity: 0.75 }), 0, 1.9, 0, inner)
-    eyes(M, inner, 1.45, 0.33, 0.12, 0.06)
-    core.castShadow = flame.castShadow = false
-    return { group, mats, height: 2.4, anim: (t) => { inner.position.y = Math.sin(t * 3) * 0.25; flame.scale.set(1 + Math.sin(t * 13) * 0.1, 1 + Math.sin(t * 9) * 0.2, 1) } }
-  },
-  gargoyle() {
-    const { mats, M, group, inner } = kit()
-    const st = M(0x938c76), dk = M(0x6f6a5a)
-    const body = new THREE.Group(); body.position.y = 1.1; inner.add(body)
-    const torso = part(sphere(0.45, 10, 8), st, 0, 0, 0, body); torso.scale.set(1, 1.15, 0.9); torso.rotation.x = 0.3
-    const hd = new THREE.Group(); hd.position.set(0, 0.55, 0.3); body.add(hd)
-    part(sphere(0.3, 10, 8), st, 0, 0, 0, hd).scale.set(1.1, 0.95, 1)
-    const snout = part(box(0.3, 0.18, 0.22), st, 0, -0.08, 0.28, hd); snout.rotation.x = 0.15
-    grin(M, hd, -0.16, 0.38, 0.22, 4)
-    for (const s of [-1, 1]) { const h = part(G('ghorn', () => new THREE.ConeGeometry(0.07, 0.38, 5).translate(0, 0.19, 0)), dk, s * 0.2, 0.2, -0.05, hd); h.rotation.set(-0.6, 0, s * -0.5) }
-    eyes(M, hd, 0.06, 0.25, 0.12, 0.055, 0xffb340)
-    // wings: a scalloped membrane on a bone
-    const wshape = new THREE.Shape()
-    wshape.moveTo(0, 0); wshape.lineTo(1.1, 0.55); wshape.quadraticCurveTo(0.95, 0.25, 1.0, 0.05); wshape.quadraticCurveTo(0.8, -0.05, 0.75, -0.25)
-    wshape.quadraticCurveTo(0.55, -0.15, 0.45, -0.4); wshape.quadraticCurveTo(0.3, -0.2, 0, -0.2)
-    const wg = G('gwing2', () => new THREE.ShapeGeometry(wshape))
-    const wm = M(0x7d7764, { side: THREE.DoubleSide })
-    const wings = [-1, 1].map((s) => { const g = new THREE.Group(); g.position.set(s * 0.25, 0.25, -0.3); body.add(g); const w = part(wg, wm, 0, 0, 0, g); w.scale.x = s; w.rotation.x = -0.3; return g })
-    const tail = part(G('gtail', () => new THREE.ConeGeometry(0.08, 0.8, 5).translate(0, -0.4, 0)), dk, 0, -0.3, -0.35, body); tail.rotation.x = -0.9
-    const arms = [-1, 1].map((s) => { const a = part(capsule(0.09, 0.3), st, s * 0.42, -0.05, 0.2, body); a.rotation.set(-0.5, 0, s * 0.3); return a })
-    for (const s of [-1, 1]) part(capsule(0.11, 0.2), dk, s * 0.22, -0.55, 0.05, body)
-    return { group, mats, height: 2.3, anim: (t, mv, at) => {
-      const f = Math.sin(t * 7)
-      wings.forEach((w, i) => { w.rotation.y = (i ? -1 : 1) * (0.3 + f * 0.55); w.rotation.z = (i ? -1 : 1) * f * 0.2 })
-      body.position.y = 1.1 + Math.sin(t * 7 + 1) * 0.1 + at * 0.5
-      body.rotation.x = at * 0.5
-      tail.rotation.z = Math.sin(t * 3) * 0.4
-      arms.forEach((a) => { a.rotation.x = -0.5 - at * 1.2 })
-    } }
-  },
-
-  urn() {
-    const { mats, M, group, inner } = kit()
-    const u = part(G('urn', () => new THREE.LatheGeometry([[0.01, 0], [0.4, 0.05], [0.55, 0.45], [0.45, 0.9], [0.25, 1.05], [0.3, 1.2], [0.01, 1.2]].map(([x, y]) => new THREE.Vector2(x, y)), 8)), M(0xc98a4a), 0, 0, 0, inner)
-    part(cyl(0.555, 0.555, 0.1, 8), M(0x2a5a8a), 0, 0.5, 0, inner)
-    part(oct(0.12), M(0xc58bff, { emissive: 0x331155 }), 0, 0.5, 0.55, inner)
-    u.castShadow = true
-    return { group, mats, height: 1.6, anim: () => {} }
-  },
-  guardian() {
-    const { mats, M, group, inner } = kit()
-    const st = M(0xd6cca6), dk = M(0x9d9474), blue = M(0x2a5a9a), gold = M(0xffcf4a, { emissive: 0x443300 }), glow = M(0xc58bff, { emissive: 0x7a3acc })
-    // a great stone cat, lying like a sphinx, with floating paws
-    const body = part(sphere(1.5, 14, 10), st, 0, 1.5, -0.9, inner); body.scale.set(1.05, 0.85, 1.5)
-    part(box(3.3, 0.5, 3.8), dk, 0, 0.25, -0.5, inner)
-    const chest = part(sphere(1.2, 12, 10), st, 0, 2.3, 0.6, inner); chest.scale.set(1.1, 1.1, 0.9)
-    const hd = new THREE.Group(); hd.position.set(0, 3.9, 1.0); inner.add(hd)
-    part(sphere(1.05, 14, 10), st, 0, 0, 0, hd).scale.set(1.12, 0.95, 1)
-    for (const s of [-1, 1]) { const e = part(G('gear', () => new THREE.ConeGeometry(0.42, 0.85, 6).translate(0, 0.4, 0)), st, s * 0.66, 0.7, -0.1, hd); e.rotation.z = s * -0.35; e.scale.z = 0.6 }
-    // the striped headdress over the shoulders
-    for (let i = 0; i < 5; i++) { const b = part(box(2.5 - i * 0.12, 0.16, 1.3), i % 2 ? blue : gold, 0, 0.35 - i * 0.32, -0.45 - i * 0.05, hd); b.rotation.x = 0.25 }
-    part(box(0.25, 0.9, 0.25), gold, 0, -1.25, 0.75, hd)
-    for (const s of [-1, 1]) { const e = part(box(0.42, 0.13, 0.1), glow, s * 0.4, 0.05, 0.98, hd); e.rotation.z = s * -0.15 }
-    part(oct(0.28), glow, 0, 0.62, 0.85, hd)
-    const muzz = part(sphere(0.32, 8, 6), st, 0, -0.35, 0.85, hd); muzz.scale.set(1.4, 0.7, 0.7)
-    part(sphere(0.09, 6, 4), dk, 0, -0.22, 1.05, hd)
-    const hands = [-1, 1].map((s) => {
-      const g = new THREE.Group(); g.position.set(s * 2.6, 2.4, 1.2); inner.add(g)
-      part(sphere(0.6, 10, 8), st, 0, 0, 0, g).scale.set(1, 0.75, 1.2)
-      for (let k = -1; k <= 1; k++) { const c = part(cone(0.09, 0.32, 5), dk, k * 0.25, -0.15, 0.65, g); c.rotation.x = Math.PI / 2 + 0.4 }
-      part(oct(0.25), glow, 0, 0.5, 0, g)
-      return g
-    })
-    const ring = part(G('gring', () => new THREE.TorusGeometry(2.6, 0.08, 4, 32)), glow, 0, 1.0, 0, inner)
-    ring.rotation.x = Math.PI / 2
-    const tail = part(G('gtail2', () => new THREE.TorusGeometry(1.1, 0.22, 6, 12, Math.PI)), st, 1.3, 0.6, -2.4, inner); tail.rotation.set(Math.PI / 2, 0, 0.4)
-    return { group, mats, height: 6, anim: (t, mv, at) => {
-      hands.forEach((h, i) => { h.position.y = 2.4 + Math.sin(t * 2 + i * 3) * 0.4 + at * 2.2; h.position.z = 1.2 + at * 1.4; h.rotation.x = -at * 0.6 })
-      ring.rotation.z = t * 0.8
-      hd.rotation.y = Math.sin(t * 0.7) * 0.15
-      hd.rotation.x = -at * 0.15
-      inner.scale.y = 1 + Math.sin(t * 1.4) * 0.015
-    } }
-  },
-
-  // ── gates
-  rockWall() {
-    const { mats, M, group, inner } = kit()
-    const st = M(0x8c929e), dk = M(0x6b707b)
-    for (let i = -4; i <= 4; i++) { const r = part(dode(1.1 + (i % 2) * 0.3), i % 2 ? st : dk, 0, 0.9 + Math.abs(i % 3) * 0.3, i * 1.05, inner); r.rotation.set(i, i * 2, 0) }
-    for (let i = -3; i <= 3; i += 2) part(dode(0.8), st, 0.2, 2.2, i * 1.1, inner)
-    return { group, mats, height: 3.2, anim: () => {} }
-  },
-  bramble() {
-    const { mats, M, group, inner } = kit()
-    const vine = M(0x3f6a2a), thorn = M(0xd8c87a), rose = M(0xff4f8f)
-    for (let i = 0; i < 14; i++) {
-      const v = part(G('vine', () => new THREE.TorusGeometry(1, 0.13, 4, 10, Math.PI)), vine, 0, 0.3 + (i % 3) * 0.5, -4 + i * 0.6, inner)
-      v.rotation.set(0, Math.PI / 2 + (i % 2) * 0.5, i * 0.7)
-      if (i % 2) part(cone(0.08, 0.3, 4), thorn, 0.3, 1.2 + (i % 3) * 0.3, -4 + i * 0.6, inner)
-      if (i % 4 === 0) part(ico(0.18), rose, -0.2, 1.6, -4 + i * 0.6, inner)
-    }
-    return { group, mats, height: 2.4, anim: (t) => { inner.rotation.x = Math.sin(t) * 0.02 } }
-  },
-  crystalGate() {
-    const { mats, M, group, inner } = kit()
-    const cs = [M(0x8ff0ff, { emissive: 0x115566, transparent: true, opacity: 0.9 }), M(0xc58bff, { emissive: 0x331155, transparent: true, opacity: 0.9 })]
-    for (let i = -4; i <= 4; i++) { const g = part(oct(0.7 + (i % 2) * 0.2), cs[(i + 4) % 2], 0, 1.4, i * 0.95, inner); g.scale.set(0.8, 2.6 + Math.abs(i % 3) * 0.4, 0.8); g.rotation.x = i * 0.08 }
-    return { group, mats, height: 3.8, anim: () => {} }
-  },
-  sealGate() {
-    const { mats, M, group, inner } = kit()
-    const st = M(0xcfc5a0), dk = M(0x8d8670), glow = M(0xc58bff, { emissive: 0x6a2aaa, transparent: true, opacity: 0.85 })
-    for (const s of [-1, 1]) { part(box(1.4, 4.6, 1.4), st, 0, 2.3, s * 3.6, inner); part(box(1.7, 0.4, 1.7), dk, 0, 4.8, s * 3.6, inner) }
-    part(box(1.2, 0.8, 8.6), st, 0, 4.6, 0, inner)
-    part(box(0.5, 3.8, 5.8), M(0x7a5233), 0, 1.9, 0, inner)
-    const seal = part(G('seal', () => new THREE.TorusGeometry(1.4, 0.12, 4, 20)), glow, 0.35, 2.2, 0, inner)
-    seal.rotation.y = Math.PI / 2
-    const chains = [-1, 1].map((s) => { const c = part(box(0.12, 0.12, 6.4), glow, 0.4, 2.2 + s * 0.8, 0, inner); c.rotation.x = s * 0.35; return c })
-    return { group, mats, height: 5.4, anim: (t) => { seal.rotation.x = t * 0.7; chains.forEach((c) => { c.visible = true }) } }
-  },
-}
-
-// the same ink line as Mordy's round every solid part
-const INK = new THREE.MeshBasicMaterial({ color: 0x4a3a52, side: THREE.BackSide })
+const INK = new THREE.MeshBasicMaterial({ color: 0x111328, side: THREE.BackSide })
 function inkOutline(root: THREE.Object3D) {
   const list: THREE.Mesh[] = []
   root.traverse((o) => { if (o instanceof THREE.Mesh && !o.userData.ink) list.push(o) })
@@ -835,15 +449,6 @@ function inkOutline(root: THREE.Object3D) {
     m.add(o)
   }
 }
-export function buildTarget(id: string): Model {
-  const b = B[id]
-  if (!b) throw new Error('no model for ' + id)
-  const m = b()
-  const def = id
-  if (!['rockWall', 'bramble', 'crystalGate', 'sealGate', 'cluster', 'outcrop'].includes(def)) inkOutline(m.group)
-  return m
-}
-
 // ───────────────────────────── weapons (the toys round Mordy)
 export interface WeaponModel { group: THREE.Group; glow: THREE.MeshLambertMaterial[]; tiers: THREE.Object3D[][]; spin?: THREE.Object3D }
 // Each toy grows as it levels: Lv3 a first trim, Lv6 gold, Lv9 its crowning part and a glow.

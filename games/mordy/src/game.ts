@@ -1,13 +1,12 @@
 // The game: Mordy, her toys, every target, bosses' attacks, growth, camera.
 import * as THREE from 'three'
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import {
   PLAYER, TARGETS, TargetDef, WEAPONS, WeaponId, StatKey, STAT_INFO, MAX_SLOTS, MAX_WEAPON_LV,
   levelMult, levelRange, levelSize, upgradeCost, hitDamage, hurtDamage, SEALS_NEEDED, ZONES, ZoneId,
 } from './config'
 import { World, GATES, START, GateSpot } from './world'
 import { buildMordy, buildTarget, buildWeapon, MordyRig, Model, G } from './models'
-import { Particles, Orbs, Rings, Arcs, Floaters, Trails, Stars, setGround } from './fx'
+import { Particles, Orbs, Rings, Arcs, Floaters, Trails, Stars, Reflections, setGround } from './fx'
 import { OCC } from './shaders'
 import { ico } from './icons'
 import { sfx } from './audio'
@@ -110,6 +109,7 @@ export class Game {
   trails: Trails
   stars: Stars
   floaters: Floaters
+  reflections = new Reflections(this.scene)
   beads: THREE.InstancedMesh
   save: SaveData
   settings: Settings
@@ -119,12 +119,14 @@ export class Game {
   // Mordy's animation state
   an = { gait: 0, lastA: 0, turn: 0, prevMv: 0, stopT: 0, blinkT: 2, blink: 0, earT: 3, ear: 0, earSide: 1, tailA: 0, tailV: 0, tail2A: 0, flapA: 0, flapV: 0, flap2A: 0 }
   time = 0 // game seconds
+  dash = { cooldown: 0, duration: 0, x: 0, z: 0 }
+  chain = 0
+  chainTime = 0
   freeze = 0 // hit stop
   shakeAmp = 0
   camPos = new THREE.Vector3()
   camLook = new THREE.Vector3()
   leadX = 0; leadZ = 0
-  camMul = 1 // dev checks only: how far out the camera sits
   hinted = new Set<string>()
   bossShown: Target | null = null
   zone: ZoneId = 'meadow'
@@ -144,9 +146,11 @@ export class Game {
     this.world = new World()
     setGround((x, z) => this.world.groundY(x, z))
 
-    const hemi = new THREE.HemisphereLight(0xeaf6ff, 0x5a6a4a, 1.6)
-    this.scene.add(hemi)
-    this.sun = new THREE.DirectionalLight(0xfff1d8, 2.2)
+    const hemi = new THREE.HemisphereLight(0xc8deff, 0x9265e7, 1.55)
+    const rim = new THREE.DirectionalLight(0x3acaff, 2)
+    rim.position.set(-6, 3, -8)
+    this.scene.add(hemi, rim)
+    this.sun = new THREE.DirectionalLight(0xffedf9, 2.1)
     this.sun.castShadow = true
     this.sun.shadow.mapSize.set(settings.quality === 'high' ? 2048 : 1024, settings.quality === 'high' ? 2048 : 1024)
     const sc = this.sun.shadow.camera
@@ -154,7 +158,7 @@ export class Game {
     sc.left = -15; sc.right = 15; sc.top = 15; sc.bottom = -15; sc.near = 1; sc.far = 60
     this.sun.shadow.bias = -0.0008
     this.scene.add(this.sun, this.sun.target)
-    this.scene.fog = new THREE.Fog(0xbfe9ff, 34, 75)
+    this.scene.fog = new THREE.Fog(0x122045, 34, 75)
 
     this.particles = new Particles(this.scene)
     this.orbs = new Orbs(this.scene)
@@ -181,42 +185,6 @@ export class Game {
   // steps of building, so the loading bar can move between them
   buildTerrain() {
     this.scene.add(this.world.buildTerrain())
-    for (const o of this.world.buildWater()) this.scene.add(o)
-    // bridges, arches and the ruins are many small parts that never move:
-    // baked into one mesh per material and 32-unit cell (fewer draw calls,
-    // still culled by cell); the turning rune ring stays as it is
-    const parts = this.world.buildStructures()
-    const buckets = new Map<string, { mat: THREE.Material; geos: THREE.BufferGeometry[]; shadow: boolean }>()
-    for (const o of parts) {
-      o.updateMatrixWorld(true)
-      const keep: THREE.Object3D[] = []
-      o.traverse((m) => {
-        if (!(m as THREE.Mesh).isMesh) return
-        let a: THREE.Object3D | null = m.parent, inRune = false
-        while (a) { if (a === this.world.rune) inRune = true; a = a.parent }
-        if (inRune) return // goes along with the rune
-        const mesh = m as THREE.Mesh
-        if (m === this.world.rune || Array.isArray(mesh.material)) { keep.push(m); return }
-        let geo = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone()
-        for (const k of Object.keys(geo.attributes)) if (k !== 'position' && k !== 'normal') geo.deleteAttribute(k)
-        geo.applyMatrix4(mesh.matrixWorld)
-        if (!geo.attributes.normal) geo.computeVertexNormals()
-        const c = new THREE.Vector3(); mesh.getWorldPosition(c)
-        const key = `${mesh.material.uuid}|${Math.floor(c.x / 32)},${Math.floor(c.z / 32)}|${mesh.castShadow}`
-        if (!buckets.has(key)) buckets.set(key, { mat: mesh.material as THREE.Material, geos: [], shadow: mesh.castShadow })
-        buckets.get(key)!.geos.push(geo)
-      })
-      if (keep.length === 0) continue
-      // what has to move stays in its own group, with its world place
-      for (const k of keep) { const w = new THREE.Matrix4().copy(k.matrixWorld); k.removeFromParent(); w.decompose(k.position, k.quaternion, k.scale); this.scene.add(k) }
-    }
-    for (const b of buckets.values()) {
-      const geo = mergeGeometries(b.geos, false)
-      if (!geo) continue
-      const mesh = new THREE.Mesh(geo, b.mat)
-      mesh.castShadow = b.shadow; mesh.receiveShadow = true
-      this.scene.add(mesh)
-    }
   }
   gy(x: number, z: number) { return this.world.groundY(x, z) }
   buildDecor() {
@@ -235,10 +203,11 @@ export class Game {
       this.world.setGate(g, true)
     }
     this.p.x = this.save.x; this.p.z = this.save.z
-    if (this.world.blocked(this.p.x, this.p.z)) { this.p.x = START.x; this.p.z = START.z }
+    if (!this.world.free(this.p.x, this.p.z, PLAYER.radius)) { this.p.x = START.x; this.p.z = START.z }
     this.p.hp = this.save.stats.maxHp
     this.rebuildWeapons()
-    this.camPos.set(this.p.x, 22, this.p.z + 13)
+    this.camLook.set(this.p.x, 0.7, this.p.z)
+    this.zone = this.world.zoneOf(this.p.x, this.p.z)
   }
   addTarget(id: string, x: number, z: number) {
     const def = TARGETS[id]
@@ -299,7 +268,10 @@ export class Game {
   update(dt: number) {
     this.input.update()
     const realDt = dt
-    if (this.freeze > 0) { this.freeze -= dt; dt = 0 }
+    // Consume only the actual hit stop, even on low refresh rate displays.
+    const stopped = Math.min(dt, this.freeze)
+    this.freeze -= stopped
+    dt -= stopped
     if (dt > 0) {
       this.time += dt
       this.save.time += dt
@@ -320,33 +292,12 @@ export class Game {
     })
     this.trails.update(this.time, this.camera.position)
     this.stars.update(realDt)
+    this.reflections.update(this.p, this.targets)
     this.world.update(realDt)
     this.updateCamera(realDt)
     this.floaters.update(realDt, (x, y, z) => this.project(x, y, z))
     this.saveT += realDt
     if (this.saveT > 8) { this.saveT = 0; this.persist() }
-  }
-
-  // ── the title screen: Mordy idles at the start, the camera swings slowly
-  // round her face so the world is seen behind the logo
-  titleStep(dt: number, t: number) {
-    const p = this.p
-    this.animateMordy(dt)
-    this.world.update(dt)
-    this.particles.update(dt)
-    const portrait = this.camera.aspect < 1
-    const a = Math.sin(t * 0.18) * 0.55 + 0.25
-    const D = portrait ? 7.2 : 7
-    const y = this.gy(p.x, p.z)
-    // she faces the camera: the look sits a little under her so she stands low on screen
-    this.camLook.set(p.x, y + (portrait ? 2.2 : 1.4), p.z)
-    this.camera.position.set(p.x + Math.sin(a) * D, y + 3.4, p.z + Math.cos(a) * D)
-    this.camera.lookAt(this.camLook)
-    this.mordy.root.rotation.y += (a - this.mordy.root.rotation.y) * damp(2, dt)
-    OCC.uPlayer.value.set(p.x, y + 0.9, p.z)
-    OCC.uCam.value.copy(this.camera.position)
-    this.sun.position.set(p.x + 10, 26, p.z + 8)
-    this.sun.target.position.set(p.x, 0, p.z)
   }
 
   persist() {
@@ -375,12 +326,36 @@ export class Game {
     const maxHp = this.stats.maxHp
     const regen = this.stats.regen * (p.hurtT > PLAYER.calmAfter ? PLAYER.calmRegenMul : 1)
     p.hp = Math.min(maxHp, p.hp + regen * dt)
-    const ix = this.input.x, iz = this.input.z
-    const mag = Math.min(1, Math.hypot(ix, iz))
-    p.moving += ((mag > 0.05 ? 1 : 0) - p.moving) * damp(12, dt)
-    if (mag > 0.05) {
-      const sp = PLAYER.speed * mag
-      let nx = p.x + ix * sp * dt, nz = p.z + iz * sp * dt
+    this.chainTime = Math.max(0, this.chainTime - dt)
+    if (!this.chainTime) this.chain = 0
+    let ix = this.input.x, iz = this.input.z
+    const mag = Math.hypot(ix, iz)
+    const dash = this.dash
+    dash.cooldown = Math.max(0, dash.cooldown - dt)
+    if (this.input.dashQueued && !dash.cooldown) {
+      dash.x = mag ? ix / mag : Math.sin(p.angle)
+      dash.z = mag ? iz / mag : Math.cos(p.angle)
+      dash.duration = .16
+      dash.cooldown = 1.65
+      p.inv = Math.max(.24, p.inv)
+      sfx.dash()
+      this.rings.wave(p.x, p.z, 1.6, 0x25fbff, .22)
+    }
+    this.input.dashQueued = false
+    const boosting = dash.duration > 0
+    let distance = PLAYER.speed * dt
+    if (boosting) {
+      ix = dash.x
+      iz = dash.z
+      const step = Math.min(dash.duration,dt)
+      distance = 24 * step
+      dash.duration -= step
+      this.particles.burst(p.x,.65,p.z,0x28edff,3,1.9,.5,1,-ix*3,-iz*3)
+    }
+    p.moving += ((boosting || mag > 0.05 ? 1 : 0) - p.moving) * damp(21, dt)
+    if (boosting || mag > 0.05) {
+      // The input vector already contains stick magnitude.
+      let nx = p.x + ix * distance, nz = p.z + iz * distance
       const r = PLAYER.radius
       if (!this.world.free(nx, p.z, r)) nx = p.x
       if (!this.world.free(nx, nz, r)) nz = p.z
@@ -399,7 +374,7 @@ export class Game {
       const want = Math.atan2(ix, iz)
       let da = want - p.angle
       da = Math.atan2(Math.sin(da), Math.cos(da))
-      p.angle += da * damp(14, dt)
+      p.angle += da * damp(23, dt)
     }
     const z = this.world.zoneOf(p.x, p.z)
     if (z !== this.zone) {
@@ -422,6 +397,8 @@ export class Game {
   }
   die() {
     const p = this.p
+    this.chain = this.chainTime = 0
+    this.input.release()
     p.dead = true; p.deadT = 0; p.hp = 0
     sfx.death()
     this.ui.death(true)
@@ -453,7 +430,9 @@ export class Game {
     for (const t of this.targets) {
       if (!t.alive || !t.active || skip?.has(t)) continue
       const d = Math.hypot(t.x - x, t.z - z) - t.def.size
-      if (d <= range && d < bd) { bd = d; best = t }
+      // Give chasing threats priority over incidental scenery.
+      const score = d - (t.aggro && t.def.atk ? 1.7 : 0)
+      if (d <= range && score < bd) { bd = score; best = t }
     }
     return best
   }
@@ -486,7 +465,7 @@ export class Game {
             w.cd = this.cdOf(w)
             w.striking = true; w.t = 0; w.hit = false; w.target = t
             w.from.copy(w.pos)
-            w.dur = w.id === 'glove' ? 0.2 : w.id === 'hammer' ? 0.45 : w.id === 'rod' ? 0.42 : 0
+            w.dur = w.id === 'glove' ? 0.15 : w.id === 'hammer' ? 0.45 : w.id === 'rod' ? 0.42 : 0
             if (w.id === 'yarn') {
               w.hops = [t]
               const n = (def.chains ?? 3) + Math.floor((w.lv - 1) / 2)
@@ -597,7 +576,7 @@ export class Game {
     const sp = (t ? 9 : 7) * (1 + (w.lv - 1) * 0.04)
     const reach = t ? t.def.size + 0.6 : 0.2
     if (d > reach) { const m = Math.min(d - reach, sp * dt); w.gx += (dx / d) * m; w.gz += (dz / d) * m }
-    w.gy += (ty + Math.sin(this.time * 5) * 0.2 - w.gy) * damp(6, dt)
+    w.gy += (ty + Math.sin(this.time * 5) * 0.2 - w.gy) * damp(10, dt)
     w.pos.set(w.gx, w.gy, w.gz)
     if (t && d <= reach + 0.8 && w.cd <= 0) {
       w.cd = this.cdOf(w)
@@ -636,16 +615,17 @@ export class Game {
   damage(t: Target, raw: number, weapon: WeaponId, heavy = false) {
     if (!t.alive) return
     if (t.def.id === 'sealGate' && !SEALS_NEEDED.every((s) => this.save.seals.includes(s))) {
-      if (this.hintOnce('seal', 6)) this.ui.toast(`${ico('lock')} 봉인되어 있다. 버섯왕과 협곡 거인의 봉인을 모아야 한다`, 'hint')
+      if (this.hintOnce('seal', 6)) this.ui.toast(`${ico('lock')} 잠금 상태 · 블룸과 타이탄의 인증 키가 필요하다`, 'hint')
       this.floaters.show(t.x, t.model.height, t.z, ico('lock'), 'blocked icon', 0.6)
       return
     }
     const r = hitDamage(raw, t.def, weapon)
     t.hp -= r.dmg
-    t.flash = 0.12
-    t.wobble = 0.25
+    t.flash = 0.095
+    t.wobble = 0.39
     const y = t.model.height * 0.8 + t.baseY
-    this.floaters.show(t.x, y, t.z, r.weak ? `${fmt(r.dmg)}!` : fmt(r.dmg), r.blocked ? 'blocked' : r.weak ? 'weak' : heavy ? 'heavy' : 'dmg', r.weak ? 0.9 : 0.7)
+    const offset = t.x < this.p.x ? -1 : 1
+    this.floaters.show(t.x + offset * (t.def.size + .42), y, t.z, r.weak ? `${fmt(r.dmg)}!` : fmt(r.dmg), r.blocked ? 'blocked' : r.weak ? 'weak' : heavy ? 'heavy' : 'dmg', r.weak ? 0.9 : 0.7)
     {
       // chips fly away from Mordy; a star pops on the side facing her
       const hx = t.x - this.p.x, hz = t.z - this.p.z, hd = Math.hypot(hx, hz) || 1
@@ -655,7 +635,7 @@ export class Game {
       this.stars.pop(t.x - ux * t.def.size * 0.6, y * 0.6, t.z - uz * t.def.size * 0.6, r.blocked ? 0x9aa0aa : r.weak ? 0xffd24a : WEAPONS[weapon].color, sz)
     }
     sfx.hit(heavy, r.blocked)
-    this.freeze = Math.max(this.freeze, heavy ? 0.06 : 0.018)
+    this.freeze = Math.max(this.freeze, heavy ? .045 : t.hp <= 0 ? .024 : 0)
     if (t.def.kind === 'mon' || t.def.kind === 'elite') {
       t.aggro = true
       const dx = t.x - this.p.x, dz = t.z - this.p.z, d = Math.hypot(dx, dz) || 1
@@ -666,7 +646,7 @@ export class Game {
     if (r.blocked && this.hintOnce('hard:' + t.def.id, 0)) {
       const hasHammer = !!this.save.weapons.hammer
       this.ui.toast(hasHammer && t.def.hard && weapon !== 'hammer'
-        ? `${t.def.name}: 너무 단단해! 생선 망치를 장착하거나 ${ico('atk')} 공격력을 올리자`
+        ? `${t.def.name}: 너무 단단해! 쇼크 해머를 장착하거나 ${ico('atk')} 공격력을 올리자`
         : `${t.def.name}: 너무 단단해! ${ico('atk')} 공격력을 더 올리고 오자`, 'hint')
     }
     if (t.hp <= 0) this.kill(t)
@@ -693,8 +673,18 @@ export class Game {
     this.rings.wave(t.x, t.z, def.size + 1.5, 0xffffff, 0.35)
     this.stars.pop(t.x, t.model.height * 0.5, t.z, 0xffffff, (big ? 4.5 : 2.2) + def.size * 0.5, big ? 0.3 : 0.2)
     if (big) this.rings.wave(t.x, t.z, def.size + 4, c, 0.55, def.size)
+    if (def.kind !== 'env' && def.kind !== 'gate') {
+      this.chain++
+      this.chainTime = 4
+      this.dash.cooldown = Math.max(0, this.dash.cooldown - .55)
+      if (this.chain % 3 === 0) {
+        this.dash.cooldown = 0
+        sfx.chain()
+        this.rings.wave(this.p.x,this.p.z,2.5,0xceff36,.32)
+      }
+    }
     sfx.kill()
-    if (big) { this.shake(0.5); this.freeze = 0.14; sfx.slam() }
+    if (big) { this.shake(0.5); this.freeze = .085; sfx.slam() }
     this.hazards = this.hazards.filter((h) => h.from !== t)
     // what it gives: straight into Mordy
     const mul = t.minion ? 0.3 : 1
@@ -731,14 +721,14 @@ export class Game {
       if (d.slot && this.save.slots < MAX_SLOTS) this.unlockSlot()
       if (d.seal && !this.save.seals.includes(d.seal)) {
         this.save.seals.push(d.seal)
-        this.ui.toast(`${ico('seal')} 고대 봉인 ${this.save.seals.length}/${SEALS_NEEDED.length} 획득`, 'big')
+        this.ui.toast(`${ico('seal')} 인증 키 ${this.save.seals.length}/${SEALS_NEEDED.length} 획득`, 'big')
       }
     }
     if (def.kind === 'gate' && t.gate) {
       this.world.setGate(t.gate, false)
       this.save.gates.push(def.id)
       sfx.gate()
-      this.ui.toast(`길이 열렸다! ${def.id === 'rockWall' ? '→ 바위 협곡' : def.id === 'sealGate' ? '→ 고대 유적' : '→ 수정 동굴'}`, 'big')
+      this.ui.toast(`길이 열렸다! ${def.id === 'rockWall' ? '→ 제련 지구' : def.id === 'sealGate' ? '→ 중앙 관제탑' : '→ 데이터 볼트'}`, 'big')
       this.shake(0.6)
     } else if (big) {
       this.ui.toast(`${def.name} 처치!`, 'big')
@@ -821,7 +811,7 @@ export class Game {
     for (const t of this.targets) {
       if (t.gone) continue
       const d = Math.hypot(t.x - p.x, t.z - p.z)
-      t.active = d < 42 || (t.aggro && d < 60)
+      t.active = d < Math.max(42,28 * this.settings.zoom) || (t.aggro && d < 60)
       const g = t.model.group
       if (!t.alive) {
         if (t.dying > 0) {
@@ -834,7 +824,7 @@ export class Game {
         }
         continue
       }
-      g.visible = d < 28 // the view reaches about 20 units north of her; past that nothing is drawn
+      g.visible = d < 28 * this.settings.zoom
       if (!t.active) continue
       this.updateTarget(t, d, dt)
       // draw
@@ -1218,7 +1208,7 @@ export class Game {
     m.legL.rotation.x = legLx; m.legR.rotation.x = legRx
     m.armL.rotation.x = armLx; m.armR.rotation.x = armRx
     m.armL.rotation.z = armLz; m.armR.rotation.z = armRz
-    m.head.rotation.x = headX + (p.absorbT > 0 ? -0.2 : 0)
+    m.head.rotation.x = -.32 + headX + (p.absorbT > 0 ? -0.2 : 0)
     m.head.rotation.z = headZ
     m.head.rotation.y = THREE.MathUtils.clamp(an.turn * 0.06, -0.35, 0.35)
     // springs: the tail and the scarf's ends lag behind
@@ -1255,23 +1245,23 @@ export class Game {
   updateCamera(dt: number) {
     const p = this.p
     const portrait = this.camera.aspect < 1
-    // a close quarter view: about 9.5 units of ground across a phone, 18 on PC
+    // Keep the minimum playable width on narrow screens.
     const fov = THREE.MathUtils.degToRad(this.camera.fov)
-    const wantW = portrait ? 9.5 : 18
+    const wantW = portrait ? 11.5 : 20
     const hfov = 2 * Math.atan(Math.tan(fov / 2) * this.camera.aspect)
-    const D = Math.max(portrait ? 15 : 17, wantW / 2 / Math.tan(hfov / 2)) * this.camMul
-    const pitch = THREE.MathUtils.degToRad(portrait ? 50 : 52)
+    const D = Math.max(18, wantW / 2 / Math.tan(hfov / 2)) * this.settings.zoom
+    const pitch = THREE.MathUtils.degToRad(portrait ? 54 : 51)
     // look a little ahead of where she runs
-    const lead = portrait ? 1.4 : 2
-    this.leadX += (this.input.x * lead * p.moving - this.leadX) * damp(2.5, dt)
-    this.leadZ += (this.input.z * lead * p.moving - this.leadZ) * damp(2.5, dt)
+    const lead = portrait ? 1.2 : 1.65
+    this.leadX += (this.input.x * lead * p.moving - this.leadX) * damp(5, dt)
+    this.leadZ += (this.input.z * lead * p.moving - this.leadZ) * damp(5, dt)
     const tx = p.x + this.leadX, tz = p.z + this.leadZ - (portrait ? 0.6 : 0)
-    this.camLook.x += (tx - this.camLook.x) * damp(6, dt)
-    this.camLook.z += (tz - this.camLook.z) * damp(6, dt)
+    this.camLook.x += (tx - this.camLook.x) * damp(10, dt)
+    this.camLook.z += (tz - this.camLook.z) * damp(10, dt)
     this.camLook.y += (this.gy(p.x, p.z) + 0.7 - this.camLook.y) * damp(4, dt)
     this.camPos.set(this.camLook.x, this.camLook.y + D * Math.sin(pitch), this.camLook.z + D * Math.cos(pitch))
     this.shakeAmp = Math.max(0, this.shakeAmp - dt * 2.2)
-    const s = this.shakeAmp * this.shakeAmp
+    const s = this.shakeAmp * (0.3 + this.shakeAmp * 0.65)
     this.camera.position.set(this.camPos.x + (Math.random() - 0.5) * s, this.camPos.y + (Math.random() - 0.5) * s, this.camPos.z + (Math.random() - 0.5) * s)
     this.camera.lookAt(this.camLook)
     OCC.uPlayer.value.set(p.x, this.mordy.root.position.y + 0.9, p.z)

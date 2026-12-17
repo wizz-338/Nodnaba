@@ -10,9 +10,9 @@ import { setSound, sfx } from './audio'
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 
 const WEAPON_FROM: Record<WeaponId, string> = {
-  glove: '처음부터', hammer: '킹 슬라임', rod: '반짝이는 바위', yarn: '늑대 우두머리', bell: '버섯왕', ghost: '수정 망령',
+  glove: '처음부터', hammer: '알파봇', rod: '금고', yarn: '팽', bell: '블룸', ghost: '팬텀',
 }
-const SLOT_FROM = ['', '킹 슬라임', '버섯왕', '협곡 거인']
+const SLOT_FROM = ['', '알파봇', '블룸', '타이탄']
 const STAT_ORDER: StatKey[] = ['maxHp', 'atk', 'def', 'aspd', 'regen', 'shards']
 
 export class UI {
@@ -55,9 +55,13 @@ export class UI {
 
     this.mapImg = this.renderMap(g.world)
     $('gear').innerHTML = SVG.gear
-    $('hint').innerHTML = `${ico('hand')} 드래그해서 이동 · 가까이 가면 자동 공격`
+    $('title-set').innerHTML = SVG.gear
+    $('hint').innerHTML = matchMedia('(pointer: coarse)').matches
+      ? `${ico('hand')} 드래그로 이동 · 자동 공격 · 대시로 회피`
+      : `${ico('hand')} 이동 WASD · 드래그　 자동 공격　 대시 SPACE`
     $('set-help').innerHTML = `<b>조작</b> 화면을 누르고 끌면 이동 (PC: WASD · 방향키 · 마우스 드래그)<br />
       무기는 가까운 대상을 자동으로 공격 · 슬롯을 눌러 무기 교체 (PC: 숫자 1~4)<br />
+      <b>대시</b> 스페이스·Shift 또는 대시 버튼으로 잠깐 무적이 된다. 4초 안에 연속으로 3마리를 잡을 때마다 대시가 충전된다.<br />
       <b>성장</b> 사냥한 대상의 능력이 모르디에게 흡수된다. 머리 위 아이콘이 보상<br />
       이름 색: <span class="g">초록</span> 쉬움 · <span class="y">노랑</span> 할 만함 · <span class="r">빨강</span> 어려움 · ${ico('skull')} 지금은 무리`
     this.buildSettings()
@@ -77,6 +81,7 @@ export class UI {
       else this.openSettings($('settings').classList.contains('open') ? false : true)
       return
     }
+    if (!this.g.input.enabled || this.g.paused) return
     const m = /^Digit([1-6])$/.exec(code)
     if (!m) return
     const n = Number(m[1])
@@ -124,7 +129,7 @@ export class UI {
       b.addEventListener('click', () => {
         const i = Number(b.dataset.i)
         sfx.click()
-        if (i >= s.slots) { this.toast(`${ico('lock')} 슬롯 ${i + 1}: ${SLOT_FROM[i]}을(를) 처치하면 열린다`, 'hint'); return }
+        if (i >= s.slots) { this.toast(`${ico('lock')} 슬롯 ${i + 1}: ${SLOT_FROM[i]} 처치 시 개방`, 'hint'); return }
         this.panelSlot === i ? this.closePanel() : this.openPanel(i)
       })
     })
@@ -132,7 +137,7 @@ export class UI {
   }
   openPanel(i: number) {
     const s = this.g.save
-    if (i >= s.slots) { this.toast(`${ico('lock')} 슬롯 ${i + 1}: ${SLOT_FROM[i]}을(를) 처치하면 열린다`, 'hint'); return }
+    if (i >= s.slots) { this.toast(`${ico('lock')} 슬롯 ${i + 1}: ${SLOT_FROM[i]} 처치 시 개방`, 'hint'); return }
     this.panelSlot = i
     const cur = s.equipped[i]
     const p = $('panel')
@@ -159,7 +164,7 @@ export class UI {
     p.classList.add('open')
     $('pn-x').onclick = () => this.closePanel()
     const up = document.getElementById('pn-up')
-    if (up) up.onclick = () => { if (!this.g.upgrade(cur!)) this.toast(`${ico('shards')} 수정 조각이 부족하다 (수정 원석·수정 동굴에서)`, 'hint') }
+    if (up) up.onclick = () => { if (!this.g.upgrade(cur!)) this.toast(`${ico('shards')} 코어 조각이 부족하다 (격자광석·데이터 볼트에서)`, 'hint') }
     const off = document.getElementById('pn-off')
     if (off) off.onclick = () => { this.g.equip(i, null); sfx.click() }
     p.querySelectorAll<HTMLButtonElement>('.pn-w[data-w]').forEach((b) => {
@@ -238,13 +243,24 @@ export class UI {
     }
     // Mordy's bar
     const p = g.p
-    const [mx, my, ok] = g.project(p.x, 2.75, p.z)
+    const [mx, my, ok] = g.project(p.x, 3.05, p.z)
     const me = (this as any).me as HTMLElement
     me.style.display = ok && !p.dead ? '' : 'none'
     me.style.transform = `translate(${mx}px,${my}px) translate(-50%,-100%)`
     this.hpBar.style.width = `${Math.max(0, (p.hp / g.stats.maxHp) * 100)}%`
     this.hpNum.textContent = fmt(Math.max(0, p.hp))
     $('stat-hp-live')?.replaceChildren(document.createTextNode(`${fmt(p.hp)}`))
+    const dash = $('dash')
+    dash.classList.toggle('charging', g.dash.cooldown > 0)
+    dash.style.setProperty('--wait', (100 * g.dash.cooldown / 1.65) + '%')
+    const dashText = g.dash.cooldown > 0 ? g.dash.cooldown.toFixed(1) : '대시'
+    if (dash.lastElementChild!.textContent !== dashText) dash.lastElementChild!.textContent = dashText
+    const chain = $('chain')
+    chain.hidden = g.chain < 2
+    if (!chain.hidden) {
+      chain.textContent = g.chain + (g.chain % 3 || g.dash.cooldown > 0 ? ' 연속 처치' : ' 연속 처치 · 대시 충전')
+      chain.style.setProperty('--time', (25*g.chainTime) + '%')
+    }
     // cooldown sweeps
     document.querySelectorAll<HTMLElement>('#slots .slot .cd').forEach((el) => {
       const i = Number((el.parentElement as HTMLElement).dataset.i)
@@ -268,9 +284,10 @@ export class UI {
       if (!t.alive || !t.model.group.visible || t.gone) continue
       const d = Math.hypot(t.x - p.x, t.z - p.z)
       const big = t.def.boss || t.def.kind === 'elite' || t.def.kind === 'gate'
-      if (d < (big ? 20 : 9.5)) near.push([d - (big ? 8 : 0), t])
+      if (d < (big ? 20 : 6.5) && (big || d < 4.7 || t.hp < t.def.hp)) near.push([d - (big ? 8 : 0), t])
     }
     near.sort((a, b) => a[0] - b[0])
+    const shown: [number, number][] = []
     for (let i = 0; i < this.labels.length; i++) {
       const L = this.labels[i]
       const t = near[i]?.[1]
@@ -294,7 +311,7 @@ export class UI {
           const first = !g.save.firstKills.includes(def.id)
           if (d.weapon && (first ? d.first : d.later) > 0) rew.push(`<span class="drop">${wIcon(d.weapon)}${first ? '' : `${Math.round(d.later * 100)}%`}</span>`)
           if (d.slot && first && g.save.slots < MAX_SLOTS) rew.push(`<span class="drop">${ico('star')}슬롯</span>`)
-          if (d.seal && !g.save.seals.includes(d.seal)) rew.push(`<span class="drop">${ico('seal')}봉인</span>`)
+          if (d.seal && !g.save.seals.includes(d.seal)) rew.push(`<span class="drop">${ico('seal')}인증 키</span>`)
         }
         const lock = def.id === 'sealGate' && !SEALS_NEEDED.every((s) => g.save.seals.includes(s)) ? `<span class="arm">${ico('lock')}${ico('seal')}${g.save.seals.length}/2</span>` : ''
         ;(L.el.firstElementChild as HTMLElement).innerHTML = `<span class="nm">${diff === 'no' ? ico('skull') : ''}${def.name}</span>${lock}${icons}`
@@ -302,9 +319,11 @@ export class UI {
         L.el.className = `lb ${diff} ${def.boss || def.kind === 'elite' || def.kind === 'gate' ? 'big' : ''}`
       }
       L.el.style.display = ''
-      // in a crowd only the nearest three show name, weakness and reward;
-      // the rest keep their HP bar (big ones always full)
-      L.el.classList.toggle('compact', i >= 3 && !(t.def.boss || t.def.kind === 'elite' || t.def.kind === 'gate'))
+      const important = t.def.boss || t.def.kind === 'elite' || t.def.kind === 'gate'
+      const crowded = shown.some(([x,y]) => Math.abs(x-sx)<100 && Math.abs(y-sy)<58)
+      const compact = !important && (i >= (innerWidth < 640 ? 1 : 2) || near[i][0] > 4.3 || crowded)
+      if (!compact) shown.push([sx,sy])
+      L.el.classList.toggle('compact', compact)
       L.el.style.transform = `translate(${sx}px,${sy}px) translate(-50%,-100%)`
       L.bar.style.width = `${(t.hp / t.def.hp) * 100}%`
       L.num.textContent = fmt(t.hp)
@@ -328,8 +347,8 @@ export class UI {
       let col: number[]
       if (gv === WATER) col = [70, 160, 230]
       else if (gv === CHASM) col = [26, 21, 40]
-      else if (gv === CLIFF) col = d < 1.6 ? hex(z.cliff).map((v) => v * 0.62) : hex(z.top).map((v) => v * Math.min(1, 0.6 + d * 0.03))
-      else if (gv === PROP) col = hex(z.top2).map((v) => v * 0.8)
+      else if (gv === CLIFF) col = d < 1.6 ? hex(0x4486a0).map((v) => v * 0.62) : hex(0x080d25).map((v) => v * Math.min(1, 0.6 + d * 0.03))
+      else if (gv === PROP) col = hex(0x10162e).map((v) => v * 0.8)
       else col = hex(z.ground)
       img.data[i * 4] = col[0]; img.data[i * 4 + 1] = col[1]; img.data[i * 4 + 2] = col[2]; img.data[i * 4 + 3] = 255
     }
@@ -339,13 +358,13 @@ export class UI {
     x.drawImage(tmp, 0, 0, W * S, H * S)
     x.lineCap = 'round'; x.lineJoin = 'round'
     for (const p of PATHS) {
-      x.strokeStyle = p.kind === 'stone' ? '#ece0c0' : p.kind === 'moss' ? 'rgba(210,180,130,.75)' : '#dcb070'
+      x.strokeStyle = '#6394b3'
       x.lineWidth = p.w * 2 * S
       x.beginPath()
       p.pts.forEach(([px, pz], k) => { const fx = (px - X0) * S, fz = (pz - Z0) * S; k ? x.lineTo(fx, fz) : x.moveTo(fx, fz) })
       x.stroke()
     }
-    x.fillStyle = 'rgba(42,24,36,.9)'
+    x.fillStyle = '#3485a5'
     for (let iz = 1; iz < H - 1; iz++) for (let ix = 1; ix < W - 1; ix++) {
       const i = iz * W + ix
       if (w.grid[i] !== CLIFF) continue
@@ -363,7 +382,7 @@ export class UI {
     ctx.save()
     ctx.clearRect(0, 0, size, size)
     ctx.beginPath(); ctx.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2); ctx.clip()
-    ctx.fillStyle = '#3a3448'; ctx.fillRect(0, 0, size, size)
+    ctx.fillStyle = '#081126'; ctx.fillRect(0, 0, size, size)
     ctx.imageSmoothingEnabled = false
     ctx.drawImage(this.mapImg, (p.x - X0 - R) * 2, (p.z - Z0 - R) * 2, R * 4, R * 4, 0, 0, size, size)
     const to = (x: number, z: number): [number, number] => [(x - p.x) * k + size / 2, (z - p.z) * k + size / 2]
@@ -378,7 +397,7 @@ export class UI {
       ctx.fillStyle = t.def.kind === 'env' ? '#ffffff' : t.def.atk ? '#ff4d5e' : '#ffd84a'
       ctx.beginPath(); ctx.arc(sx, sy, t.def.kind === 'env' ? 2.2 : 3, 0, Math.PI * 2); ctx.fill(); ctx.stroke()
     }
-    // the ruins' temple, pointed at from the edge when off the map
+    // Compass towards the central tower
     const [ox, oy] = to(0, -138)
     const cx = size / 2, cy = size / 2
     const od = Math.hypot(ox - cx, oy - cy)
@@ -403,6 +422,16 @@ export class UI {
     set.querySelector<HTMLInputElement>('#set-shadow')!.checked = s.shadows
     set.querySelector<HTMLInputElement>('#set-hq')!.checked = s.quality === 'high'
     const save = () => { writeSettings(s); setSound(s.sound, s.volume) }
+    const zoom = $<HTMLInputElement>('set-zoom')
+    zoom.value = String(s.zoom)
+    $('zoom-value').textContent = s.zoom.toFixed(1) + '×'
+    zoom.oninput = () => {
+      s.zoom = Number(zoom.value)
+      $('zoom-value').textContent = s.zoom.toFixed(1) + '×'
+      save()
+      this.g.updateCamera(0)
+      this.g.render()
+    }
     set.querySelector<HTMLInputElement>('#set-sound')!.onchange = (e) => { s.sound = (e.target as HTMLInputElement).checked; save() }
     set.querySelector<HTMLInputElement>('#set-vol')!.oninput = (e) => { s.volume = Number((e.target as HTMLInputElement).value); save() }
     set.querySelector<HTMLInputElement>('#set-shake')!.oninput = (e) => { s.shake = Number((e.target as HTMLInputElement).value); save() }
@@ -429,7 +458,8 @@ export class UI {
   }
   openSettings(open: boolean) {
     $('settings').classList.toggle('open', open)
-    this.g.paused = open
+    this.g.paused = open || $('win').classList.contains('open')
+    this.g.input.enabled = !this.g.paused && !$('loading').classList.contains('open')
     if (open) { this.g.input.release(); this.g.persist(); $('set-reset').textContent = '저장 초기화' }
     if (!open && $('loading').classList.contains('open')) this.g.paused = false
     const s = this.g.save
