@@ -1,0 +1,5 @@
+// Memories: they mean something, and solve nothing. All can be missed.
+export const MEMORIES = {
+  'small-laughs': { title: '사소한 것에 웃던 시절', text: '네가 어른이 되어서도 지금처럼 사소한 것에 웃을 수 있었으면 좋겠다.', from: '어머니의 오래된 편지', image: 'items/mother-letter' },
+  'ordinary-days': { title: '별것 아닌 날들', text: '비 온 날, 구름이 컸던 날, 집에 가던 길. 별것 아닌 날들을 빼곡히 적어 두었다.', from: '작은 수첩', image: 'ui/photo-sky' },
+}

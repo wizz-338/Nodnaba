@@ -1,4 +1,4 @@
-import { artUrl } from '../assets/index.js'
+import { COVER_URL } from '../assets/cover.js'
 import { DESCRIPTION, TITLE_EN, TITLE_KO, VERSION } from '../data/gameConfig.js'
 import '../styles/entry-card.css'
 
@@ -6,7 +6,7 @@ import '../styles/entry-card.css'
 export default function NothingHappenedCard({ href }) {
   return (
     <article className="nh-card" data-testid="nh-entry-card">
-      <img className="nh-card__img" src={artUrl('ui/cover')} alt="노을 지는 창가에 서 있는 사람" width="450" height="300" decoding="async" />
+      <img className="nh-card__img" src={COVER_URL} alt="노을 지는 창가에 서 있는 사람" width="450" height="300" decoding="async" />
       <div className="nh-card__body">
         <p className="nh-card__tags mono">
           <span className="nh-card__badge">DEVELOPMENT</span>

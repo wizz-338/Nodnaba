@@ -1,5 +1,5 @@
 // NOTHING HAPPENED: the numbers and names everything else reads.
-export const VERSION = 'DEV 0.0.1'
+export const VERSION = 'DEV 0.0.2'
 export const TITLE_KO = '아무 일도 없었다'
 export const TITLE_EN = 'NOTHING HAPPENED'
 export const DESCRIPTION = [
@@ -10,7 +10,7 @@ export const DESCRIPTION = [
 
 // This game's own key. No other game on the site reads or writes it.
 export const SAVE_KEY = 'nodnaba:nothing-happened:save:v1'
-export const SAVE_VERSION = 1
+export const SAVE_VERSION = 2 // 1: DEV 0.0.1 (game/SaveManager.js turns it into 2)
 export const AUTOSAVE_SECONDS = 5
 
 // The logical screen. The canvas is a whole multiple of it (x3 = 1920x1080).
@@ -39,6 +39,8 @@ export const START = {
   lightMax: 50,
 }
 
-// Systems that later versions switch on. Nothing in DEV 0.0.1 is behind them
+export const EPISODE = { no: 'EPISODE 01', title: '평범한 아침', subtitle: '어디에 두었더라.' }
+
+// Systems that later versions switch on. Nothing is behind them yet
 // except that a phone app naming one stays hidden while it is false.
 export const FEATURES = { aiOn: false, assets: false, memories: false, memoryRestore: false }

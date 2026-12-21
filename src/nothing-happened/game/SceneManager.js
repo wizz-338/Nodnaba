@@ -9,16 +9,18 @@ export default class SceneManager {
     this.next = null
     this.fade = 1 // 1 = covered
     this.outTime = 0.55
-    this.inTime = 0.9
+    this.inTime = 0.9 // both slower through a door full of light (go's `slow`)
+    this.slow = 1
   }
 
   get busy() {
     return !!this.next
   }
 
-  go(id, params = {}) {
+  go(id, params = {}, slow = 1) {
     if (!this.scenes[id]) throw new Error(`unknown scene: ${id}`)
     if (this.next) return false
+    this.slow = slow
     this.next = { id, params }
     if (!this.current) this.swap()
     return true
@@ -35,9 +37,9 @@ export default class SceneManager {
 
   update(dt) {
     if (this.next) {
-      this.fade = Math.min(1, this.fade + dt / this.outTime)
+      this.fade = Math.min(1, this.fade + dt / (this.outTime * this.slow))
       if (this.fade >= 1) this.swap()
-    } else if (this.fade > 0) this.fade = Math.max(0, this.fade - dt / this.inTime)
+    } else if (this.fade > 0) this.fade = Math.max(0, this.fade - dt / (this.inTime * this.slow))
     this.current?.update(dt)
   }
 

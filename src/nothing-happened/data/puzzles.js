@@ -1,0 +1,9 @@
+// The puzzles of each episode, for the notebook's "solved" page. Any order works:
+// nothing here is a gate, only a record.
+export const PUZZLES = {
+  yesterday: { episode: 1, title: '어제의 기억', text: '책 아래에서 작은 열쇠를 찾았다.' },
+  drawer: { episode: 1, title: '오래된 서랍', text: '작은 황동 열쇠는 책상 서랍의 것이었다.' },
+  'memory-link': { episode: 1, title: '기억의 연결', text: '사진과 메모가 같은 날을 가리키고 있었다.' },
+  box: { episode: 1, title: '오래된 보관함', text: '잊지 않으려고 고른 번호로 열었다.' },
+  'going-out': { episode: 1, title: '외출', text: '열쇠를 찾아 집을 나섰다.' },
+}

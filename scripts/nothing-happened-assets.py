@@ -619,6 +619,460 @@ def title_room():
     return im
 
 
+# ------------------------------------------------------------- DEV 0.0.2: things seen close up (240x150)
+IW, IH = 240, 150
+
+
+def cloth(a='#cfa9cf', b='#f0cdd8', lx=170):
+    """the soft table everything is laid on"""
+    y, x = np.mgrid[0:IH, 0:IW].astype(float)
+    t = np.exp(-(((x - lx) / 150) ** 2 + ((y - 40) / 110) ** 2))
+    return Image.fromarray(ramp(t, smooth([a, b, '#fbe3dc'], 9), 0.9)).convert('RGBA')
+
+
+def shadow(im, box_, r=3, a=70):
+    s = Image.new('RGBA', im.size, (0, 0, 0, 0))
+    ImageDraw.Draw(s).rectangle([box_[0] + r, box_[1] + r, box_[2] + r, box_[3] + r], fill=LINE + (a,))
+    im.alpha_composite(s)
+
+
+def paper(im, x0, y0, x1, y1, tone='#fff8ea', edge='#d9b9a8', lines=0, seed=1):
+    shadow(im, (x0, y0, x1, y1))
+    d = ImageDraw.Draw(im)
+    d.rectangle((x0, y0, x1, y1), fill=rgb(tone), outline=rgb(edge))
+    r = random.Random(seed)
+    for _ in range(int((x1 - x0) * (y1 - y0) / 130)):
+        d.point((r.randint(x0 + 1, x1 - 1), r.randint(y0 + 1, y1 - 1)), fill=mix(rgb(tone), rgb(edge), 0.35))
+    if lines:
+        for y in range(y0 + 16, y1 - 6, lines):
+            d.line((x0 + 8, y, x1 - 8, y), fill=mix(rgb(tone), rgb('#a99ad8'), 0.35))
+    return d
+
+
+def key_icon(teeth, body, lite, dark, big=False):
+    im, d = canvas(48, 48)
+    c, l, k = rgb(body), rgb(lite), rgb(dark)
+    d.ellipse((5, 14, 23, 32), fill=c, outline=LINE)
+    d.ellipse((10, 19, 18, 27), fill=(0, 0, 0, 0), outline=LINE)
+    d.arc((7, 16, 21, 30), 200, 320, fill=l)
+    d.rectangle((23, 21, 43, 25), fill=c, outline=LINE)
+    d.line((24, 22, 42, 22), fill=l)
+    for x, h in teeth:
+        d.rectangle((x, 25, x + 3, 25 + h), fill=c, outline=LINE)
+    if big:
+        d.line((14, 32, 14, 41), fill=rgb('#f29fb8'), width=2)
+        d.ellipse((9, 38, 19, 46), fill=rgb('#a9b4ee'), outline=LINE)
+    return im
+
+
+def family(w, h):
+    """a parent and a small child on a hill at evening, seen from behind"""
+    y, x = np.mgrid[0:h, 0:w].astype(float)
+    im = Image.fromarray(ramp(y / h, smooth(['#b9a4e0', '#f2b8cf', '#ffd9b8'], 12), 0.9)).convert('RGBA')
+    d = ImageDraw.Draw(im)
+    d.ellipse((w * 0.62, h * 0.34, w * 0.62 + h * 0.2, h * 0.54), fill=rgb('#fff3c9'))
+    for i in range(w):
+        yy = h * 0.72 - math.sin(i / w * 2.6) * h * 0.1
+        d.line((i, yy, i, h), fill=rgb('#8f9fc0'))
+        d.line((i, yy, i, yy + 1), fill=rgb('#c3cfe0'))
+
+    def body(cx, base, s, top, hair):
+        d.rectangle((cx - 4 * s, base - 11 * s, cx + 4 * s, base), fill=rgb('#5b6ba8'))
+        d.line((cx, base - 7 * s, cx, base), fill=rgb('#474f8a'))
+        d.rounded_rectangle((cx - 6 * s, base - 27 * s, cx + 6 * s, base - 10 * s), 3, fill=rgb(top), outline=LINE)
+        d.ellipse((cx - 6 * s, base - 40 * s, cx + 6 * s, base - 27 * s), fill=rgb(hair), outline=LINE)
+    b = h * 0.88
+    body(w * 0.36, b, h / 62, '#fbe3dc', '#6b4a70')
+    body(w * 0.54, b + 1, h / 110, '#a9b4ee', '#51406f')
+    d.line((w * 0.36 + 6 * h / 62, b - 20 * h / 62, w * 0.54 - 5 * h / 110, b - 18 * h / 110), fill=rgb('#f3c3b4'), width=2)
+    return im
+
+
+def crayon(w, h, seed=5):
+    """a child's drawing: a house, a hill, two people, a too-big sun"""
+    im = Image.new('RGBA', (w, h), rgb('#fffaf0') + (255,))
+    d = ImageDraw.Draw(im)
+    r = random.Random(seed)
+
+    def scribble(x0, y0, x1, y1, col, step=2):
+        for yy in np.arange(y0, y1, step):
+            d.line((x0 + r.randint(-1, 2), yy + r.randint(-1, 1), x1 + r.randint(-2, 1), yy + r.randint(-1, 1)), fill=rgb(col))
+    scribble(3, 4, w - 4, h * 0.34, '#bcd6f7', 3)
+    d.ellipse((w - 36, 6, w - 12, 30), outline=rgb('#ff9f95'), fill=rgb('#ffd98a'))
+    for a in range(0, 360, 40):
+        c, s_ = math.cos(math.radians(a)), math.sin(math.radians(a))
+        d.line((w - 24 + c * 15, 18 + s_ * 15, w - 24 + c * 20, 18 + s_ * 20), fill=rgb('#ffb36b'), width=2)
+    scribble(3, h * 0.74, w - 4, h - 4, '#9fd0a4', 2)
+    x, y = w * 0.13, h * 0.42
+    d.rectangle((x, y, x + w * 0.25, h * 0.78), outline=rgb('#d984b4'), width=2)
+    d.polygon([(x - 4, y), (x + w * 0.125, y - h * 0.18), (x + w * 0.25 + 4, y)], outline=rgb('#e2687f'), fill=rgb('#ffc2cf'))
+    d.rectangle((x + w * 0.09, h * 0.6, x + w * 0.16, h * 0.78), outline=rgb('#8f7fd0'), width=2)
+    for cx, s, col in ((w * 0.55, 1.0, '#e2687f'), (w * 0.67, 0.66, '#6d82d6')):
+        by = h * 0.86
+        d.ellipse((cx - 6 * s, by - 34 * s, cx + 6 * s, by - 22 * s), outline=LINE, width=1)
+        d.polygon([(cx, by - 22 * s), (cx - 8 * s, by - 6 * s), (cx + 8 * s, by - 6 * s)], outline=rgb(col), fill=mix(rgb(col), (255, 255, 255), 0.45))
+        d.line((cx - 3 * s, by - 6 * s, cx - 3 * s, by), fill=LINE)
+        d.line((cx + 3 * s, by - 6 * s, cx + 3 * s, by), fill=LINE)
+        d.arc((cx - 3 * s, by - 31 * s, cx + 3 * s, by - 25 * s), 20, 160, fill=rgb('#e2687f'))
+    d.line((w * 0.55 + 7, h * 0.86 - 14, w * 0.67 - 5, h * 0.86 - 10), fill=LINE)
+    return im
+
+
+def closeups(thumbs):
+    I = 'inspect/'
+    wood, lite, dark = rgb('#d79ab0'), rgb('#f9d3cf'), rgb('#a5769f')
+    # the desk: its top, and the drawer's front below
+    y, x = np.mgrid[0:IH, 0:IW].astype(float)
+    im = Image.fromarray(ramp(np.clip(1.05 - np.hypot(x - 175, y - 10) / 230, 0, 1), smooth(['#b98099', '#e0a5b2', '#f9d3cf'], 9), 0.9)).convert('RGBA')
+    d = ImageDraw.Draw(im)
+    r = random.Random(3)
+    for _ in range(26):
+        yy, x0 = r.randint(3, 92), r.randint(0, 200)
+        d.line((x0, yy, x0 + r.randint(14, 50), yy), fill=rgb('#cf92a8'))
+    d.rectangle((0, 97, IW, 103), fill=lite, outline=LINE)
+    d.rectangle((0, 104, IW, IH), fill=dark)
+    box(d, 24, 108, 215, 146, mix(wood, lite, 0.35), lite, dark)
+    d.rounded_rectangle((104, 124, 136, 132), 3, fill=rgb('#ffd9a8'), outline=LINE)
+    d.ellipse((114, 111, 125, 122), fill=rgb('#ffd9a8'), outline=LINE)
+    d.rectangle((118, 114, 121, 119), fill=LINE)
+    d.rectangle((196, 12, 222, 46), fill=rgb('#a9c9f2'), outline=LINE)      # the pencil cup
+    d.line((199, 14, 199, 44), fill=rgb('#d9ecf7'), width=2)
+    for k, c in enumerate(('#f29fb8', '#ffd3b0', '#8f83c4', '#9fd0a4')):
+        d.line((201 + k * 5, 12, 198 + k * 8, -4 + k), fill=rgb(c), width=3)
+    save(im, I + 'desk')
+    im, d = canvas(96, 70)                                                  # the book lying on it
+    d.polygon([(4, 12), (80, 4), (92, 56), (14, 66)], fill=rgb('#5762a4'), outline=LINE)
+    d.polygon([(4, 9), (80, 1), (91, 51), (13, 61)], fill=rgb('#8391d8'), outline=LINE)
+    d.line((14, 10, 23, 59), fill=rgb('#6d7cc4'), width=2)
+    d.polygon([(34, 18), (70, 14), (73, 26), (36, 30)], fill=rgb('#e9ddfb'))
+    d.line((40, 22, 66, 19), fill=rgb('#8f83c4'))
+    save(im, I + 'book')
+    # inside the drawer
+    im = Image.new('RGBA', (IW, IH), dark + (255,))
+    d = ImageDraw.Draw(im)
+    box(d, 10, 6, 229, 132, rgb('#c98fae'), lite, dark)
+    d.rectangle((18, 14, 221, 124), fill=rgb('#e9c5d6'), outline=LINE)
+    for yy in range(22, 122, 9):
+        d.line((20, yy, 219, yy), fill=rgb('#e0b6cd'))
+    d.rectangle((10, 132, 229, 150), fill=mix(wood, lite, 0.4), outline=LINE)
+    d.rounded_rectangle((104, 137, 136, 145), 3, fill=rgb('#ffd9a8'), outline=LINE)
+    d.rectangle((28, 98, 58, 106), fill=rgb('#a9b4ee'), outline=LINE)       # an eraser, clips
+    for cx in (72, 84, 91):
+        d.ellipse((cx, 106, cx + 5, 116), outline=rgb('#8f83c4'))
+    save(im, I + 'drawer')
+    # the photo, front and back
+    im = cloth()
+    d = paper(im, 44, 10, 195, 139, '#fffaf2', '#d9b9c4')
+    im.alpha_composite(family(135, 100), (52, 18))
+    d.rectangle((52, 18, 186, 117), outline=rgb('#b98099'))
+    save(im, I + 'photo-front')
+    im = cloth()
+    d = paper(im, 44, 10, 195, 139, '#f6ead8', '#c9a58f', seed=4)
+    for cx, cy in ((48, 14), (184, 14), (48, 128), (184, 128)):
+        d.rectangle((cx, cy, cx + 7, cy + 7), fill=rgb('#e6cdb4'))
+    save(im, I + 'photo-back')
+    # notes
+    im = cloth()
+    paper(im, 58, 18, 182, 132, '#fff8ea', '#d9b9a8', 14)
+    save(im, I + 'note')
+    im = cloth('#a9bfe0', '#d9ecf7')
+    d = paper(im, 62, 16, 178, 134, '#fff0a8', '#d9a978')
+    d.ellipse((112, 9, 128, 25), fill=rgb('#ff8fa8'), outline=LINE)
+    d.arc((115, 12, 124, 21), 190, 280, fill=rgb('#ffd6de'))
+    save(im, I + 'fridge-note')
+    im = cloth('#a9bfe0', '#d9ecf7')
+    paper(im, 62, 16, 178, 134, '#fbe79a', '#d9a978', 13, 6)
+    save(im, I + 'fridge-note-back')
+    im = cloth()
+    d = paper(im, 36, 8, 203, 141, '#fff4e2', '#cfa58f', 15, 9)
+    for yy in (52, 97):
+        d.line((37, yy, 202, yy), fill=rgb('#e8cbb4'))
+        d.line((37, yy + 1, 202, yy + 1), fill=rgb('#fffdf6'))
+    save(im, I + 'letter')
+    # the sketchbook: cover, a drawing, the last page
+    im = cloth()
+    shadow(im, (52, 8, 188, 142), 4)
+    d = ImageDraw.Draw(im)
+    d.rectangle((52, 8, 188, 142), fill=rgb('#8f7fd0'), outline=LINE)
+    d.rectangle((62, 20, 178, 60), fill=rgb('#e9ddfb'), outline=rgb('#6d5cb0'))
+    d.rectangle((52, 8, 60, 142), fill=rgb('#6d5cb0'))
+    for yy in range(14, 140, 9):
+        d.ellipse((49, yy, 57, yy + 4), outline=rgb('#fbeef4'))
+    save(im, I + 'sketch-cover')
+
+    def page(key, art):
+        im = cloth()
+        d = paper(im, 24, 10, 216, 140, '#fffaf4', '#cdb2c9', seed=11)
+        if art:
+            art(im, d)
+        for yy in range(16, 138, 9):
+            d.ellipse((20, yy, 29, yy + 4), outline=rgb('#8f83c4'))
+        save(im, key)
+
+    def hill(im, d):
+        c = [rgb(k) for k in ('#8f83c4', '#d99ac2', '#ff9f95', '#a9b4ee')]
+        rr = random.Random(8)
+        for k in range(5):
+            pts = [(40 + i * 8, 62 + k * 5 - 20 * math.sin(i / 20 * math.pi) + rr.randint(-1, 1)) for i in range(21)]
+            d.line(pts, fill=c[0 if k == 0 else 3], width=2 if k == 0 else 1)
+        for cx, cy, rad in ((74, 38, 9), (88, 32, 12), (104, 38, 9), (150, 30, 8), (162, 26, 10), (174, 31, 7)):
+            d.arc((cx - rad, cy - rad, cx + rad, cy + rad), 180, 360, fill=c[1], width=2)
+        d.ellipse((176, 40, 192, 56), outline=c[2], width=2)
+        d.line((62, 92, 178, 92), fill=c[0])
+        for i in range(12):
+            d.line((66 + i * 9, 92, 62 + i * 9, 100 + rr.randint(0, 7)), fill=c[3])
+    page(I + 'sketch-page', hill)
+    page(I + 'sketch-last', None)
+    # the old box
+    def chest(open_):
+        im = cloth('#a88fc4', '#e0b9d3')
+        d = ImageDraw.Draw(im)
+        if open_:
+            d.polygon([(36, 34), (204, 34), (214, 6), (26, 6)], fill=rgb('#9b6f9e'), outline=LINE)
+            d.polygon([(44, 31), (196, 31), (204, 10), (36, 10)], fill=rgb('#c493b4'))
+            d.rectangle((26, 36, 214, 142), fill=rgb('#b07fa4'), outline=LINE)
+            d.rectangle((36, 44, 204, 122), fill=rgb('#6b4f86'), outline=LINE)
+            d.rectangle((42, 50, 198, 122), fill=rgb('#8468a5'))
+            d.rectangle((26, 122, 214, 142), fill=rgb('#c98fae'), outline=LINE)
+            for cx in (26, 200):
+                d.rectangle((cx, 122, cx + 14, 142), fill=rgb('#ffd9a8'), outline=LINE)
+        else:
+            d.rounded_rectangle((26, 18, 214, 66), 12, fill=rgb('#c98fae'), outline=LINE)
+            d.rectangle((26, 58, 214, 142), fill=rgb('#b07fa4'), outline=LINE)
+            for yy in (32, 46, 84, 104, 124):
+                d.line((28, yy, 212, yy), fill=rgb('#9b6f9e'))
+            d.line((34, 21, 206, 21), fill=rgb('#ecb9c4'))
+            for cx in (40, 184):
+                d.rectangle((cx, 19, cx + 14, 141), fill=rgb('#9b84b8'), outline=LINE)
+                for yy in (28, 64, 98, 130):
+                    d.ellipse((cx + 5, yy, cx + 9, yy + 4), fill=rgb('#ffd9a8'))
+            d.rounded_rectangle((84, 58, 156, 98), 4, fill=rgb('#ffd9a8'), outline=LINE)
+            for k in range(4):
+                d.rectangle((91 + k * 15, 66, 103 + k * 15, 88), fill=rgb('#fffaf2'), outline=LINE)
+                d.line((92 + k * 15, 77, 102 + k * 15, 77), fill=rgb('#e6cdb4'))
+        return im
+    save(chest(False), I + 'box-closed')
+    save(chest(True), I + 'box-open')
+    # ordinary things: the clock, the shelf
+    im = cloth('#a68acb', '#dcb8dd')
+    d = ImageDraw.Draw(im)
+    d.ellipse((62, 17, 182, 137), fill=mix(LINE, rgb('#a68acb'), 0.6))
+    d.ellipse((60, 14, 178, 132), fill=rgb('#e3b4c9'), outline=LINE)
+    d.ellipse((68, 22, 170, 124), fill=rgb('#fffaf4'), outline=LINE)
+    for k in range(60):
+        a = k * math.pi / 30
+        r0 = 40 if k % 5 == 0 else 45
+        d.line((119 + math.sin(a) * r0, 73 - math.cos(a) * r0, 119 + math.sin(a) * 47, 73 - math.cos(a) * 47), fill=LINE if k % 5 == 0 else rgb('#cbb2d4'), width=2 if k % 15 == 0 else 1)
+    for turn, ln, wd in ((430 / 720, 24, 5), (10 / 60, 38, 3)):
+        a = turn * 2 * math.pi
+        d.line((119, 73, 119 + math.sin(a) * ln, 73 - math.cos(a) * ln), fill=LINE, width=wd)
+    d.ellipse((115, 69, 123, 77), fill=rgb('#ff7f98'), outline=LINE)
+    save(im, I + 'clock')
+    im = cloth('#9c86c6', '#d0aedb')
+    d = ImageDraw.Draw(im)
+    d.rectangle((0, 122, IW, 134), fill=rgb('#e9c5d6'), outline=LINE)
+    r, bx = random.Random(12), 8
+    cols = ['#7f8fd8', '#f29fb8', '#a98ad4', '#ffd3b0', '#8fc7dd', '#d984b4', '#fbeef4']
+    while bx < 150:
+        bw, bh = r.randint(13, 22), r.randint(66, 100)
+        c = rgb(r.choice(cols))
+        box(d, bx, 122 - bh, bx + bw, 122, c, mix(c, (255, 255, 255), 0.4), mix(c, LINE, 0.25))
+        d.rectangle((bx + 3, 122 - bh + 10, bx + bw - 3, 122 - bh + 18), fill=rgb('#fbeef4'))
+        bx += bw + 1
+    big = Image.new('RGBA', (40, 44), (0, 0, 0, 0))
+    plant(ImageDraw.Draw(big), 20, 43, 3, 11, 24)
+    im.alpha_composite(big.resize((80, 88), Image.NEAREST), (162, 34))
+    save(im, I + 'shelf')
+    # the pocket notebook with photos stuck in it, the child's drawing
+    im = cloth()
+    paper(im, 22, 14, 119, 136, '#fff8ea', '#d9b9a8', 12, 2)
+    d = paper(im, 120, 14, 217, 136, '#fff8ea', '#d9b9a8', 12, 3)
+    d.line((119, 14, 119, 136), fill=rgb('#c9a58f'))
+    for t, px, py, tape in ((thumbs[0], 32, 22, '#ffc2cf'), (thumbs[1], 134, 76, '#a9c9f2')):
+        d.rectangle((px - 3, py - 3, px + 50, py + 50), fill=rgb('#ffffff'), outline=rgb('#d9b9c4'))
+        im.alpha_composite(t.convert('RGBA').resize((48, 48), Image.NEAREST), (px, py))
+        d.rectangle((px + 14, py - 6, px + 34, py), fill=rgb(tape))
+    save(im, I + 'pocket-notebook')
+    im = cloth()
+    shadow(im, (30, 12, 210, 138))
+    im.alpha_composite(crayon(181, 127), (30, 12))
+    ImageDraw.Draw(im).rectangle((30, 12, 210, 138), outline=rgb('#d9b9a8'))
+    save(im, I + 'drawing')
+    save(cloth(), I + 'table')
+
+    # what can be carried (48x48)
+    T = 'items/'
+    save(key_icon(((35, 5), (40, 7)), '#e8b45e', '#fff0a8', '#b98042'), T + 'brass-key')
+    save(key_icon(((31, 7), (36, 4), (40, 8)), '#c3cbe8', '#ffffff', '#8f9bc4', True), T + 'door-key')
+
+    def icon(key, w, h, draw):
+        im, d = canvas(48, 48)
+        x0, y0 = (48 - w) // 2, (48 - h) // 2
+        d.rectangle((x0 + 2, y0 + 2, x0 + w + 1, y0 + h + 1), fill=LINE + (90,))
+        draw(im, d, x0, y0, x0 + w - 1, y0 + h - 1)
+        save(im, T + key)
+
+    def sheet(tone, edge):
+        return lambda im, d, a, b, c, e: d.rectangle((a, b, c, e), fill=rgb(tone), outline=rgb(edge))
+
+    def photo_i(im, d, a, b, c, e):
+        sheet('#fffaf2', '#b98099')(im, d, a, b, c, e)
+        im.alpha_composite(family(135, 100).resize((c - a - 5, e - b - 7), Image.BOX), (a + 3, b + 3))
+    icon('family-photo', 40, 34, photo_i)
+
+    def note_i(im, d, a, b, c, e):
+        sheet('#fff8ea', '#b98099')(im, d, a, b, c, e)
+        for k in range(5):
+            d.line((a + 4, b + 7 + k * 5, c - 4 - (k % 3) * 5, b + 7 + k * 5), fill=rgb('#a86f9a'))
+    icon('hand-note', 30, 36, note_i)
+
+    def book_i(im, d, a, b, c, e):
+        d.rectangle((a, b, c, e), fill=rgb('#d984b4'), outline=LINE)
+        d.rectangle((a, b, a + 5, e), fill=rgb('#a8628f'), outline=LINE)
+        im.alpha_composite(thumbs[0].convert('RGBA').resize((16, 16), Image.NEAREST), (a + 10, b + 8))
+        d.rectangle((a + 9, b + 7, a + 26, b + 24), outline=rgb('#fbeef4'))
+    icon('pocket-notebook', 32, 38, book_i)
+    icon('childhood-drawing', 42, 32, lambda im, d, a, b, c, e: (im.alpha_composite(crayon(84, 64).resize((42, 32), Image.NEAREST), (a, b)), d.rectangle((a, b, c, e), outline=rgb('#b98099'))))
+
+    def letter_i(im, d, a, b, c, e):
+        sheet('#fff4e2', '#b98099')(im, d, a, b, c, e)
+        d.line((a, b, (a + c) // 2, b + 15, c, b), fill=rgb('#b98099'))
+        d.ellipse(((a + c) // 2 - 4, b + 11, (a + c) // 2 + 4, b + 19), fill=rgb('#f29fb8'), outline=LINE)
+    icon('mother-letter', 40, 28, letter_i)
+
+
+# ------------------------------------------------------------- DEV 0.0.2: the room's new things and the hallway
+def box_object(open_):
+    im, d = canvas(56, 62)
+    a, b, c = rgb('#c98fae'), rgb('#ecb9c4'), rgb('#9b6f9e')
+    d.rectangle((4, 46, 51, 50), fill=b, outline=LINE)                       # a low stool under it
+    for lx in (7, 44):
+        d.rectangle((lx, 50, lx + 4, 60), fill=c, outline=LINE)
+    if open_:
+        d.polygon([(6, 24), (49, 24), (52, 9), (3, 9)], fill=c, outline=LINE)
+        d.rectangle((5, 24, 50, 46), fill=rgb('#6b4f86'), outline=LINE)
+        d.rectangle((5, 30, 50, 46), fill=a, outline=LINE)
+    else:
+        d.rounded_rectangle((5, 14, 50, 32), 5, fill=a, outline=LINE)
+        d.rectangle((5, 27, 50, 46), fill=rgb('#b07fa4'), outline=LINE)
+        d.line((9, 16, 46, 16), fill=b)
+        d.rectangle((21, 27, 34, 37), fill=rgb('#ffd9a8'), outline=LINE)
+        for k in range(4):
+            d.line((23 + k * 3, 31, 23 + k * 3, 33), fill=LINE)
+    for lx in (9, 42):
+        d.rectangle((lx, 31 if open_ else 15, lx + 4, 46), fill=rgb('#9b84b8'), outline=LINE)
+    return im
+
+
+def desk_open():
+    im = desk()
+    d = ImageDraw.Draw(im)
+    box(d, 104, 40, 146, 58, mix(rgb('#d79ab0'), rgb('#f9d3cf'), 0.6), rgb('#ffffff'), rgb('#a5769f'))
+    d.rectangle((107, 37, 149, 40), fill=rgb('#6b4f86'), outline=LINE)
+    d.rectangle((122, 48, 128, 50), fill=LINE)
+    return im
+
+
+def desk_book():
+    im, d = canvas(30, 10)
+    d.rectangle((0, 4, 29, 9), fill=rgb('#8391d8'), outline=LINE)
+    d.rectangle((2, 6, 28, 8), fill=rgb('#fbeef4'))
+    d.rectangle((3, 0, 26, 4), fill=rgb('#d984b4'), outline=LINE)
+    return im
+
+
+def door_open():
+    im = door()
+    y, x = np.mgrid[0:138, 0:74].astype(float)
+    g = ramp(np.clip(1 - np.hypot(x - 37, y - 66) / 110, 0, 1), smooth(['#ffd9c2', '#ffeed6', '#fffaf0'], 9), 0.9)
+    im.paste(Image.fromarray(g), (9, 9))
+    d = ImageDraw.Draw(im)
+    d.rectangle((9, 9, 82, 146), outline=LINE)
+    d.polygon([(9, 9), (25, 15), (25, 146), (9, 146)], fill=rgb('#8468ad'), outline=LINE)
+    d.rectangle((0, 145, 91, 151), fill=rgb('#ffe0c4'), outline=LINE)
+    return im
+
+
+def neighbour_door():
+    im, d = canvas(92, 152)
+    box(d, 0, 0, 91, 146, rgb('#f3dcec'), rgb('#ffffff'), rgb('#c9a9d6'))
+    box(d, 9, 9, 82, 146, rgb('#8fb0dc'), rgb('#bcd6f7'), rgb('#6d86bd'))
+    d.rectangle((20, 24, 71, 27), fill=rgb('#6d86bd'))
+    d.rectangle((13, 76, 19, 92), fill=rgb('#fff0c9'), outline=LINE)
+    d.rectangle((14, 82, 24, 85), fill=rgb('#ffd9a8'), outline=LINE)
+    d.ellipse((43, 38, 48, 43), fill=rgb('#fff0c9'), outline=LINE)
+    d.rectangle((32, 92, 58, 116), fill=rgb('#fbeef4'), outline=LINE)          # a milk bag on the handle
+    d.arc((38, 84, 52, 98), 180, 360, fill=LINE)
+    d.rectangle((38, 100, 52, 108), fill=rgb('#a9c9f2'))
+    d.rectangle((0, 145, 91, 151), fill=rgb('#a5769f'), outline=LINE)
+    return im
+
+
+H_HOLE = (452, 52, 632, 214)
+
+
+def hallway():
+    w, h, floor = 960, VH, 286
+    y, x = np.mgrid[0:h, 0:w].astype(float)
+    t = np.exp(-(((x - 542) / 330) ** 2 + ((y - 150) / 230) ** 2))
+    wall = ramp(t, smooth(['#a48fc9', '#c3a6d6', '#e3bfd9', '#f8d9d8', '#ffe9d8'], 13), 0.8)
+    low = ramp(t, smooth(['#7f78b8', '#998fca', '#b9a4d6', '#d6b6da'], 10), 0.8)
+    ty = (y - floor) / (h - floor)
+    fl = ramp(np.clip(0.8 * t + 0.3 * ty, 0, 1), smooth(['#8f7fb0', '#b698bd', '#dcb4c3', '#f8d3c8', '#ffe6d2'], 11), 0.8)
+    a = np.where((y >= 206)[..., None], low, wall)
+    a = np.where((y >= floor)[..., None], fl, a)
+    im = Image.fromarray(a.astype(np.uint8)).convert('RGBA')
+    d = ImageDraw.Draw(im)
+    d.rectangle((0, 203, w, 207), fill=rgb('#f3dcec'), outline=rgb('#8f7fb0'))
+    d.rectangle((0, floor - 8, w, floor), fill=rgb('#8f7fb0'), outline=LINE)
+    for k, yy in enumerate((floor + 14, floor + 34, floor + 60)):
+        d.line((0, yy, w, yy), fill=mix(rgb('#dcb4c3'), LINE, 0.25))
+    for k in range(-6, 26):
+        d.line((w / 2 + (k - 10) * 52, floor, w / 2 + (k - 10) * 74, h), fill=mix(rgb('#dcb4c3'), LINE, 0.2))
+    # ceiling lamps, pipes
+    d.rectangle((0, 0, w, 14), fill=rgb('#b39ccf'), outline=LINE)
+    d.rectangle((0, 20, w, 24), fill=rgb('#cdb6de'), outline=rgb('#8f7fb0'))
+    for cx in (210, 690):
+        d.rectangle((cx - 34, 14, cx + 34, 21), fill=rgb('#fff6e0'), outline=LINE)
+    # numbers by the doors, a meter box, a fire extinguisher, an umbrella
+    for cx in (152, 392):
+        d.rectangle((cx, 156, cx + 22, 170), fill=rgb('#fffaf4'), outline=LINE)
+        d.line((cx + 5, 163, cx + 16, 163), fill=rgb('#8f83c4'), width=2)
+    box(d, 206, 118, 246, 170, rgb('#d9d3ee'), rgb('#ffffff'), rgb('#a99ad8'))
+    d.ellipse((216, 126, 236, 146), fill=rgb('#fffaf4'), outline=LINE)
+    d.line((226, 136, 231, 131), fill=rgb('#ff7f98'))
+    d.rounded_rectangle((664, 248, 680, 285), 5, fill=rgb('#ee8fa6'), outline=LINE)
+    d.rectangle((669, 241, 675, 248), fill=LINE)
+    d.line((675, 243, 684, 252), fill=LINE, width=2)
+    d.line((262, 284, 270, 232), fill=rgb('#6d5cb0'), width=4)
+    d.arc((264, 222, 276, 236), 180, 20, fill=LINE, width=2)
+    # the stairs going down, on the right
+    d.rectangle((770, 120, 960, 286), fill=rgb('#cdb0dc'), outline=LINE)
+    d.rectangle((776, 126, 960, 286), fill=rgb('#e9c9dd'))
+    for k in range(9):
+        x0, y0 = 790 + k * 20, 286 + k * 9
+        d.rectangle((x0, y0, 960, y0 + 9), fill=mix(rgb('#f0c9d3'), rgb('#8f7fb0'), k * 0.09), outline=LINE)
+    d.line((782, 214, 960, 300), fill=LINE, width=6)
+    d.line((782, 213, 960, 299), fill=rgb('#a98ad4'), width=3)
+    for k in range(9):
+        d.line((788 + k * 20, 217 + k * 9.7, 788 + k * 20, 286 + k * 9), fill=rgb('#8f7fd0'), width=2)
+    d.rectangle((806, 142, 842, 166), fill=rgb('#a9d6bd'), outline=LINE)      # the exit sign
+    d.polygon([(835, 154), (825, 147), (825, 161)], fill=rgb('#fffaf4'))
+    d.rectangle((813, 152, 825, 156), fill=rgb('#fffaf4'))
+    window_frame(d, H_HOLE, (542,), 104)
+    a = np.array(im)
+    x0, y0, x1, y1 = H_HOLE
+    hole = np.zeros((h, w), bool)
+    hole[y0:y1 + 1, x0:x1 + 1] = True
+    hole[y0:y1 + 1, 539:546] = False
+    hole[102:107, x0:x1 + 1] = False
+    a[hole] = 0
+    im = Image.fromarray(a)
+    d = ImageDraw.Draw(im)
+    plant(d, 480, 222, 14, 12, 20)
+    return im
+
+
 def main():
     dawn = ['#6d82d6', '#87a3ea', '#adbdf4', '#d3c3f0', '#f2c4e0', '#ffcbd4', '#ffdcc6', '#ffeed6']
     dusk = ['#4a4296', '#6e54ad', '#a266b6', '#dc7fb0', '#fb9aa2', '#ffbf96', '#ffe2ab']
@@ -695,6 +1149,13 @@ def main():
     plant(sd, 330, 302, 7, 11, 22)
     plant(sd, 366, 302, 9, 8, 15)
     thumb(sill, (300, 232, 396, 328), 'ui/photo-window')
+
+    # DEV 0.0.2
+    closeups([Image.open(os.path.join(OUT, 'ui', n + '.png')) for n in ('photo-sky', 'photo-evening')])
+    for name, im in (('box', box_object(False)), ('box-open', box_object(True)), ('desk-open', desk_open()), ('desk-book', desk_book()),
+                     ('door-open', door_open()), ('door-neighbour', neighbour_door())):
+        save(im, 'objects/' + name)
+    save(hallway(), 'backgrounds/hallway-2026/room')
 
 
 if __name__ == '__main__':

@@ -16,6 +16,9 @@ export default function PauseMenu({ engine, menu, volumes, onExit }) {
               { text: '홈페이지로 돌아가기', onClick: onExit },
             ]}
           />
+          <p className="nh-keys">
+            <kbd>E</kbd> 살펴보기 <kbd>Tab</kbd> 스마트폰 <kbd>I</kbd> 소지품 <kbd>N</kbd> 수첩 <kbd>H</kbd> 힌트
+          </p>
         </section>
       ) : (
         <section className="nh-pane" key="settings">

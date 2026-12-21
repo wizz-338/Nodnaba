@@ -36,6 +36,33 @@ function pad(chords, bells, chordLen) {
 
 const F = { C3: 130.8, D3: 146.8, E3: 164.8, F3: 174.6, G3: 196, A3: 220, B3: 246.9, C4: 261.6, D4: 293.7, E4: 329.6, G4: 392, A4: 440, B4: 493.9, C5: 523.3, D5: 587.3, E5: 659.3, G5: 784 }
 
+// a soft struck string: a few overtones, each dying away sooner
+function notes(list, seconds, decay) {
+  const out = new Float32Array(Math.floor(seconds * RATE))
+  for (const [at, f] of list) {
+    const from = Math.floor(at * RATE)
+    for (let i = 0; from + i < out.length; i++) {
+      const t = i / RATE
+      const end = Math.min(1, (out.length - from - i) / 800)
+      out[from + i] += (Math.sin(TAU * f * t) + 0.4 * Math.sin(TAU * 2 * f * t) * Math.exp(-t * 3) + 0.15 * Math.sin(TAU * 3 * f * t) * Math.exp(-t * 6)) * Math.exp(-t * decay) * Math.min(1, t * 160) * 0.24 * end
+    }
+  }
+  return out
+}
+
+// something light (or wooden: low `bright`) sliding
+function rustle(seconds, bright, seed, swell = 0.5) {
+  const out = new Float32Array(Math.floor(seconds * RATE))
+  const r = noise(seed)
+  let a = 0
+  for (let i = 0; i < out.length; i++) {
+    a += (r() - a) * bright
+    const p = i / out.length
+    out[i] = a * Math.sin(Math.PI * p ** swell) * (0.6 + 0.4 * Math.sin(p * 40)) * (bright < 0.2 ? 2.2 : 0.7)
+  }
+  return out
+}
+
 const MAKERS = {
   'bgm-title': () =>
     pad([[F.F3, F.A3, F.C4, F.E4], [F.E3, F.G3, F.B3, F.D4], [F.D3, F.A3, F.C4, F.E4], [F.C3, F.G3, F.B3, F.E4]], [[0.8, F.E5], [2.6, F.C5], [5.2, F.D5], [7.4, F.B4], [9, F.A4], [11.2, F.C5], [13, F.G4]], 4),
@@ -96,6 +123,40 @@ const MAKERS = {
     }
     return out
   },
+  // quiet voices of the house through walls: a hum, dishes, a door far away
+  life() {
+    const len = 8 * RATE
+    const over = RATE
+    const r = noise(21)
+    const raw = new Float32Array(len + over)
+    let a = 0
+    for (let i = 0; i < raw.length; i++) {
+      a += (r() - a) * 0.02
+      raw[i] = a * 1.6 + 0.03 * Math.sin((TAU * 98 * i) / RATE)
+    }
+    const out = raw.slice(0, len)
+    for (let i = 0; i < over; i++) out[i] = raw[i] * (i / over) + raw[len + i] * (1 - i / over)
+    for (const [at, f, g] of [[1.4, 1870, 0.1], [1.62, 2210, 0.07], [4.9, 1640, 0.09], [6.1, 140, 0.3]]) {
+      for (let i = 0; i < RATE * 0.3; i++) out[Math.floor(at * RATE) + i] += Math.sin((TAU * f * i) / RATE) * Math.exp(-i / (f < 300 ? 900 : 1300)) * g
+    }
+    return out
+  },
+  paper: () => rustle(0.22, 0.5, 5),
+  drawer: () => rustle(0.5, 0.12, 9, 0.9),
+  door() {
+    const out = rustle(0.9, 0.06, 13, 0.8)
+    for (let i = 0; i < RATE * 0.12; i++) out[i] += Math.sin((TAU * 190 * i) / RATE) * Math.exp(-i / 380) * 0.6
+    return out
+  },
+  pickup: () => notes([[0, 784], [0.09, 1047]], 0.5, 7),
+  link: () => notes([[0, 523], [0.12, 659]], 0.7, 5),
+  unlock() {
+    const out = notes([[0.16, 659], [0.3, 880]], 0.9, 5)
+    for (const at of [0, 0.1]) for (let i = 0; i < RATE * 0.03; i++) out[Math.floor(at * RATE) + i] += Math.sin((TAU * 1500 * i) / RATE) * Math.exp(-i / 70) * 0.5
+    return out
+  },
+  wrong: () => notes([[0, 196], [0.1, 175]], 0.45, 9),
+  piano: () => notes([[0, 523], [0.32, 659], [0.64, 784], [1.1, 988], [1.7, 784]], 3.6, 1.5),
   tap() {
     const out = new Float32Array(Math.floor(0.07 * RATE))
     for (let i = 0; i < out.length; i++) out[i] = Math.sin((TAU * 720 * i) / RATE) * Math.exp(-i / 260) * 0.5

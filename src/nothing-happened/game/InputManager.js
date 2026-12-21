@@ -8,6 +8,9 @@ export const KEYMAP = {
   KeyE: 'interact',
   Space: 'advance',
   Tab: 'phone',
+  KeyI: 'inventory',
+  KeyN: 'notebook',
+  KeyH: 'hint',
   Escape: 'pause',
 }
 

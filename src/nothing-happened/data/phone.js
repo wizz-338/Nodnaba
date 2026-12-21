@@ -14,7 +14,7 @@ export const APPS = [
 export const visibleApps = (features = FEATURES) => APPS.filter((a) => !a.feature || features[a.feature])
 
 // Written the way these people type: the spelling is meant.
-// reply.options: sends null = nothing is sent, and it can be answered later.
+// onRead: effects (game/Story.js) of reading it. reply.options: sends null = nothing is sent, and it can be answered later.
 export const THREADS = [
   {
     id: 'mom',
@@ -29,7 +29,7 @@ export const THREADS = [
       ],
     },
   },
-  { id: 'minseok', name: '친구 민석', messages: ['야 오늘 시간되냐ㅋㅋ'] },
+  { id: 'minseok', name: '친구 민석', messages: ['야 오늘 시간되냐ㅋㅋ', '어제 네가 그 작은 열쇠 책상에 올려놨잖아ㅋㅋ'], onRead: [{ clue: 'friend-message' }] },
   { id: 'work', name: '회사 단체 채팅', group: true, messages: ['오늘 오전 회의 예정입니다.'] },
 ]
 

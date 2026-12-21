@@ -14,10 +14,34 @@ export const newProgress = () => ({
   time: { minutes: START.minutes, light: 0 },
   messages: { read: {} }, // thread id -> true
   choices: {}, // question id -> { id, first }
+  // since save version 2 (DEV 0.0.2):
+  items: {}, // item id -> { at, when, used }
+  clues: {}, // clue id -> when
+  memories: {}, // memory id -> when
+  deductions: {}, // deduction id -> when
+  puzzles: {}, // solved puzzle id -> when
+  objects: {}, // thing -> { key: value }, e.g. door: { state: 'open' }
+  locks: {}, // lock id -> { open, tries }
+  hints: {}, // hint id -> levels seen
 })
 
 // from version n to n + 1, when the format changes: { 1: (doc) => ({ ...doc, version: 2 }) }
-export const MIGRATIONS = {}
+export const MIGRATIONS = {
+  // DEV 0.0.1 -> 0.0.2: everything is kept and the new fields start empty
+  // (cleanProgress adds them). Minseok has written again, so his messages are new.
+  1: (doc) => {
+    const p = isObj(doc.progress) ? { ...doc.progress } : doc.progress
+    if (isObj(p) && isObj(p.messages?.read)) {
+      const { minseok, ...read } = p.messages.read
+      p.messages = { ...p.messages, read }
+    }
+    return { ...doc, version: 2, progress: p }
+  },
+}
+
+// { id: value } with only the values that `ok` accepts
+const table = (o, ok, make = (v) => v) => Object.fromEntries(Object.entries(isObj(o) ? o : {}).filter(([, v]) => ok(v)).map(([k, v]) => [k, make(v)]))
+const text = (v) => typeof v === 'string'
 
 function cleanProgress(p) {
   if (!isObj(p)) return null
@@ -35,6 +59,14 @@ function cleanProgress(p) {
     time: { minutes: num(p.time?.minutes, d.time.minutes), light: num(p.time?.light, 0) },
     messages: { read: isObj(p.messages?.read) ? { ...p.messages.read } : {} },
     choices,
+    items: table(p.items, isObj, (v) => ({ at: text(v.at) ? v.at : '', when: text(v.when) ? v.when : '', used: v.used === true })),
+    clues: table(p.clues, text),
+    memories: table(p.memories, text),
+    deductions: table(p.deductions, text),
+    puzzles: table(p.puzzles, text),
+    objects: table(p.objects, isObj, (v) => ({ ...v })),
+    locks: table(p.locks, isObj, (v) => ({ open: v.open === true, tries: num(v.tries, 0) })),
+    hints: table(p.hints, (v) => Number.isInteger(v) && v > 0),
   }
 }
 

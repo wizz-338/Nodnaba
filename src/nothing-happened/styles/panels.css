@@ -1,0 +1,144 @@
+/* NOTHING HAPPENED: close-ups, the bag, the notebook, locks, hints.
+   All under .nh (styles/game.css); sizes follow the stage (cqw). */
+@font-face {
+  /* Nanum Pen Script, only the common letters (assets/fonts/OFL-NanumPen.txt) */
+  font-family: 'NH Hand';
+  src: url('../assets/fonts/hand.woff2') format('woff2');
+  font-display: swap;
+}
+
+.nh-panel {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(42, 31, 73, 0.46);
+  animation: nh-in 0.3s;
+}
+.nh-panel h2, .nh-panel h3 { margin: 0; font-weight: 400; }
+.nh-panel header { display: flex; align-items: center; justify-content: space-between; }
+.nh-panel [tabindex='-1']:focus { outline: 0; }
+.nh .nh-x { padding: 0.3cqw 0.5cqw; font-size: 1.1cqw; }
+.nh .nh-btn { padding: 0.55cqw 1.1cqw; background: rgba(253, 238, 240, 0.16); font-size: 1.25cqw; transition: background 0.2s, color 0.2s; }
+.nh .nh-btn:hover:not(:disabled), .nh .nh-btn:focus-visible { background: var(--rose); color: var(--plum); }
+.nh .nh-btn:disabled { opacity: 0.45; cursor: default; }
+.nh .nh-btn--main { background: var(--rose); color: var(--plum); }
+.nh .nh-btn--main:hover { background: var(--peach); }
+
+/* ---- close-up */
+.nh-close { --u: calc(60cqw / 240); width: 63cqw; padding: 0.9cqw 1.5cqw 0; background: rgba(42, 31, 73, 0.93); }
+.nh-close header { padding-bottom: 0.7cqw; }
+.nh-close h2 { font-size: 1.5cqw; }
+.nh-close__frame { position: relative; aspect-ratio: 240 / 150; overflow: hidden; box-shadow: 0 0 5cqw rgba(255, 214, 206, 0.35); animation: nh-in 0.45s; }
+.nh-close__frame img { position: absolute; display: block; image-rendering: pixelated; pointer-events: none; }
+.nh-close__bg { inset: 0; width: 100%; height: 100%; }
+.nh .nh-hand { position: absolute; font-family: 'NH Hand', 'Galmuri11', cursive; line-height: 1.25; color: #5a4377; text-align: center; white-space: pre-line; }
+.nh .nh-spot { position: absolute; padding: 0; border-radius: 0.4cqw; transition: background 0.3s; }
+.nh .nh-spot span { position: absolute; left: 50%; bottom: 0.4cqw; padding: 0.1cqw 0.6cqw; background: rgba(42, 31, 73, 0.84); color: var(--mist); font-size: 1.1cqw; white-space: nowrap; opacity: 0; transform: translateX(-50%); transition: opacity 0.2s; }
+.nh .nh-spot:hover, .nh .nh-spot:focus-visible { background: rgba(255, 250, 240, 0.2); }
+.nh .nh-spot:hover span, .nh .nh-spot:focus-visible span { opacity: 1; }
+.nh-close footer { display: flex; align-items: center; justify-content: space-between; gap: 1.4cqw; min-height: 4.6cqw; }
+.nh-close footer div { display: flex; flex: none; gap: 0.6cqw; }
+.nh-close__say { font-size: 1.5cqw; }
+.nh-close__say kbd { margin-left: 0.8cqw; font-size: 1cqw; }
+
+/* ---- the bag */
+.nh-bag { width: 60cqw; min-height: 24cqw; padding: 1.8cqw 2.2cqw 2.2cqw; background: rgba(42, 31, 73, 0.94); font-size: 1.3cqw; }
+.nh-bag h2 { font-size: 1.8cqw; }
+.nh-bag h3 { font-size: 1.6cqw; color: var(--peach); }
+.nh-bag__none { padding: 6cqw 0 !important; text-align: center; color: #d9c6ee; }
+.nh-bag__body { display: grid; grid-template-columns: 31cqw minmax(0, 1fr); gap: 2cqw; padding-top: 1.4cqw; }
+.nh-bag ul { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.7cqw; align-content: start; }
+.nh-bag ul button { display: grid; justify-items: center; align-content: start; gap: 0.2cqw; width: 100%; height: 100%; padding: 0.4cqw 0.2cqw 0.6cqw; background: rgba(253, 238, 240, 0.08); font-size: 1.05cqw; line-height: 1.35; text-align: center; }
+.nh-bag ul button:hover { background: rgba(253, 238, 240, 0.18); }
+.nh-bag ul button[aria-pressed='true'] { background: #fbe3dc; color: var(--plum); }
+.nh-bag ul img { width: 5cqw; image-rendering: pixelated; }
+.nh-bag ul small { font-size: 0.95cqw; color: #b03a63; }
+.nh-bag .is-used img { opacity: 0.55; }
+.nh-bag section { display: grid; align-content: start; gap: 0.8cqw; }
+.nh-bag__from { font-size: 1.05cqw; color: #d9c6ee; }
+.nh-bag__do { display: flex; flex-wrap: wrap; gap: 0.6cqw; padding-top: 0.4cqw; }
+.nh-bag__say { color: var(--peach); }
+
+/* ---- the notebook, on paper */
+.nh-book { display: flex; flex-direction: column; width: 66cqw; height: 88cqh; padding: 1.8cqw 2.6cqw 2cqw 4.4cqw; }
+.nh-book--paper {
+  background:
+    radial-gradient(circle at 1.9cqw 50%, #b9a0c4 0.42cqw, transparent 0.46cqw) 0 0 / 100% 3.6cqw,
+    linear-gradient(to right, #e9d9c6 0, transparent 3.6cqw),
+    linear-gradient(115deg, #fffaf0, #fbefdc 60%, #f4e3d2);
+  color: #4d3a63;
+  box-shadow: 0.7cqw 0.8cqw 0 #cdb6dd, 0 0 5cqw rgba(143, 127, 208, 0.55);
+}
+.nh-book kbd { background: #4d3a63; color: #fffaf0; }
+.nh-book button:focus-visible { outline-color: #8f6fc0; }
+.nh-book h2 { font-family: 'NH Hand', 'Galmuri11', cursive; font-size: 3.4cqw; line-height: 1.1; }
+.nh-book__tabs { display: flex; gap: 0.4cqw; padding: 0.6cqw 0 1cqw; }
+.nh .nh-book__tabs button { padding: 0.2cqw 1cqw; font-family: 'NH Hand', 'Galmuri11', cursive; font-size: 2cqw; color: #765f8f; }
+.nh .nh-book__tabs button:hover { background: rgba(185, 160, 196, 0.25); }
+.nh .nh-book__tabs button[aria-selected='true'] { background: #d9c9ec; color: #3f2d57; }
+.nh-book__page { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; animation: nh-in 0.35s; scrollbar-width: thin; }
+.nh-book__none { padding: 3cqw 0 !important; font-size: 1.4cqw; color: #765f8f; }
+.nh-notes { display: grid; grid-template-columns: 1fr 1fr; gap: 1.2cqw 1.6cqw; align-content: start; padding: 0.8cqw 0.6cqw !important; }
+.nh .nh-note { position: relative; display: block; width: 100%; height: 100%; padding: 1.2cqw 1.2cqw 1cqw; background: #fffdf8; box-shadow: 0.25cqw 0.3cqw 0.7cqw rgba(110, 80, 150, 0.28); font-size: 1.2cqw; line-height: 1.55; }
+.nh .nh-note::before { content: ''; position: absolute; top: -0.5cqw; left: 50%; width: 5cqw; height: 1.1cqw; background: rgba(255, 194, 207, 0.85); transform: translateX(-50%) rotate(-2deg); }
+.nh-notes li:nth-child(even) .nh-note::before, .nh-notes .nh-note:nth-child(even)::before { background: rgba(169, 201, 242, 0.85); transform: translateX(-50%) rotate(2deg); }
+.nh .nh-note img { float: right; width: 5.4cqw; margin: 0 0 0.3cqw 0.8cqw; image-rendering: pixelated; }
+.nh-note strong { display: block; font-family: 'NH Hand', 'Galmuri11', cursive; font-size: 2.35cqw; font-weight: 400; line-height: 1.2; }
+.nh-note small { display: block; margin-top: 0.4cqw; font-size: 1.05cqw; color: #765f8f; }
+.nh button.nh-note:hover { background: #fff6ea; }
+.nh button.nh-note[aria-pressed='true'] { background: #e6daf5; box-shadow: 0 0 0 0.2cqw #8f7fd0; }
+.nh-notes--memories .nh-note span { font-family: 'NH Hand', 'Galmuri11', cursive; font-size: 2.05cqw; line-height: 1.25; }
+.nh .nh-board { display: flex; align-items: center; gap: 1.2cqw; margin-top: auto; padding-top: 1cqw; font-size: 1.3cqw; }
+.nh-board .is-ok { font-family: 'NH Hand', 'Galmuri11', cursive; font-size: 1.95cqw; color: #7a3f86; }
+.nh .nh-book .nh-btn { background: #6d5cb0; color: #fffaf0; }
+.nh .nh-book .nh-btn:hover:not(:disabled) { background: #4f3f8f; color: #fffaf0; }
+
+/* ---- a number lock */
+.nh-lock { display: grid; justify-items: center; gap: 1cqw; width: 27cqw; padding: 1.6cqw 2cqw 2cqw; background: rgba(42, 31, 73, 0.95); }
+.nh-lock header { justify-self: stretch; }
+.nh-lock h2 { font-size: 1.5cqw; }
+.nh-lock__dials { display: flex; gap: 0.6cqw; padding: 0.8cqw !important; background: var(--peach); transition: background 0.6s; }
+.nh-lock__dials span { display: grid; place-items: center; width: 3.6cqw; height: 4.6cqw; background: #fffaf2; color: var(--plum); font-size: 3cqw; line-height: 1; transition: transform 0.6s, background 0.4s; }
+.nh-lock__dials .is-next { box-shadow: inset 0 -0.3cqw 0 var(--violet); }
+.nh-lock[data-state='wrong'] .nh-lock__dials { background: #d8b4c6; }
+.nh-lock[data-state='open'] .nh-lock__dials { background: #ffe9b8; box-shadow: 0 0 3cqw rgba(255, 233, 184, 0.8); }
+.nh-lock[data-state='open'] .nh-lock__dials span { transform: translateY(-0.5cqw); background: #fff; }
+.nh-lock__say { min-height: 3.2em; font-size: 1.2cqw; text-align: center; }
+.nh-lock__keys { display: grid; grid-template-columns: repeat(3, 5cqw); gap: 0.5cqw; }
+.nh .nh-lock__keys button { height: 3.4cqw; padding: 0; background: rgba(253, 238, 240, 0.12); font-size: 1.7cqw; text-align: center; }
+.nh .nh-lock__keys button:hover { background: rgba(253, 238, 240, 0.28); }
+.nh .nh-lock__keys [data-key='clear'], .nh .nh-lock__keys [data-key='back'] { font-size: 1.1cqw; }
+
+/* ---- hints, the end of the episode */
+.nh-hints { display: grid; gap: 1.2cqw; justify-items: start; width: 42cqw; padding: 1.8cqw 2.2cqw 2.2cqw; background: rgba(42, 31, 73, 0.94); font-size: 1.4cqw; }
+.nh-hints header { justify-self: stretch; }
+.nh-hints h2 { font-size: 1.7cqw; }
+.nh-hints ol { display: grid; gap: 0.7cqw; margin: 0; padding: 0; list-style: none; }
+.nh-hints li { animation: nh-in 0.8s; }
+.nh-hints li:last-child { color: var(--peach); }
+.nh-panel:has(.nh-ending) { background: rgba(255, 236, 220, 0.9); animation-duration: 1.8s; }
+.nh-ending { display: grid; justify-items: center; gap: 1cqw; color: #5a4377; font-size: 1.35cqw; text-align: center; }
+.nh-ending h2 { font-family: 'NH Hand', 'Galmuri11', cursive; font-size: 5cqw; line-height: 1.1; }
+.nh-ending .nh-menu { justify-items: center; margin: 2cqw 0 0; }
+.nh-ending .nh-menu button { font-size: 1.4cqw; }
+
+/* ---- while walking about */
+.nh-tools { position: absolute; right: 2cqw; bottom: 2.2cqw; display: flex; align-items: center; gap: 0.4cqw; font-size: 1.1cqw; animation: nh-in 0.6s; }
+.nh .nh-tools button { padding: 0.35cqw 0.7cqw; background: rgba(42, 31, 73, 0.6); }
+.nh .nh-tools button:hover { background: rgba(42, 31, 73, 0.9); }
+.nh .nh-held { display: flex; align-items: center; gap: 0.4cqw; background: rgba(251, 227, 220, 0.92) !important; color: var(--plum); }
+.nh-held img { width: 2.2cqw; margin: -0.4cqw 0; image-rendering: pixelated; }
+.nh-toasts { position: absolute; top: 2cqw; left: 2cqw; display: grid; justify-items: start; gap: 0.5cqw; pointer-events: none; }
+.nh-toasts li { padding: 0.4cqw 1cqw; background: rgba(42, 31, 73, 0.88); font-size: 1.25cqw; animation: nh-in 0.5s; }
+.nh-toasts small { margin-right: 0.5cqw; font-size: 1.05cqw; color: var(--rose); }
+.nh-toasts [data-toast='clue'] small { color: #b9d2ff; }
+.nh-caption { position: absolute; top: 13cqh; left: 0; right: 0; display: grid; justify-items: center; gap: 0.3cqw; color: #4d3a63; font-size: 1.3cqw; text-shadow: 0 0 1cqw #fff4ea, 0 0 0.4cqw #fff4ea; pointer-events: none; animation: nh-pass 5.5s both; }
+.nh-caption h2 { margin: 0; font-family: 'NH Hand', 'Galmuri11', cursive; font-size: 5cqw; font-weight: 400; line-height: 1.1; }
+.nh-glow { position: absolute; inset: 0; display: grid; place-items: start center; padding-top: 2.4cqh; background: radial-gradient(70% 75% at 50% 48%, rgba(255, 240, 214, 0.06) 30%, rgba(255, 226, 206, 0.42) 75%, rgba(255, 201, 214, 0.5)); pointer-events: none; animation: nh-pass 4.5s both; }
+.nh-glow p { padding: 0.5cqw 1.6cqw; background: rgba(255, 250, 240, 0.92); color: #5a4377; font-family: 'NH Hand', 'Galmuri11', cursive; font-size: 2.3cqw; line-height: 1.3; }
+@keyframes nh-pass { 0%, 100% { opacity: 0; } 22%, 72% { opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .nh-caption, .nh-glow { animation: none !important; }
+}
