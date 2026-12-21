@@ -1,0 +1,29 @@
+import MenuList from './MenuList.jsx'
+import VolumeSettings from './VolumeSettings.jsx'
+
+export default function PauseMenu({ engine, menu, volumes, onExit }) {
+  return (
+    <div className="nh-pause" role="dialog" aria-modal="true" aria-label="일시정지">
+      {menu === 'pause' ? (
+        <section className="nh-pane" key="pause">
+          <h2>일시정지</h2>
+          <MenuList
+            label="일시정지"
+            items={[
+              { text: '계속하기', onClick: () => engine.resume() },
+              { text: '설정', onClick: () => engine.openMenu('pause-settings') },
+              { text: '타이틀로 돌아가기', onClick: () => engine.toTitle() },
+              { text: '홈페이지로 돌아가기', onClick: onExit },
+            ]}
+          />
+        </section>
+      ) : (
+        <section className="nh-pane" key="settings">
+          <h2>설정</h2>
+          <VolumeSettings volumes={volumes} onChange={(k, v) => engine.setVolume(k, v)} />
+          <MenuList label="설정" items={[{ text: '돌아가기', onClick: () => engine.back() }]} />
+        </section>
+      )}
+    </div>
+  )
+}

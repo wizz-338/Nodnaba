@@ -1,0 +1,114 @@
+// TEMPORARY sounds, worked out from sine waves and noise (no files). A real
+// file with the same name in assets/audio/ is used instead of these.
+const RATE = 22050
+const TAU = Math.PI * 2
+
+function noise(seed = 1) {
+  let s = seed
+  return () => ((s = (s * 16807) % 2147483647) / 2147483647) * 2 - 1
+}
+
+// chords of soft detuned sines with a few bell notes over them
+function pad(chords, bells, chordLen) {
+  const n = Math.floor(chords.length * chordLen * RATE)
+  const out = new Float32Array(n)
+  chords.forEach((chord, c) => {
+    const from = Math.floor(c * chordLen * RATE)
+    const len = Math.floor(chordLen * RATE)
+    for (const f of chord) {
+      for (let i = 0; i < len; i++) {
+        const t = i / RATE
+        const env = Math.sin((Math.PI * i) / len) ** 0.8
+        out[from + i] += Math.sin(TAU * f * t + 0.6 * Math.sin(TAU * 0.35 * t)) * env * 0.09
+      }
+    }
+  })
+  for (const [at, f] of bells) {
+    const from = Math.floor(at * RATE)
+    for (let i = 0; i < RATE * 2.6 && from + i < n; i++) {
+      const t = i / RATE
+      const end = Math.min(1, (n - from - i) / 2000)
+      out[from + i] += (Math.sin(TAU * f * t) + 0.35 * Math.sin(TAU * f * 2.01 * t)) * Math.exp(-t * 2.1) * Math.min(1, t * 90) * 0.1 * end
+    }
+  }
+  return out
+}
+
+const F = { C3: 130.8, D3: 146.8, E3: 164.8, F3: 174.6, G3: 196, A3: 220, B3: 246.9, C4: 261.6, D4: 293.7, E4: 329.6, G4: 392, A4: 440, B4: 493.9, C5: 523.3, D5: 587.3, E5: 659.3, G5: 784 }
+
+const MAKERS = {
+  'bgm-title': () =>
+    pad([[F.F3, F.A3, F.C4, F.E4], [F.E3, F.G3, F.B3, F.D4], [F.D3, F.A3, F.C4, F.E4], [F.C3, F.G3, F.B3, F.E4]], [[0.8, F.E5], [2.6, F.C5], [5.2, F.D5], [7.4, F.B4], [9, F.A4], [11.2, F.C5], [13, F.G4]], 4),
+  'bgm-bedroom': () => pad([[F.C3, F.G3, F.E4], [F.A3, F.C4, F.E4], [F.F3, F.C4, F.A3], [F.G3, F.D4, F.B3]], [[1.5, F.G5], [3.2, F.E5], [7, F.C5], [11.5, F.A4], [14, F.D5]], 5),
+  wind() {
+    const len = 6 * RATE
+    const over = RATE // the end fades into the start, so the loop has no seam
+    const r = noise(7)
+    const raw = new Float32Array(len + over)
+    let a = 0
+    let b = 0
+    for (let i = 0; i < raw.length; i++) {
+      a += (r() - a) * 0.05
+      b += (a - b) * 0.05
+      raw[i] = b * (3.4 + 1.6 * Math.sin((TAU * i) / len))
+    }
+    const out = raw.slice(0, len)
+    for (let i = 0; i < over; i++) out[i] = raw[i] * (i / over) + raw[len + i] * (1 - i / over)
+    return out
+  },
+  birds() {
+    const out = new Float32Array(9 * RATE)
+    for (const [at, f, k] of [[0.7, 3100, 3], [1.25, 3500, 2], [4.6, 2800, 4], [7.3, 3300, 2]]) {
+      for (let c = 0; c < k; c++) {
+        const from = Math.floor((at + c * 0.13) * RATE)
+        for (let i = 0; i < RATE * 0.09; i++) {
+          const t = i / RATE
+          out[from + i] += Math.sin(TAU * (f * t + 2600 * t * t)) * Math.sin((Math.PI * t) / 0.09) * 0.22
+        }
+      }
+    }
+    return out
+  },
+  clock() {
+    const out = new Float32Array(2 * RATE)
+    for (const [at, f] of [[0.02, 2400], [1.02, 1900]]) {
+      for (let i = 0; i < RATE * 0.04; i++) out[Math.floor(at * RATE) + i] = Math.sin((TAU * f * i) / RATE) * Math.exp(-i / 90) * 0.7
+    }
+    return out
+  },
+  alarm() {
+    const out = new Float32Array(Math.floor(1.6 * RATE))
+    ;[[0, 880], [0.18, 1109], [0.36, 1319], [0.54, 1109]].forEach(([at, f]) => {
+      for (let i = 0; i < RATE * 0.17; i++) {
+        const t = i / RATE
+        out[Math.floor(at * RATE) + i] += (Math.sin(TAU * f * t) + 0.2 * Math.sin(TAU * f * 3 * t)) * Math.sin((Math.PI * t) / 0.17) * 0.4
+      }
+    })
+    return out
+  },
+  footstep() {
+    const out = new Float32Array(Math.floor(0.13 * RATE))
+    const r = noise(3)
+    let a = 0
+    for (let i = 0; i < out.length; i++) {
+      a += (r() - a) * 0.12
+      out[i] = (a * 1.6 + Math.sin((TAU * 82 * i) / RATE) * 0.5) * Math.exp(-i / 420)
+    }
+    return out
+  },
+  tap() {
+    const out = new Float32Array(Math.floor(0.07 * RATE))
+    for (let i = 0; i < out.length; i++) out[i] = Math.sin((TAU * 720 * i) / RATE) * Math.exp(-i / 260) * 0.5
+    return out
+  },
+}
+
+export const TEMP_SOUNDS = Object.keys(MAKERS)
+
+export function tempBuffer(ac, name) {
+  if (!MAKERS[name]) return null
+  const data = MAKERS[name]()
+  const buffer = ac.createBuffer(1, data.length, RATE)
+  buffer.getChannelData(0).set(data)
+  return buffer
+}

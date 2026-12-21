@@ -58,6 +58,10 @@ npm run test:game          # 봇이 40판 × 240초를 플레이하며 회피 �
 npm run test:game -- 200 300 300   # 판 수, 판당 초, 화면 폭(논리 픽셀)
 ```
 
+## NOTHING HAPPENED — 아무 일도 없었다 (DEV 0.0.1)
+
+**ARTIST → Tizzzz**의 카드에서 들어갑니다 (`#/game/nothing-happened`). 소개, 조작법, 테스트, 그림 교체 방법은 [`src/nothing-happened/README.md`](src/nothing-happened/README.md)에 있습니다.
+
 ## 방명록(Supabase) 설정
 
 VISITOR 페이지의 방명록은 Supabase 무료 플랜에 저장됩니다. 아래 설정을 마치기 전까지 방명록 화면에는 "서버가 아직 연결되지 않았어요"라고 표시됩니다.

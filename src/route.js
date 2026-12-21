@@ -6,6 +6,8 @@ import { useEffect, useState } from 'react'
 //   '#/news'           NEWS: activity log
 //   '#/artist'         ARTIST: the NODNABA artists
 //   '#/game/mano-run'  MANO RUN mini game
+//   '#/game/nothing-happened'  NOTHING HAPPENED (DEV), entered from the card in Tizzzz's
+//       large view on ARTIST (in no menu)
 //   '#/game/mano-colony'  MANO COLONY (DEMO) village game
 //   '#/game/mano-survivor'  MANO SURVIVOR (DEMO) action game, the phone version (9:16)
 //   '#/game/mano-survivor-pc'  the same game, the PC version (16:9, keyboard)
@@ -15,6 +17,7 @@ import { useEffect, useState } from 'react'
 // The developer system check lives in its own document, check.html.
 export const VISITOR_HASH = '#/visitor'
 export const MANO_RUN_HASH = '#/game/mano-run'
+export const NOTHING_HAPPENED_HASH = '#/game/nothing-happened'
 export const MANO_COLONY_HASH = '#/game/mano-colony'
 export const MANO_SURVIVOR_HASH = '#/game/mano-survivor'
 export const MANO_SURVIVOR_PC_HASH = '#/game/mano-survivor-pc'
@@ -27,6 +30,7 @@ export function parseRoute(hash = location.hash) {
   if (hash.startsWith('#/game')) {
     // (the PC address starts with the phone one, so it is looked at first)
     // (the testers' addresses start with the games' own, so they come first)
+    if (hash.startsWith(NOTHING_HAPPENED_HASH)) return { page: 'game', admin: false, game: 'nothing-happened' }
     const game = hash.startsWith(MANO_COLONY_HASH)
       ? 'colony'
       : hash.startsWith(MANO_SURVIVOR_PC_TEST_HASH)

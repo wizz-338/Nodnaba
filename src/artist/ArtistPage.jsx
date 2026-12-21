@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import NothingHappenedCard from '../nothing-happened/components/EntryCard.jsx'
+import { NOTHING_HAPPENED_HASH } from '../route'
 import { ARTISTS } from '../data/artists'
 import './artist.css'
 
@@ -116,6 +118,7 @@ function Viewer({ i, onClose, onStep }) {
           <h2 className="artist-view__name glitch" data-text={a.name}>
             {a.name}
           </h2>
+          {a.id === 'tizzzz' && <NothingHappenedCard href={NOTHING_HAPPENED_HASH} />}
           <Links links={a.links} />
         </div>
       </div>
