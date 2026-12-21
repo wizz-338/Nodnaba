@@ -14,6 +14,7 @@ import { useRoute } from './route'
 
 const VisitorPage = lazy(() => import('./visitor/VisitorPage'))
 const GamePage = lazy(() => import('./game/GamePage'))
+const NothingHappened = lazy(() => import('./nothing-happened/index.jsx'))
 const ArtistPage = lazy(() => import('./artist/ArtistPage'))
 const ColonyPage = lazy(() => import('./colony/ColonyPage'))
 const SurvivorPage = lazy(() => import('./survivor/SurvivorPage'))
@@ -90,6 +91,8 @@ export default function App() {
             booted &&
             (shown.game === 'colony' ? (
               <ColonyPage exitHref={exitTo.current} />
+            ) : shown.game === 'nothing-happened' ? (
+              <NothingHappened exitHref={exitTo.current} />
             ) : shown.game.startsWith('survivor') ? (
               // one game, two platforms (and its special-boss tester); going
               // from one to another starts the page afresh

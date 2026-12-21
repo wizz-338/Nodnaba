@@ -1,0 +1,74 @@
+/* NOTHING HAPPENED: its card on the Tizzzz page. Every rule is under .nh-card. */
+.nh-card {
+  width: min(100%, 400px);
+  overflow: hidden;
+  border: 1px solid rgba(255, 191, 190, 0.35);
+  background: #231a3d;
+  color: #fdeef0;
+  text-align: left;
+}
+
+.nh-card__img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 5 / 2;
+  object-fit: cover;
+  object-position: 50% 78%;
+  image-rendering: pixelated;
+}
+
+.nh-card__body { display: grid; gap: 8px; padding: 14px 16px 16px; }
+.nh-card__body p { margin: 0; }
+
+.nh-card__tags {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 11px;
+  color: #d9c6ee;
+}
+
+.nh-card__badge { padding: 1px 7px; background: #ffbf96; color: #231a3d; }
+
+.nh-card__title {
+  margin: 0;
+  font-size: 23px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.nh-card__title span {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0.08em;
+  color: #ffbfca;
+}
+
+.nh-card__text { font-size: 13px; line-height: 1.6; color: rgba(253, 238, 240, 0.82); }
+
+.nh-card__foot { display: flex; align-items: center; gap: 14px; padding-top: 4px; }
+.nh-card__foot small { font-size: 12px; color: #d9c6ee; }
+
+.nh-card__play {
+  display: inline-grid;
+  place-items: center;
+  min-height: 44px;
+  padding: 0 30px;
+  background: #ffa9b8;
+  color: #231a3d;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  transition: background 0.2s;
+}
+
+.nh-card__play:hover { background: #ffd9c2; }
+.nh-card__play:focus-visible { outline: 2px solid #fff3c9; outline-offset: 3px; }
+
+/* phones: the card makes Tizzzz's view taller than the screen, so its inside
+   scrolls and the arrows under it stay clear of the card */
+@media (max-width: 819px) {
+  .artist-view:has(.nh-card) { grid-template-rows: minmax(0, 1fr); overflow: hidden; }
+  .artist-view:has(.nh-card) .artist-view__box { overflow-y: auto; }
+}
