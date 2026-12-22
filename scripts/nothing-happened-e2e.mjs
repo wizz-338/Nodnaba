@@ -3,10 +3,15 @@
 //
 //   npm run build && npm run test:nothing:e2e [folder for screenshots]
 //
+// Against the public site instead of the local build (the same tests):
+//   NH_SITE=https://wizz-338.github.io/Nodnaba/ npm run test:nothing:e2e [folder]
+// With a folder, report.json is written there too: counts, failures, console
+// problems, performance numbers and the screenshots taken.
+//
 // Needs Playwright, which is not one of the site's packages:
 //   npm i --no-save playwright && npx playwright install chromium
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
 import { extname, join, normalize } from 'node:path'
@@ -19,8 +24,9 @@ try {
   console.error('Playwright is not installed: npm i --no-save playwright && npx playwright install chromium')
   process.exit(2)
 }
+const REMOTE = process.env.NH_SITE ? process.env.NH_SITE.replace(/\/?$/, '/') : null
 const dist = fileURLToPath(new URL('../dist/', import.meta.url))
-if (!existsSync(join(dist, 'index.html'))) {
+if (!REMOTE && !existsSync(join(dist, 'index.html'))) {
   console.error('No build: run npm run build first')
   process.exit(2)
 }
@@ -35,8 +41,9 @@ const server = createServer((req, res) => {
   if (!file || !file.startsWith(dist) || !existsSync(file)) return res.writeHead(404).end()
   res.writeHead(200, { 'content-type': TYPES[extname(file)] || 'application/octet-stream' }).end(readFileSync(file))
 })
-await new Promise((r) => server.listen(0, '127.0.0.1', r))
-const SITE = `http://127.0.0.1:${server.address().port}/Nodnaba/`
+if (!REMOTE) await new Promise((r) => server.listen(0, '127.0.0.1', r))
+const SITE = REMOTE || `http://127.0.0.1:${server.address().port}/Nodnaba/`
+const perf = {} // filled by the performance test, written to report.json
 const GAME = '#/game/nothing-happened'
 const KEY = 'nodnaba:nothing-happened:save:v1'
 const OTHERS = { 'nodnaba:manorun:best': '4321', 'other-game': '{"keep":"me"}' }
@@ -74,7 +81,8 @@ async function open(size = { width: 1920, height: 1080 }, opts = {}) {
   page.on('response', (r) => r.status() >= 400 && problems.push(`${r.status()} ${r.url()}`))
   return page
 }
-const shot = (page, name) => shots && page.screenshot({ path: join(shots, `${name}.png`) })
+const taken = []
+const shot = (page, name) => shots && (taken.push(`${name}.png`), page.screenshot({ path: join(shots, `${name}.png`) }))
 const stage = (page) => page.locator('.nh-stage')
 const mode = (page, m, timeout = 15000) => page.waitForSelector(`.nh-stage[data-mode="${m}"]`, { timeout })
 const saved = (page) => page.evaluate((k) => JSON.parse(localStorage.getItem(k)), KEY)
@@ -752,9 +760,44 @@ await test('other screens: 16:9 is kept, and the card fits', async () => {
     await p.context().close()
   }
 })
+await test('performance: frames per second walking in the room and the street (measured, not judged)', async () => {
+  await page.goto('about:blank') // the home page's animated sky would share the CPU with the measurement
+  for (const [scene, x] of [['bedroom', 600], ['neighborhood', 1300]]) {
+    for (const [w, h] of [[1920, 1080], [1280, 720]]) {
+      const p = await open({ width: w, height: h })
+      await p.goto(SITE)
+      const prog = { scene, era: '2026', player: { x, facing: 1 }, stage: 'free', flags: { 'street:intro': true, 'street:been': true, 'episode1:title': true, openedPhone: true }, time: { minutes: 430, light: 20 } }
+      await p.evaluate(([k, v]) => localStorage.setItem(k, JSON.stringify({ version: 3, progress: v })), [KEY, prog])
+      await p.goto(`${SITE}?perf${GAME}`)
+      await mode(p, 'title', 60000)
+      await settled(p)
+      const t0 = Date.now()
+      await p.click('text=이어하기')
+      await mode(p, 'play')
+      await settled(p)
+      const enter = Date.now() - t0
+      await p.keyboard.down('d')
+      const ts = await p.evaluate(() => new Promise((done) => {
+        const t = []
+        const f = (now) => (t.push(now), t.length < 300 ? requestAnimationFrame(f) : done(t))
+        requestAnimationFrame(f)
+      }))
+      await p.keyboard.up('d')
+      const d = ts.slice(1).map((v, i) => v - ts[i]).sort((a, b) => a - b)
+      const r = { fps: +(d.length / ((ts.at(-1) - ts[0]) / 1000)).toFixed(1), medianMs: +d[d.length >> 1].toFixed(1), p95Ms: +d[Math.floor(d.length * 0.95)].toFixed(1), enterMs: enter }
+      perf[`${scene} ${w}x${h}`] = r
+      console.log(`       ${scene} ${w}x${h}: ${r.fps} fps, frame median ${r.medianMs} ms, p95 ${r.p95Ms} ms, shown ${r.enterMs} ms after "continue"`)
+      await p.context().close()
+    }
+  }
+})
 await test('no error, warning or missing file on the way', async () => assert.deepEqual([...new Set(problems)], []))
 
 await browser.close()
-server.close()
+if (!REMOTE) server.close()
 console.log(`\n${passed} passed, ${failed.length} failed`)
+if (shots) {
+  const report = { site: SITE, when: new Date().toISOString(), total: passed + failed.length, passed, failed, consoleProblems: [...new Set(problems)], performance: perf, screenshots: taken, note: 'performance is from headless Chromium without a GPU (software rendering): a floor, not a real device' }
+  writeFileSync(join(shots, 'report.json'), JSON.stringify(report, null, 2))
+}
 process.exit(failed.length ? 1 : 0)
