@@ -58,7 +58,7 @@ npm run test:game          # 봇이 40판 × 240초를 플레이하며 회피 �
 npm run test:game -- 200 300 300   # 판 수, 판당 초, 화면 폭(논리 픽셀)
 ```
 
-## NOTHING HAPPENED — 아무 일도 없었다 (DEV 0.0.1)
+## NOTHING HAPPENED — 아무 일도 없었다 (DEV 0.0.3)
 
 **ARTIST → Tizzzz**의 카드에서 들어갑니다 (`#/game/nothing-happened`). 소개, 조작법, 테스트, 그림 교체 방법은 [`src/nothing-happened/README.md`](src/nothing-happened/README.md)에 있습니다.
 

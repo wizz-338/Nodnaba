@@ -1,5 +1,5 @@
 // NOTHING HAPPENED: the numbers and names everything else reads.
-export const VERSION = 'DEV 0.0.1'
+export const VERSION = 'DEV 0.0.3'
 export const TITLE_KO = '아무 일도 없었다'
 export const TITLE_EN = 'NOTHING HAPPENED'
 export const DESCRIPTION = [
@@ -10,14 +10,19 @@ export const DESCRIPTION = [
 
 // This game's own key. No other game on the site reads or writes it.
 export const SAVE_KEY = 'nodnaba:nothing-happened:save:v1'
-export const SAVE_VERSION = 1
+export const SAVE_VERSION = 3 // 1: DEV 0.0.1, 2: DEV 0.0.2 (game/SaveManager.js brings both up to 3)
 export const AUTOSAVE_SECONDS = 5
 
 // The logical screen. The canvas is a whole multiple of it (x3 = 1920x1080).
 export const VIEW = { w: 640, h: 360, maxScale: 3 }
 
 export const PLAYER = { speed: 92, accel: 420, brake: 560, frameW: 48, frameH: 96, feetY: 319, stridePerFrame: 7.7 }
-export const CAMERA = { lookAhead: 34, follow: 2.6, sway: 1.6, swaySpeed: 0.22 }
+// a map may change any of these in its own `camera` (data/maps.js).
+//   lookAhead: how far ahead of the person one sees while walking; it holds when they stop
+//   deadZone: how far the person may move before the camera moves at all
+//   follow: how quickly it catches up; y: the top of what is seen, in a map taller than the screen
+//   top: how far above the map it may look (negative; only the sky is up there)
+export const CAMERA = { lookAhead: 34, follow: 2.6, deadZone: 16, aheadRate: 1.4, y: 0, top: 0 }
 
 export const AUDIO_DEFAULTS = { master: 0.8, bgm: 0.6, sfx: 0.8, ambient: 0.7 }
 export const AUDIO_LABELS = [
@@ -39,6 +44,9 @@ export const START = {
   lightMax: 50,
 }
 
-// Systems that later versions switch on. Nothing in DEV 0.0.1 is behind them
+export const EPISODE = { no: 'EPISODE 01', title: '평범한 아침', subtitle: '어디에 두었더라.' }
+export const EPISODE_2 = { no: 'EPISODE 02', title: '잠깐이면 되는데', subtitle: '골목은 벌써 깨어 있었다.' }
+
+// Systems that later versions switch on. Nothing is behind them yet
 // except that a phone app naming one stays hidden while it is false.
 export const FEATURES = { aiOn: false, assets: false, memories: false, memoryRestore: false }

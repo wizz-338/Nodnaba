@@ -1,29 +1,47 @@
-import { AUTOSAVE_SECONDS, VIEW } from '../data/gameConfig.js'
+import { ART_FOR } from '../data/art.js'
+import { ALBUMS } from '../data/albums.js'
+import { AUTOSAVE_SECONDS, START, VIEW } from '../data/gameConfig.js'
+import { MAPS } from '../data/maps.js'
 import BedroomScene from '../scenes/BedroomScene.js'
+import HallwayScene from '../scenes/HallwayScene.js'
+import NeighborhoodScene from '../scenes/NeighborhoodScene.js'
 import TitleScene from '../scenes/TitleScene.js'
 import { THREADS } from '../data/phone.js'
+import { clockLabel } from '../systems/TimeSystem.js'
 import AudioManager from './AudioManager.js'
 import InputManager from './InputManager.js'
 import SaveManager from './SaveManager.js'
 import SceneManager from './SceneManager.js'
+import Story, { STORY_DATA } from './Story.js'
 
-export const SCENES = { title: TitleScene, bedroom: BedroomScene }
+export const SCENES = { title: TitleScene, bedroom: BedroomScene, hallway: HallwayScene, neighborhood: NeighborhoodScene }
 
 const EMPTY_UI = {
-  mode: 'loading', // loading | title | intro | alarm | play | dialogue
+  mode: 'loading', // loading | title | intro | alarm | play | dialogue | cut (a moment without input) | gaze (at the sky)
   menu: null, // settings | confirm-new (title) · pause | pause-settings (in the game)
-  phone: false,
+  // open panels, the top one last; only that one is shown:
+  //   phone | inventory | notebook | hint | inspect | lock | ending | album | notice
+  stack: [],
+  phone: false, // the phone is on top
+  toasts: [], // small notes in the corner: { id, kind, text, until }
+  glow: null, // a memory has come back: { id, text, until }
+  caption: null, // the episode's name: { no, title, subtitle, until }
+  light: false, // the next fade is morning light, not dusk
   dialogue: null,
   prompt: null,
   intro: null,
   hint: null,
+  skip: false, // a moment that any key skips (the first look at the street)
 }
+
+// panels one opens from anywhere: they take each other's place
+const TOOLS = ['phone', 'inventory', 'notebook', 'hint']
 
 // The whole game without React. React (NothingHappened.jsx) only shows `ui`
 // and calls the methods below; onUI tells it that `ui` or the save changed.
 export default class GameEngine {
-  constructor({ canvas, art, storage, audioUrls, onUI = () => {}, onFade = () => {}, onPrompt = () => {}, win = window, doc = document, AudioContext, reducedMotion = false }) {
-    Object.assign(this, { canvas, art, onUI, onFade, win, doc, reducedMotion })
+  constructor({ canvas, art, storage, audioUrls, onUI = () => {}, onFade = () => {}, onPrompt = () => {}, win = window, doc = document, AudioContext, reducedMotion = false, storyData = STORY_DATA }) {
+    Object.assign(this, { canvas, art, onUI, onFade, win, doc, reducedMotion, storyData })
     this.movePrompt = onPrompt
     this.ctx = canvas.getContext('2d')
     this.scale = 1
@@ -33,6 +51,9 @@ export default class GameEngine {
     this.audio = new AudioManager({ volumes: this.save.audio, urls: audioUrls, Context: AudioContext })
     this.input = new InputManager(win, (a, repeat) => this.action(a, repeat))
     this.scenes = new SceneManager(this, SCENES)
+    this.story = null // game/Story.js, while there is a story to go on with
+    this.waiting = [] // [seconds left, what then]
+    this.noteId = 0
     this.raf = 0
     this.last = 0
     this.time = 0
@@ -48,6 +69,7 @@ export default class GameEngine {
     }
     this.gesture = () => this.audio.unlock()
     this.hidden = () => {
+      this.input.clear()
       if (!this.doc.hidden) return
       this.pause()
       this.commit()
@@ -56,7 +78,7 @@ export default class GameEngine {
   }
 
   async start() {
-    await this.art.load()
+    await this.art.load(ART_FOR.title)
     if (this.dead || this.running) return
     this.running = true
     this.input.attach()
@@ -98,6 +120,11 @@ export default class GameEngine {
   tick(dt) {
     if (this.paused) return
     this.time += dt
+    for (const w of this.waiting) w[0] -= dt
+    const due = this.waiting.filter((w) => w[0] <= 0)
+    this.waiting = this.waiting.filter((w) => w[0] > 0)
+    for (const [, then] of due) then()
+    this.fadeNotes()
     this.scenes.update(dt)
     this.onFade(this.scenes.cover)
     this.render()
@@ -144,12 +171,13 @@ export default class GameEngine {
     return !!this.scenes.current?.action?.(name, repeat)
   }
 
-  // Esc: one step back, or the pause menu
+  // Esc: one step back (a menu, then the top panel), or the pause menu
   back() {
-    const { menu } = this.ui
+    const { menu, stack } = this.ui
     if (menu === 'pause') this.resume()
     else if (menu === 'pause-settings') this.setUI({ menu: 'pause' })
     else if (menu) this.setUI({ menu: null })
+    else if (stack.length) this.pop()
     else this.pause()
   }
 
@@ -161,14 +189,23 @@ export default class GameEngine {
   newGame() {
     if (this.scenes.busy) return
     this.save.begin()
-    this.setUI({ menu: null })
+    this.openStory()
     this.scenes.go(this.save.progress.scene)
   }
 
   continueGame() {
     if (this.scenes.busy || !this.save.hasProgress) return
-    const { scene } = this.save.progress
-    this.scenes.go(SCENES[scene] && scene !== 'title' ? scene : 'bedroom')
+    const p = this.save.progress
+    if (!SCENES[p.scene] || p.scene === 'title') p.scene = 'bedroom'
+    this.openStory()
+    this.commit() // an older save is in the new form from here on
+    this.scenes.go(p.scene)
+  }
+
+  openStory() {
+    this.waiting = []
+    this.story = new Story(this.save.progress, this, this.storyData)
+    this.setUI({ menu: null, stack: [], toasts: [], glow: null, caption: null, light: false })
   }
 
   pause() {
@@ -189,6 +226,8 @@ export default class GameEngine {
   toTitle() {
     this.commit()
     this.resume()
+    this.waiting = []
+    this.setUI({ stack: [], phone: false, toasts: [], glow: null, caption: null, light: false })
     this.scenes.go('title')
   }
 
@@ -206,13 +245,223 @@ export default class GameEngine {
   }
 
   closePhone() {
-    this.scenes.current?.setPhone?.(false)
+    this.setPhone(false)
+  }
+
+  // ---- panels
+  get top() {
+    return this.ui.stack[this.ui.stack.length - 1] || null
+  }
+
+  setStack(stack) {
+    this.setUI({ stack, phone: stack[stack.length - 1]?.type === 'phone', prompt: null, hint: this.scenes.current?.hint?.() ?? null })
+  }
+
+  push(panel) {
+    this.input.clear()
+    this.setStack([...this.ui.stack, panel])
+  }
+
+  pop() {
+    this.audio.play('tap')
+    this.setStack(this.ui.stack.slice(0, -1))
+    this.commit()
+  }
+
+  replaceTop(panel) {
+    this.setUI({ stack: [...this.ui.stack.slice(0, -1), panel] })
+  }
+
+  updatePanel(which, change) {
+    this.setUI({ stack: this.ui.stack.map((p) => (which(p) ? change(p) : p)) })
+  }
+
+  // I, N, H, Tab: open it, close it, or put it in the place of another of them
+  toggle(type) {
+    if (this.ui.mode !== 'play' || this.scenes.busy || this.top?.type === 'ending' || this.top?.state === 'open') return
+    if (this.top?.type === type) return this.pop()
+    if (type === 'phone') this.save.progress.flags.openedPhone = true
+    this.audio.play(type === 'notebook' ? 'paper' : 'tap')
+    const under = TOOLS.includes(this.top?.type) ? this.ui.stack.slice(0, -1) : this.ui.stack
+    this.input.clear()
+    this.setStack([...under, { type }])
+    this.commit()
+  }
+
+  setPhone(open) {
+    if (open !== this.ui.phone) this.toggle('phone')
+  }
+
+  // ---- what the story does (Story.js calls these)
+  get placeName() {
+    return this.scenes.current?.placeName || ''
+  }
+
+  get when() {
+    const { year, month, day } = START.date
+    return `${year}년 ${month}월 ${day}일 ${clockLabel(this.save.progress.time.minutes)}`
+  }
+
+  sound(name) {
+    this.audio.play(name)
+  }
+
+  changed() {
+    this.commit()
+    this.setUI({})
+  }
+
+  toast(kind, text) {
+    this.setUI({ toasts: [...this.ui.toasts, { id: ++this.noteId, kind, text, until: this.time + 3.6 }].slice(-3) })
+  }
+
+  remember(text) {
+    this.audio.play('piano')
+    this.setUI({ glow: { id: ++this.noteId, text, until: this.time + 4.5 } })
+  }
+
+  caption(episode) {
+    this.setUI({ caption: { ...episode, until: this.time + 5.5 } })
+  }
+
+  fadeNotes() {
+    const { toasts, glow, caption } = this.ui
+    const patch = {}
+    if (toasts.some((t) => t.until <= this.time)) patch.toasts = toasts.filter((t) => t.until > this.time)
+    if (glow && glow.until <= this.time) patch.glow = null
+    if (caption && caption.until <= this.time) patch.caption = null
+    if (Object.keys(patch).length) this.setUI(patch)
+  }
+
+  talk(id, then) {
+    this.scenes.current.say(id, then)
+  }
+
+  after(seconds, then) {
+    this.waiting.push([seconds, then])
+  }
+
+  cut(seconds, then) {
+    this.input.clear()
+    this.setUI({ mode: 'cut', prompt: null })
+    this.after(seconds, () => this.story.run(then))
+  }
+
+  // to another place: the save already says so before the screen changes
+  // dark: down the stairs, a little slower, footsteps in the dark
+  travel({ scene, entry, light = false, dark = false }) {
+    if (this.scenes.busy) return
+    const p = this.save.progress
+    this.scenes.current.remember()
+    p.scene = scene
+    p.player = { ...(MAPS[scene].entries[entry] || MAPS[scene].entries.start) }
+    this.input.clear()
+    this.setUI({ light, prompt: null })
+    this.scenes.go(scene, {}, light ? 2 : dark ? 1.6 : 1)
+    if (dark) for (const at of [0.3, 0.62, 0.94, 1.26]) this.after(at, () => this.audio.play('footstep', { gain: 0.8 }))
+    this.commit()
+  }
+
+  // ---- someone else's photos (data/albums.js), on their phone
+  openAlbum(owner) {
+    if (!ALBUMS[owner] || this.top?.type === 'album') return
+    this.audio.play('tap')
+    this.push({ type: 'album', id: owner, open: null, say: null, tries: 0 })
+  }
+
+  albumOpen(photo) {
+    const p = this.top
+    if (p?.type !== 'album') return
+    this.audio.play('tap')
+    this.replaceTop({ ...p, open: photo, say: null })
+  }
+
+  albumBack() {
+    const p = this.top
+    if (p?.type === 'album' && p.open) this.replaceTop({ ...p, open: null, say: null })
+  }
+
+  // "this one?": the right one ends it, any other is only "not that one"
+  albumPick(photo) {
+    const p = this.top
+    const album = ALBUMS[p?.id]
+    if (p?.type !== 'album' || !album) return
+    if (photo !== album.answer) {
+      const near = album.photos.find((x) => x.id === photo)?.near
+      this.audio.play('wrong')
+      this.replaceTop({ ...p, say: [album.wrong[0], near].filter(Boolean), tries: p.tries + 1 })
+      return
+    }
+    this.setStack(this.ui.stack.filter((x) => x.type !== 'album'))
+    const event = this.storyData.EVENTS[album.event]
+    this.story.run([{ solve: event.puzzle }, { event: [album.event, 'completed'] }, { talk: 'grandma-found', then: [{ memory: event.memory }] }])
+    const rec = this.save.progress.events[album.event]
+    if (rec) rec.tries = (rec.tries || 0) + p.tries + 1
+  }
+
+  gaze() {
+    this.scenes.current?.gaze?.()
+  }
+
+  // ---- the bag, the notebook, the locks
+  hold(id) {
+    this.story.bag.hold(this.story.bag.hand === id ? null : id)
+    this.audio.play('tap')
+    this.setUI({})
+  }
+
+  // the close-up under the bag, or the thing one stands at, takes this item
+  canUseHere(id) {
+    if (!this.story.bag.usable(id)) return false
+    const under = this.ui.stack[this.ui.stack.length - 2]
+    if (under) return under.type === 'inspect' && this.story.inspection.shown(under).spots.some((s) => s.use?.item === id)
+    return !!this.scenes.current.reach.target?.use.item?.[id]
+  }
+
+  useHere(id) {
+    if (!this.canUseHere(id)) return
+    this.story.bag.hold(id)
+    this.pop()
+    if (this.top) this.story.inspection.click(this.story.inspection.shown().spots.find((s) => s.use?.item === id).id)
+    else this.scenes.current.use()
+  }
+
+  combine(ids) {
+    const r = this.story.bag.combine(ids, this.placeName, this.when)
+    this.audio.play(r.ok ? 'pickup' : 'tap')
+    if (r.ok) this.toast('item', this.storyData.ITEMS[r.gives].name)
+    this.changed()
+    return r
+  }
+
+  // digit: '0'-'9', 'back', 'clear' or 'enter'
+  lockKey(key) {
+    const p = this.top
+    if (p?.type !== 'lock' || p.state === 'open') return
+    const lock = this.storyData.LOCKS[p.id]
+    if (key === 'enter') {
+      if (p.digits.length < lock.length) return this.replaceTop({ ...p, say: `숫자 ${lock.length}자리를 모두 넣어야 한다.`, state: '' })
+      if (!this.story.puzzles.tryLock(p.id, p.digits)) {
+        this.audio.play('wrong')
+        this.replaceTop({ ...p, digits: '', say: lock.wrong, state: 'wrong' })
+        return this.commit()
+      }
+      this.audio.play('unlock')
+      this.replaceTop({ ...p, say: lock.right, state: 'open' })
+      this.story.run(lock.onOpen)
+      this.after(1.3, () => this.top?.type === 'lock' && this.pop())
+      return
+    }
+    const digits = key === 'back' ? p.digits.slice(0, -1) : key === 'clear' ? '' : (p.digits + key).slice(0, lock.length)
+    this.audio.play('tap')
+    this.replaceTop({ ...p, digits, state: '' })
   }
 
   readThread(id) {
     const p = this.save.progress
     if (!p || p.messages.read[id]) return
     p.messages.read[id] = true
+    this.story.run(THREADS.find((t) => t.id === id)?.onRead)
     this.commit()
     this.setUI({})
   }

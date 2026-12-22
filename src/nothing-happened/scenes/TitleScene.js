@@ -24,7 +24,7 @@ export default class TitleScene {
 
   enter() {
     this.engine.audio.setLoops(['bgm-title', 'wind'])
-    this.engine.setUI({ mode: 'title', menu: null, phone: false, dialogue: null, prompt: null, intro: null, hint: null })
+    this.engine.setUI({ mode: 'title', menu: null, stack: [], phone: false, dialogue: null, prompt: null, intro: null, hint: null })
   }
 
   update(dt) {

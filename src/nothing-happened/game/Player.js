@@ -6,8 +6,9 @@ const BLINK_FRAME = 5
 const toward = (v, to, by) => (v < to ? Math.min(to, v + by) : Math.max(to, v - by))
 
 export default class Player {
-  constructor({ x = 0, facing = 1, bounds }) {
+  constructor({ x = 0, facing = 1, bounds, feetY = PLAYER.feetY }) {
     this.x = x
+    this.feetY = feetY // where the floor is on this map
     this.vx = 0
     this.facing = facing
     this.bounds = bounds
@@ -20,11 +21,29 @@ export default class Player {
     return Math.abs(this.vx) > 6
   }
 
+  // a few steps by itself (to stand a polite distance from someone), then turn to them
+  stepTo(x, faceAfter) {
+    const to = Math.min(this.bounds.max, Math.max(this.bounds.min, x))
+    this.auto = Math.abs(to - this.x) > 1 ? { x: to, face: faceAfter } : null
+    if (!this.auto) this.facing = faceAfter
+  }
+
   // axis: -1, 0, 1. Returns true on the frames a foot lands.
   update(dt, axis) {
     this.t += dt
     if (this.pose) return false
-    this.vx = toward(this.vx, axis * PLAYER.speed, (axis ? PLAYER.accel : PLAYER.brake) * dt)
+    if (this.auto) {
+      const d = this.auto.x - this.x
+      if (Math.abs(d) < 1.5) {
+        this.x = this.auto.x
+        this.vx = 0
+        this.facing = this.auto.face
+        this.auto = null
+        axis = 0
+      } else axis = Math.sign(d)
+    }
+    const speed = this.auto ? PLAYER.speed * 0.55 : PLAYER.speed
+    this.vx = toward(this.vx, axis * speed, (axis ? PLAYER.accel : PLAYER.brake) * dt)
     if (axis) this.facing = axis
     const x = this.x + this.vx * dt
     this.x = Math.min(this.bounds.max, Math.max(this.bounds.min, x))
@@ -52,7 +71,8 @@ export default class Player {
   }
 
   draw(ctx, art) {
-    const { frameW: w, frameH: h, feetY } = PLAYER
+    const { frameW: w, frameH: h } = PLAYER
+    const { feetY } = this
     const [c, r] = this.frame
     ctx.save()
     ctx.fillStyle = 'rgba(74, 55, 102, 0.28)'

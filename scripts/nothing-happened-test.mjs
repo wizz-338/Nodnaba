@@ -1,6 +1,6 @@
 // NOTHING HAPPENED: the game's logic, without a browser.   npm run test:nothing
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { ART } from '../src/nothing-happened/data/art.js'
 import { DIALOGUE, INTRO } from '../src/nothing-happened/data/dialogue.js'
 import { AUDIO_DEFAULTS, CAMERA, PLAYER, SAVE_KEY, START, VIEW } from '../src/nothing-happened/data/gameConfig.js'
@@ -10,6 +10,7 @@ import { SOUNDS } from '../src/nothing-happened/data/sounds.js'
 import ArtStore from '../src/nothing-happened/game/ArtStore.js'
 import AudioManager from '../src/nothing-happened/game/AudioManager.js'
 import Camera from '../src/nothing-happened/game/Camera.js'
+import Story, { STORY_DATA } from '../src/nothing-happened/game/Story.js'
 import GameEngine from '../src/nothing-happened/game/GameEngine.js'
 import Player from '../src/nothing-happened/game/Player.js'
 import SaveManager, { newProgress } from '../src/nothing-happened/game/SaveManager.js'
@@ -17,6 +18,12 @@ import { TEMP_SOUNDS } from '../src/nothing-happened/game/tempSounds.js'
 import AtmosphereSystem, { lightAt } from '../src/nothing-happened/systems/AtmosphereSystem.js'
 import DialogueSystem from '../src/nothing-happened/systems/DialogueSystem.js'
 import InteractionSystem from '../src/nothing-happened/systems/InteractionSystem.js'
+import NpcSystem, { Npc } from '../src/nothing-happened/systems/NpcSystem.js'
+import { NPCS } from '../src/nothing-happened/data/npcs.js'
+import { ALBUMS } from '../src/nothing-happened/data/albums.js'
+import { EVENTS } from '../src/nothing-happened/data/events.js'
+import { ART_FOR } from '../src/nothing-happened/data/art.js'
+import { backupKey, MIGRATIONS } from '../src/nothing-happened/game/SaveManager.js'
 import TimeSystem, { clockLabel } from '../src/nothing-happened/systems/TimeSystem.js'
 
 let passed = 0
@@ -28,7 +35,7 @@ async function test(name, fn) {
     console.log(`  ok   ${name}`)
   } catch (e) {
     failed.push(name)
-    console.log(`  FAIL ${name}\n       ${e.stack.split('\n').slice(0, 4).join('\n       ')}`)
+    console.log(`  FAIL ${name}\n       ${e.stack.split('\n').slice(0, 9).join('\n       ')}`)
   }
 }
 
@@ -49,7 +56,7 @@ const target = () => {
 }
 const context2d = () => new Proxy({}, { get: (o, k) => (k in o ? o[k] : k.startsWith?.('create') ? () => ({ addColorStop() {} }) : () => {}), set: (o, k, v) => ((o[k] = v), true) })
 
-async function boot(store = storage()) {
+async function boot(store = storage(), storyData) {
   const win = target()
   const doc = { ...target(), hidden: false }
   let clock = 0
@@ -68,6 +75,7 @@ async function boot(store = storage()) {
     win,
     doc,
     AudioContext: null,
+    storyData,
     onUI: (u) => ui.push(u),
   })
   game.resize(640, 1)
@@ -89,8 +97,8 @@ async function boot(store = storage()) {
   run(1.2)
   return { game, win, doc, run, key, tap, store, frames: () => queue.size, saved: () => JSON.parse(store.getItem(SAVE_KEY)) }
 }
-const intoRoom = async (store) => {
-  const g = await boot(store)
+const intoRoom = async (store, storyData) => {
+  const g = await boot(store, storyData)
   g.game.newGame()
   g.run(12)
   g.tap('KeyE')
@@ -100,24 +108,62 @@ const intoRoom = async (store) => {
 const walkTo = (g, x) => {
   const code = x > g.game.scenes.current.player.x ? 'KeyD' : 'KeyA'
   g.key(code)
-  for (let i = 0; i < 1500 && Math.abs(g.game.scenes.current.player.x - x) > 6; i++) g.run(1 / 60)
+  for (let i = 0; i < 4000 && Math.abs(g.game.scenes.current.player.x - x) > 6; i++) g.run(1 / 60)
   g.key(code, 'keyup')
   g.run(0.4)
+}
+
+// walks to a thing and presses E
+const goTo = (g, id) => {
+  walkTo(g, g.game.scenes.current.map.objects.find((o) => o.id === id).use.at)
+  assert.equal(g.game.ui.prompt?.id, id)
+  g.tap('KeyE')
+}
+const click = (g, id) => {
+  assert.ok(g.game.story.inspection.click(id), `nothing to click: ${id}`)
+}
+const closeAll = (g) => {
+  for (let i = 0; i < 9 && g.game.ui.stack.length; i++) g.tap('Escape')
+  g.run(0.1)
+}
+const type = (g, digits) => [...digits, 'enter'].forEach((k) => g.game.lockKey(k))
+const readOn = (g) => {
+  for (let i = 0; i < 20 && g.game.ui.mode === 'dialogue'; i++) g.tap('Space')
+}
+// the whole episode the way it is meant, up to `until`
+const STEPS = {
+  key: (g) => (goTo(g, 'desk'), click(g, 'book'), click(g, 'brass-key'), closeAll(g)),
+  drawer: (g) => (g.game.hold('brass-key'), goTo(g, 'desk'), closeAll(g)),
+  photo: (g) => (goTo(g, 'desk'), click(g, 'drawer-open'), click(g, 'photo'), g.game.story.inspection.turn('back'), closeAll(g)),
+  sketchbook: (g) => (goTo(g, 'sketchbook'), g.game.story.inspection.turn('page'), g.game.story.inspection.turn('last'), closeAll(g)),
+  link: (g) => g.game.story.connect(['box-number', 'photo-date']),
+  box: (g) => (goTo(g, 'box'), click(g, 'dial'), type(g, '0905'), g.run(1.6), closeAll(g)),
+  doorKey: (g) => (goTo(g, 'box'), click(g, 'door-key'), closeAll(g)),
+  out: (g) => (goTo(g, 'door'), readOn(g), g.run(5)),
+}
+const play = (g, until) => {
+  for (const [name, step] of Object.entries(STEPS)) {
+    step(g)
+    if (name === until) return
+  }
 }
 
 console.log('data')
 await test('every picture the maps name is declared, and its temporary file exists', () => {
   const dir = new URL('../src/nothing-happened/assets/temp/', import.meta.url)
-  const map = MAPS.bedroom
-  for (const a of [...map.layers, ...map.objects].map((x) => x.art).filter(Boolean)) assert.ok(ART[a], a)
+  for (const map of Object.values(MAPS)) {
+    for (const era of Object.keys(map.eras)) {
+      const m = resolveMap(map, era)
+      for (const x of [...m.layers, ...m.objects]) for (const a of [x.art, ...(x.states || []).map((st) => st.art)]) if (a) assert.ok(ART[a], a)
+    }
+  }
   for (const [k, s] of Object.entries(ART)) {
     const png = readFileSync(new URL(`${k}.png`, dir))
     assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [s.w, s.h], k)
   }
   for (const k of [...PHOTOS.map((p) => p.art), 'ui/cover']) assert.ok(existsSync(new URL(`${k}.png`, dir)), k)
 })
-await test('every dialogue the map uses exists; the day is a real Friday', () => {
-  for (const o of MAPS.bedroom.objects) if (o.use?.action.type === 'dialogue') assert.ok(DIALOGUE[o.use.action.id], o.id)
+await test('the day is a real Friday', () => {
   const { year, month, day } = START.date
   assert.equal(new Date(year, month - 1, day).getDay(), 5)
   assert.deepEqual(INTRO, ['2026년 12월 18일.', '별다를 것 없는 금요일이었다.'])
@@ -154,20 +200,53 @@ await test('walking: speeds up, slows down, turns, stops at the walls', () => {
 })
 await test('camera: follows smoothly, never shows past the walls', () => {
   const c = new Camera(1200)
-  const p = { x: 40, facing: -1 }
+  const p = { x: 40, facing: -1, walking: false }
   c.snap(p)
   assert.equal(c.pos, 0)
   p.x = 700
   p.facing = 1
+  p.walking = true
   c.update(1 / 60, p)
   assert.ok(c.pos > 0 && c.pos < 30)
   for (let i = 0; i < 600; i++) c.update(1 / 60, p)
-  assert.ok(Math.abs(c.pos - (700 + CAMERA.lookAhead - VIEW.w / 2)) < 1)
+  // it settles with the person inside its dead zone, a little ahead of them
+  const centre = c.pos + VIEW.w / 2
+  assert.ok(centre > 700 && centre - (700 + CAMERA.lookAhead) <= CAMERA.deadZone + 1, String(centre))
   p.x = 1160
   for (let i = 0; i < 900; i++) {
     c.update(1 / 60, p)
     assert.ok(c.x >= 0 && c.x <= 1200 - VIEW.w)
   }
+})
+await test('camera (DEV 0.0.3): still when the person is still, a dead zone, look-ahead that holds, scripted pans', () => {
+  const c = new Camera({ width: 2400, height: 480, camera: { y: 120 } })
+  const p = { x: 900, facing: 1, walking: false }
+  c.snap(p)
+  assert.equal(c.y, 120)
+  const at = c.x
+  for (let i = 0; i < 600; i++) c.update(1 / 60, p)
+  assert.equal(c.x, at) // no sway, no creep: not a pixel in ten seconds
+  p.x += CAMERA.deadZone - 2 // a small step inside the dead zone moves nothing
+  for (let i = 0; i < 120; i++) c.update(1 / 60, p)
+  assert.equal(c.x, at)
+  p.walking = true
+  p.facing = -1
+  for (let i = 0; i < 240; i++) (c.update(1 / 60, p), (p.x -= 1.5))
+  assert.ok(c.ahead < 0) // looking where they go
+  p.walking = false
+  const ahead = c.ahead
+  for (let i = 0; i < 120; i++) c.update(1 / 60, p)
+  assert.equal(c.ahead, ahead) // and it holds when they stop
+  let done = 0
+  c.pan({ y: 0, time: 1 }, { y: 120, time: 1, done: () => done++ })
+  for (let i = 0; i < 61; i++) c.update(1 / 60, p)
+  assert.ok(c.y < 2)
+  c.skip() // where it was going, at once
+  assert.deepEqual([done, c.y, c.scripted], [1, 120, false])
+  c.pan({ y: -50, time: 0.1 })
+  let top = Infinity
+  for (let i = 0; i < 20; i++) (c.update(1 / 60, p), (top = Math.min(top, c.y)))
+  assert.equal(top, 0) // never above the top of the map
 })
 await test('reach: nothing far away, the nearest when two are close', () => {
   const s = new InteractionSystem(MAPS.bedroom.objects)
@@ -187,7 +266,7 @@ await test('dialogue: letters, skip, next line, choices, a follow-up script', ()
   assert.ok(d.view.complete)
   d.advance()
   assert.equal(d.view.text, '라')
-  assert.equal(d.choose('x'), false) // not before it is all written
+  assert.equal(d.choose('x'), null) // not before it is all written
   d.advance()
   d.advance() // Space does not choose
   assert.equal(d.view.choices.length, 2)
@@ -225,7 +304,7 @@ await test('sound: no Web Audio, or no file for a sound, is only silence', () =>
   a.hold(true)
   a.destroy()
   assert.ok(TEMP_SOUNDS.every((n) => SOUNDS[n]))
-  assert.ok(!TEMP_SOUNDS.includes('car')) // named, not made yet
+  for (const n of ['car', 'bgm-street', 'wind-winter', 'chime', 'voices', 'playground', 'bird', 'traffic', 'bag']) assert.ok(TEMP_SOUNDS.includes(n), n)
 })
 
 console.log('save')
@@ -239,7 +318,7 @@ await test('only its own key is written', () => {
   assert.equal(s.getItem('nodnaba:manorun:best'), '900')
 })
 await test('broken, half and newer saves do no harm', () => {
-  for (const bad of ['{', 'null', '[]', '5', '{"version":1}', '{"version":0,"progress":{}}']) assert.equal(new SaveManager(storage({ [SAVE_KEY]: bad })).hasProgress, false, bad)
+  for (const bad of ['{', 'null', '[]', '5', '{"version":1}', '{"version":2}', '{"version":0,"progress":{}}']) assert.equal(new SaveManager(storage({ [SAVE_KEY]: bad })).hasProgress, false, bad)
   const odd = new SaveManager(storage({ [SAVE_KEY]: '{"version":1,"settings":{"audio":{"bgm":9,"sfx":"x"}},"progress":{"stage":"?","player":{"x":"q"},"choices":{"a":3}}}' }))
   assert.deepEqual([odd.audio.bgm, odd.audio.sfx, odd.progress.stage, odd.progress.player.x, odd.progress.choices], [1, AUDIO_DEFAULTS.sfx, 'intro', null, {}])
   const s = storage({ [SAVE_KEY]: '{"version":99,"progress":{"later":true}}' })
@@ -288,11 +367,13 @@ await test('each thing says its line, only when near', async () => {
   g.tap('KeyE')
   assert.equal(g.game.ui.mode, 'play')
   assert.equal(g.game.ui.prompt, null)
-  const say = { window: ['오늘은 하늘이 맑다.'], clock: ['오전 7시 10분.'], sketchbook: ['언젠가 다시 그림을 그려야겠다.'], fridge: ['밥 꼭 챙겨 먹기!', '어머니가 남겨둔 손글씨 메모.'], door: ['아직 나갈 준비가 되지 않았다.'] }
+  const say = {
+    window: ['오늘은 하늘이 맑다.'],
+    bed: ['이불이 아직 따뜻하다.'],
+    door: ['아직 나갈 준비가 되지 않았다.', '집 열쇠가 보이지 않는다. 문을 잠그지 않고 나갈 수는 없다.', '어제 어디에 뒀더라...'],
+  }
   for (const [id, lines] of Object.entries(say)) {
-    walkTo(g, MAPS.bedroom.objects.find((o) => o.id === id).use.at)
-    assert.equal(g.game.ui.prompt?.id, id)
-    g.tap('KeyE')
+    goTo(g, id)
     for (const text of lines) {
       assert.equal(g.game.ui.dialogue.text, text)
       const x = g.game.scenes.current.player.x
@@ -306,6 +387,14 @@ await test('each thing says its line, only when near', async () => {
     assert.equal(g.game.ui.mode, 'play')
     g.run(0.1)
   }
+  // DEV 0.0.1's lines are kept, now in the close-ups
+  for (const [id, text] of [['clock', '오전 7시 10분.'], ['sketchbook', '언젠가 다시 그림을 그려야겠다.'], ['fridge', '어머니가 남겨둔 손글씨 메모.']]) {
+    goTo(g, id)
+    assert.equal(g.game.top.type, 'inspect')
+    assert.equal(g.game.top.say[0], text)
+    g.tap('Escape')
+  }
+  assert.equal(STORY_DATA.INSPECTIONS.fridge.views.front.texts[0].text, '밥 꼭 챙겨 먹기!')
   g.game.destroy()
 })
 await test('phone: stops walking; messages read; "later" can become an answer, an answer stays', async () => {
@@ -320,6 +409,7 @@ await test('phone: stops walking; messages read; "later" can become an answer, a
   g.key('KeyD', 'keyup')
   assert.equal(g.game.scenes.current.player.x, x)
   THREADS.forEach((t) => g.game.readThread(t.id))
+  assert.ok(g.game.story.clues.has('friend-message'))
   g.game.reply('mom', 'nonsense')
   g.game.reply('mom', 'later')
   g.game.reply('mom', 'warm-too')
@@ -395,7 +485,7 @@ await test('in and out five times: no frame, listener or double event is left', 
     const g = await boot(store)
     assert.equal(g.frames(), 1)
     const n = g.win.count() + g.doc.count()
-    assert.equal(n, 7)
+    assert.equal(n, 9) // since 0.0.3 also orientationchange and pagehide, for held keys
     g.game.start() // a second start changes nothing
     await null
     assert.equal(g.win.count() + g.doc.count(), n)
@@ -403,6 +493,1017 @@ await test('in and out five times: no frame, listener or double event is left', 
     g.game.destroy()
     assert.deepEqual([g.frames(), g.win.count(), g.doc.count()], [0, 0, 0])
   }
+})
+
+console.log('escape and memory (DEV 0.0.2)')
+await test('the data holds together: every id, picture and page that is named exists', () => {
+  const D = STORY_DATA
+  const dir = new URL('../src/nothing-happened/assets/temp/', import.meta.url)
+  const pic = (k) => assert.ok(existsSync(new URL(`${k}.png`, dir)), `no picture ${k}`)
+  const cond = (c) => {
+    if (!c) return
+    for (const x of Array.isArray(c) ? c : c.all || c.any || []) cond(x)
+    cond(c.not)
+    if (c.item) assert.ok(D.ITEMS[c.item], c.item)
+    if (c.clue) assert.ok(D.CLUES[c.clue], c.clue)
+    if (c.puzzle) assert.ok(D.PUZZLES[c.puzzle], c.puzzle)
+    if (c.lock) assert.ok(D.LOCKS[c.lock], c.lock)
+    if (c.deduction) assert.ok(D.DEDUCTIONS.some((d) => d.id === c.deduction), c.deduction)
+    assert.ok(!c.memory, 'a memory must never be needed')
+  }
+  const effects = (list, views = {}) => {
+    for (const e of list || []) {
+      for (const k of ['give', 'used']) if (e[k]) assert.ok(D.ITEMS[e[k]], e[k])
+      if (e.clue) assert.ok(D.CLUES[e.clue], e.clue)
+      if (e.memory) assert.ok(D.MEMORIES[e.memory], e.memory)
+      if (e.solve) assert.ok(D.PUZZLES[e.solve], e.solve)
+      if (e.inspect) assert.ok(D.INSPECTIONS[e.inspect], e.inspect)
+      if (e.go) assert.ok(views[e.go], e.go)
+      if (e.view) assert.ok(D.INSPECTIONS[e.view[0]].views[e.view[1]], e.view.join())
+      if (e.lock) assert.ok(D.LOCKS[e.lock], e.lock)
+      if (e.talk) assert.ok(DIALOGUE[e.talk], e.talk)
+      if (e.sound) assert.ok(SOUNDS[e.sound], e.sound)
+      if (e.travel) assert.ok(MAPS[e.travel.scene].entries[e.travel.entry], e.travel.scene)
+      effects(e.then, views)
+      for (const w of e.when || []) (cond(w.if), effects(w.do, views))
+    }
+  }
+  for (const i of Object.values(D.ITEMS)) (pic(i.image), i.inspect && assert.ok(D.INSPECTIONS[i.inspect]), i.clues.forEach((c) => assert.ok(D.CLUES[c], c)))
+  for (const x of [...Object.values(D.CLUES), ...Object.values(D.MEMORIES)]) if (x.image) pic(x.image)
+  for (const t of Object.values(D.INSPECTIONS)) {
+    for (const s of [].concat(t.start)) (assert.ok(t.views[s.view || s]), cond(s.if))
+    for (const v of Object.values(t.views)) {
+      pic(v.art)
+      effects(v.enter, t.views)
+      for (const l of v.layers || []) (pic(l.art), cond(l.if))
+      for (const s of v.spots || []) (cond(s.if), effects(s.do, t.views), effects(s.use?.do, t.views), assert.ok(s.x >= 0 && s.y >= 0 && s.x + s.w <= 240 && s.y + s.h <= 150, s.id))
+      for (const n of v.turn || []) assert.ok(t.views[n.to])
+    }
+  }
+  for (const d of D.DEDUCTIONS) (d.needs.forEach((c) => assert.ok(D.CLUES[c], c)), assert.ok(D.PUZZLES[d.puzzle]), effects(d.do))
+  for (const h of D.HINTS) (cond(h.done), assert.equal(h.levels.length, 3))
+  for (const l of Object.values(D.LOCKS)) (assert.equal(l.code.length, l.length), effects(l.onOpen))
+  for (const m of Object.values(MAPS)) {
+    for (const o of m.objects) (cond(o.if), effects(o.use?.do), Object.values(o.use?.item || {}).forEach((x) => effects(x)), (o.states || []).forEach((s) => cond(s.if)))
+    for (const a of m.arrive || []) (cond(a.if), effects(a.do))
+  }
+  for (const t of THREADS) effects(t.onRead)
+  const used = new Set(readdirSync(new URL('inspect/', dir)))
+  const named = JSON.stringify(D.INSPECTIONS)
+  for (const f of used) assert.ok(named.includes(`inspect/${f.replace('.png', '')}`), `never shown: ${f}`)
+})
+await test('everything within reach in both places can be stood next to', () => {
+  for (const m of Object.values(MAPS)) {
+    const s = new InteractionSystem(m.objects)
+    for (const o of s.objects) (assert.equal(s.update(o.use.at).id, o.id), assert.ok(o.use.at >= m.bounds.min && o.use.at <= m.bounds.max, o.id))
+  }
+})
+await test('EPISODE 01 as it is meant, from the alarm to the hallway', async () => {
+  const g = await intoRoom()
+  const { game } = g
+  assert.equal(game.ui.caption.title, '평범한 아침')
+  goTo(g, 'door')
+  readOn(g)
+  assert.ok(game.story.clues.has('missing-key'))
+  goTo(g, 'desk')
+  assert.equal(game.story.inspection.click('brass-key'), false) // under the book: not seen yet
+  click(g, 'drawer')
+  assert.equal(game.top.say[0], '잠겨 있다. 작은 열쇠 구멍이 있다.')
+  click(g, 'book')
+  click(g, 'brass-key')
+  assert.equal(game.ui.toasts.filter((t) => t.text === '작은 황동 열쇠').length, 1)
+  assert.deepEqual(g.saved().progress.items['brass-key'], { at: '주인공의 방', when: '2026년 12월 18일 오전 7시 10분', used: false })
+  closeAll(g)
+  STEPS.drawer(g)
+  assert.ok(game.story.puzzles.is('desk', 'drawer', 'open'))
+  assert.equal(game.story.bag.hand, null)
+  assert.ok(game.story.bag.owns('brass-key')) // used, not lost
+  assert.equal(g.saved().progress.items['brass-key'].used, true)
+  STEPS.photo(g)
+  STEPS.sketchbook(g)
+  assert.ok(game.story.clues.has('photo-date') && game.story.clues.has('box-number'))
+  assert.equal(STEPS.link(g).say, '보관함의 비밀번호는 0905일 가능성이 높다.')
+  STEPS.box(g)
+  STEPS.doorKey(g)
+  goTo(g, 'door')
+  assert.equal(game.ui.dialogue.text, '아, 여기 있었구나.')
+  readOn(g)
+  assert.equal(game.ui.mode, 'cut')
+  const x = game.scenes.current.player.x
+  g.key('KeyA')
+  g.run(0.5)
+  g.key('KeyA', 'keyup')
+  assert.equal(game.scenes.current.player.x, x)
+  g.run(1.2)
+  assert.equal(game.ui.light, true)
+  g.run(4)
+  assert.equal(game.scenes.id, 'hallway')
+  assert.deepEqual(Object.keys(g.saved().progress.puzzles), ['yesterday', 'drawer', 'memory-link', 'box', 'going-out'])
+  assert.equal(g.saved().progress.scene, 'hallway')
+  // the hallway: back home and out again, then the stairs
+  goTo(g, 'home-door')
+  g.run(3)
+  assert.equal(game.scenes.id, 'bedroom')
+  assert.ok(game.scenes.current.player.x > 1000)
+  assert.equal(game.story.puzzles.is('door', 'now', 'open'), false)
+  goTo(g, 'door')
+  g.run(4)
+  assert.equal(game.scenes.id, 'hallway')
+  // since DEV 0.0.3 the stairs go down to the street: nothing ends here
+  g.key('KeyD')
+  for (let i = 0; i < 900 && game.ui.mode === 'play'; i++) g.run(1 / 60)
+  g.key('KeyD', 'keyup')
+  assert.equal(game.ui.mode, 'play') // walking to the wall starts nothing
+  goTo(g, 'stairs')
+  assert.equal(game.ui.dialogue.text, '오늘도 별다를 것 없는 하루가 시작된다.')
+  readOn(g)
+  g.run(4)
+  assert.equal(game.scenes.id, 'neighborhood')
+  assert.equal(game.ui.stack.length, 0)
+  g.game.destroy()
+})
+await test('bag: nothing twice, the wrong thing in hand costs nothing', async () => {
+  const g = await intoRoom()
+  const { story } = g.game
+  STEPS.key(g)
+  assert.equal(story.bag.give('brass-key', 'x', 'y'), false)
+  goTo(g, 'desk')
+  assert.equal(story.inspection.click('brass-key'), false)
+  closeAll(g)
+  g.game.hold('brass-key')
+  goTo(g, 'fridge')
+  assert.equal(g.game.top.say[0], '이건 여기에 쓰는 게 아닌 것 같다.')
+  closeAll(g)
+  assert.deepEqual([story.bag.owns('brass-key'), story.bag.hand, g.saved().progress.items['brass-key'].used], [true, 'brass-key', false])
+  g.game.hold('brass-key') // put down
+  assert.equal(story.bag.hand, null)
+  story.bag.hold('family-photo') // not owned
+  assert.equal(story.bag.hand, null)
+  // without it in hand: the close-up offers it
+  goTo(g, 'desk')
+  click(g, 'drawer')
+  assert.equal(g.game.top.offer, 'drawer')
+  // and the bag, opened over the close-up, can use it there
+  g.tap('KeyI')
+  assert.equal(g.game.canUseHere('brass-key'), true)
+  g.game.useHere('brass-key')
+  assert.deepEqual([g.game.top.type, g.game.top.view], ['inspect', 'drawer'])
+  g.game.destroy()
+})
+await test('combining: recipes are data; a miss loses nothing', async () => {
+  const data = {
+    ...STORY_DATA,
+    ITEMS: { ...STORY_DATA.ITEMS, a: { id: 'a', name: 'A', combinable: true }, b: { id: 'b', name: 'B', combinable: true }, c: { id: 'c', name: 'C', combinable: true }, ab: { id: 'ab', name: 'AB', opens: ['door-key'] }, abc: { id: 'abc', name: 'ABC' } },
+    RECIPES: [{ needs: ['a', 'b'], gives: 'ab', keep: ['b'], say: '딱 맞는다.' }, { needs: ['a', 'b', 'c'], gives: 'abc' }],
+  }
+  const g = await intoRoom(undefined, data)
+  const { bag } = g.game.story
+  for (const id of ['a', 'b', 'c']) bag.give(id, '', '')
+  assert.equal(g.game.combine(['a']).ok, false)
+  assert.equal(g.game.combine(['a', 'c']).ok, false)
+  assert.equal(g.game.combine(['a', 'nope']).ok, false)
+  assert.ok(bag.owns('a') && bag.owns('c'))
+  assert.deepEqual(g.game.combine(['b', 'a']), { ok: true, say: '딱 맞는다.', gives: 'ab' })
+  assert.deepEqual([bag.owns('a'), bag.owns('b'), bag.owns('ab')], [false, true, true])
+  assert.equal(bag.has('door-key'), true) // stands in for another
+  bag.give('a', '', '')
+  assert.equal(g.game.combine(['c', 'a', 'b']).gives, 'abc') // three at once
+  assert.ok(g.saved().progress.items.abc)
+  g.game.destroy()
+})
+await test('clues: right pairs connect, others only say so', async () => {
+  const g = await intoRoom()
+  const { story } = g.game
+  assert.equal(story.connect(['photo-date', 'box-number']).ok, false) // not found yet
+  for (const c of ['photo-date', 'box-number', 'friend-message']) story.clues.add(c, 'now')
+  assert.equal(story.connect(['photo-date']).ok, false)
+  assert.equal(story.connect(['photo-date', 'friend-message']).ok, false)
+  assert.equal(story.connect(['photo-date', 'box-number', 'friend-message']).ok, false)
+  assert.equal(story.clues.list.length, 3)
+  assert.equal(story.connect(['box-number', 'photo-date']).ok, true)
+  assert.ok(story.puzzles.solved('memory-link'))
+  assert.equal(story.connect(['photo-date', 'box-number']).ok, false) // once
+  assert.ok(g.saved().progress.deductions['box-code'])
+  assert.equal(story.deductions.list.find((d) => d.id === 'box-code').solved, true)
+  g.game.destroy()
+})
+await test('lock: typing, deleting, wrong as often as one likes, right at once if known', async () => {
+  const g = await intoRoom()
+  const { game } = g
+  goTo(g, 'box')
+  click(g, 'dial')
+  for (const k of ['1', '2', '3', '4', '5']) game.lockKey(k)
+  assert.equal(game.top.digits, '1234')
+  game.lockKey('back')
+  assert.equal(game.top.digits, '123')
+  game.lockKey('enter')
+  assert.equal(game.story.progress.locks.box, undefined) // too short: not a try
+  g.tap('KeyN') // a look in the notebook: the number is still there after
+  assert.equal(game.top.type, 'notebook')
+  g.tap('KeyN')
+  assert.equal(game.top.digits, '123')
+  game.lockKey('clear')
+  assert.equal(game.top.digits, '')
+  for (let i = 0; i < 30; i++) type(g, '1111')
+  assert.deepEqual(g.saved().progress.locks.box, { open: false, tries: 30 })
+  type(g, '0905') // nothing was read or connected
+  assert.equal(game.top.state, 'open')
+  g.run(1.6)
+  assert.deepEqual([game.top.type, game.top.id, game.top.view], ['inspect', 'box', 'inside'])
+  closeAll(g)
+  goTo(g, 'box')
+  assert.equal(game.top.view, 'inside') // it stays open
+  g.game.destroy()
+})
+await test('memories: a light and a note of their own, once, and never needed', async () => {
+  const g = await intoRoom()
+  const { game } = g
+  goTo(g, 'box')
+  click(g, 'dial')
+  type(g, '0905')
+  g.run(1.6)
+  click(g, 'letter')
+  assert.equal(game.ui.glow.text, '사소한 것에 웃던 시절')
+  assert.ok(!game.ui.toasts.some((t) => t.text.includes('웃던')))
+  assert.ok(STORY_DATA.INSPECTIONS.letter.views.front.texts[0].text.replace(/\n/g, ' ') === '네가 어른이 되어서도 지금처럼 사소한 것에 웃을 수 있었으면 좋겠다.')
+  g.run(6)
+  assert.deepEqual([game.ui.glow, game.ui.toasts], [null, []])
+  closeAll(g)
+  g.tap('KeyI')
+  game.story.run([{ inspect: 'letter' }])
+  assert.equal(game.ui.glow, null)
+  assert.ok(g.saved().progress.memories['small-laughs'])
+  g.game.destroy()
+})
+await test('hints: only when asked, one level at a time, and they follow what is done', async () => {
+  const g = await intoRoom()
+  const { hints } = g.game.story
+  g.tap('KeyH')
+  assert.deepEqual(hints.view.shown, [])
+  assert.deepEqual([hints.ask(), hints.ask(), hints.ask()].map((v) => v.shown[v.shown.length - 1]), ['어제의 대화를 다시 확인해 볼까?', '친구가 책상에 대해 이야기했던 것 같다.', '책상 위의 책을 들어 올려 보자.'])
+  assert.equal(hints.ask().more, false)
+  closeAll(g)
+  assert.deepEqual(g.saved().progress.hints, { yesterday: 3 })
+  for (const [step, next] of [['key', 'drawer'], ['drawer', 'photo'], ['photo', 'sketchbook'], ['sketchbook', 'link'], ['link', 'box'], ['box', 'door-key'], ['doorKey', 'going-out'], ['out', 'stairs']]) {
+    STEPS[step](g)
+    assert.equal(hints.current.id, next)
+  }
+  g.game.destroy()
+})
+await test('panels: one at a time, Esc closes the top one first, nobody walks', async () => {
+  const g = await intoRoom()
+  const { game } = g
+  for (const [code, t] of [['KeyI', 'inventory'], ['KeyN', 'notebook'], ['KeyH', 'hint'], ['Tab', 'phone']]) {
+    assert.equal(g.key(code), true)
+    assert.deepEqual(game.ui.stack.map((p) => p.type), [t]) // takes the other's place
+  }
+  assert.equal(game.ui.phone, true)
+  g.tap('Tab')
+  goTo(g, 'phone')
+  assert.equal(game.ui.phone, true)
+  closeAll(g)
+  goTo(g, 'desk')
+  g.tap('KeyI')
+  g.tap('KeyN')
+  assert.deepEqual(game.ui.stack.map((p) => p.type), ['inspect', 'notebook'])
+  const x = game.scenes.current.player.x
+  g.key('KeyD')
+  g.run(0.5)
+  g.key('KeyD', 'keyup')
+  assert.equal(game.scenes.current.player.x, x)
+  g.tap('Escape')
+  assert.equal(game.top.type, 'inspect')
+  g.tap('Escape')
+  assert.equal(game.top, null)
+  assert.equal(game.ui.menu, null)
+  g.tap('Escape')
+  assert.equal(game.ui.menu, 'pause')
+  g.tap('KeyI')
+  assert.equal(game.top, null) // not under the pause menu
+  g.game.destroy()
+})
+await test('1. out of order: the number first, everything else after', async () => {
+  const g = await intoRoom()
+  for (const s of ['box', 'doorKey', 'sketchbook', 'key', 'drawer', 'photo', 'link', 'out']) STEPS[s](g)
+  assert.equal(g.game.scenes.id, 'hallway')
+  assert.equal(Object.keys(g.game.save.progress.puzzles).length, 5)
+  g.game.destroy()
+})
+await test('2, 3. refreshed after every single step: nothing is lost, nothing comes twice', async () => {
+  const store = storage()
+  let g = await intoRoom(store)
+  goTo(g, 'box')
+  click(g, 'dial')
+  type(g, '4321') // wrong, then refreshed
+  for (const [name, step] of Object.entries(STEPS)) {
+    g.game.destroy()
+    const before = g.saved().progress
+    g = await boot(store)
+    g.game.continueGame()
+    g.run(1)
+    const after = g.game.save.progress
+    for (const k of ['items', 'clues', 'memories', 'deductions', 'puzzles', 'locks', 'hints']) assert.deepEqual(after[k], before[k], `${k} before ${name}`)
+    step(g)
+  }
+  assert.equal(g.game.scenes.id, 'hallway')
+  assert.equal(g.saved().progress.locks.box.tries, 2)
+  assert.deepEqual(Object.keys(g.saved().progress.items), ['brass-key', 'family-photo', 'door-key'])
+  g.game.destroy()
+  g = await boot(store)
+  g.game.continueGame()
+  g.run(1)
+  assert.deepEqual([g.game.scenes.id, g.game.ui.mode], ['hallway', 'play'])
+  g.game.destroy()
+})
+await test('refreshed while the door is opening, or while changing places', async () => {
+  for (const wait of [0.2, 1.6, 2.2]) {
+    const store = storage()
+    let g = await intoRoom(store)
+    play(g, 'doorKey')
+    goTo(g, 'door')
+    readOn(g)
+    g.run(wait)
+    g.game.destroy()
+    g = await boot(store)
+    g.game.continueGame()
+    g.run(1)
+    if (g.game.scenes.id === 'bedroom') {
+      assert.equal(g.game.ui.mode, 'play')
+      goTo(g, 'door')
+      g.run(4)
+    }
+    assert.equal(g.game.scenes.id, 'hallway')
+    g.game.destroy()
+  }
+})
+await test('to the title while the door is opening: the story does not follow', async () => {
+  const g = await intoRoom()
+  play(g, 'doorKey')
+  goTo(g, 'door')
+  readOn(g)
+  g.run(0.3)
+  g.tap('Escape')
+  g.run(3)
+  assert.equal(g.game.ui.mode, 'cut') // paused: the moment waits too
+  g.game.toTitle()
+  g.run(4)
+  assert.deepEqual([g.game.scenes.id, g.game.ui.mode], ['title', 'title'])
+  g.game.destroy()
+})
+await test('4, 5. no key: the door stays shut; no memory, no notebook: one still gets out', async () => {
+  const g = await intoRoom()
+  for (let i = 0; i < 3; i++) {
+    goTo(g, 'door')
+    readOn(g)
+    g.run(2)
+    assert.equal(g.game.scenes.id, 'bedroom')
+  }
+  for (const s of ['box', 'doorKey', 'out']) STEPS[s](g)
+  assert.equal(g.game.scenes.id, 'hallway')
+  assert.deepEqual(g.game.save.progress.memories, {})
+  assert.deepEqual(Object.keys(g.game.save.progress.items), ['door-key'])
+  g.game.destroy()
+})
+await test('6. a DEV 0.0.1 save goes on: place, answers, volumes kept, the episode can be finished', async () => {
+  const old = {
+    version: 1, game: 'DEV 0.0.1', savedAt: '2026-12-21T09:00:00.000Z', settings: { audio: { master: 0.5, bgm: 0.3, sfx: 0.8, ambient: 0.1 } },
+    progress: {
+      scene: 'bedroom', era: '2026', player: { x: 900.5, facing: -1 }, stage: 'free', flags: { openedPhone: true, 'seen:window': true }, time: { minutes: 430, light: 12.5 },
+      messages: { read: { mom: true, minseok: true, work: true } }, choices: { 'mom-morning': { id: 'warm-too', first: 'later' } },
+    },
+  }
+  const store = storage({ [SAVE_KEY]: JSON.stringify(old), 'other-game': 'x' })
+  const g = await boot(store)
+  assert.equal(g.game.save.hasProgress, true)
+  g.game.continueGame()
+  g.run(1)
+  assert.ok(Math.abs(g.game.scenes.current.player.x - 900.5) < 0.2)
+  const p = g.saved().progress
+  assert.equal(g.saved().version, 3)
+  assert.equal(JSON.parse(store.getItem(`${SAVE_KEY}:backup-v1`)).game, 'DEV 0.0.1') // the original, kept aside
+  assert.deepEqual([p.choices, p.messages.read, p.flags['seen:window'], g.saved().settings.audio], [old.progress.choices, { mom: true, work: true }, true, old.settings.audio])
+  assert.deepEqual([p.items, p.locks, p.hints], [{}, {}, {}])
+  g.game.readThread('minseok')
+  assert.ok(g.game.story.clues.has('friend-message'))
+  play(g)
+  assert.equal(g.game.scenes.id, 'hallway')
+  assert.equal(store.getItem('other-game'), 'x')
+  // a new story clears this game's progress only
+  g.game.toTitle()
+  g.run(2)
+  g.game.newGame()
+  g.run(1)
+  assert.deepEqual([g.saved().progress.items, g.saved().progress.puzzles, g.saved().progress.scene], [{}, {}, 'bedroom'])
+  assert.deepEqual([g.saved().settings.audio, store.getItem('other-game')], [old.settings.audio, 'x'])
+  g.game.destroy()
+})
+await test('odd values in a newer save do no harm', async () => {
+  const progress = { ...newProgress(), stage: 'free', scene: 'nowhere', player: { x: 99999, facing: 1 }, items: { 'brass-key': 1, ghost: { used: true }, 'door-key': { at: 3 } }, clues: { ghost: 'x', 'photo-date': 5 }, objects: { door: 'open' }, locks: { box: [] }, hints: { yesterday: 'x' } }
+  const g = await boot(storage({ [SAVE_KEY]: JSON.stringify({ version: 2, progress }) }))
+  g.game.continueGame()
+  g.run(1)
+  assert.equal(g.game.ui.mode, 'play')
+  assert.ok(g.game.scenes.current.player.x <= 1160)
+  assert.deepEqual(g.game.story.bag.list.map((i) => i.id), ['door-key'])
+  g.game.destroy()
+})
+await test('no dead end: 200 players who do anything, in any order, can still finish', async () => {
+  let seed = 1
+  const rnd = (n) => (seed = (seed * 16807) % 2147483647) % n
+  for (let run = 0; run < 200; run++) {
+    const progress = { ...newProgress(), stage: 'free' }
+    // the story alone, with a stand-in for the engine
+    const stack = []
+    let place = 'bedroom'
+    const later = []
+    const host = {
+      when: 'now', placeName: '', sound() {}, toast() {}, remember() {}, changed() {}, setPhone() {}, gaze() {}, caption() {},
+      openAlbum: (id) => stack.push({ type: 'album', id }),
+      get top() { return stack[stack.length - 1] || null },
+      push: (p) => stack.push(p), replaceTop: (p) => (stack[stack.length - 1] = p),
+      updatePanel: (w, c) => stack.forEach((p, i) => w(p) && (stack[i] = c(p))),
+      talk: (id, then) => then && later.push(then), cut: (s, then) => then && later.push(then), travel: ({ scene }) => (place = scene),
+    }
+    const story = new Story(progress, host)
+    const settle = () => { while (later.length) story.run(later.shift()) }
+    const act = () => {
+      const { top } = host
+      if (!top) {
+        const o = MAPS[place].objects.filter((x) => x.use)
+        const { use } = o[rnd(o.length)]
+        if (rnd(3) === 0) story.bag.hold(story.bag.list[rnd(9)]?.id)
+        story.run(use.item?.[story.bag.hand] || use.do)
+      } else if (top.type === 'lock') {
+        const code = rnd(4) ? String(1000 + rnd(9000)) : '0905'
+        stack.pop()
+        if (story.puzzles.tryLock(top.id, code)) story.run(STORY_DATA.LOCKS[top.id].onOpen)
+      } else if (top.type !== 'inspect' || rnd(4) === 0) stack.pop()
+      else {
+        const { spots, turn } = story.inspection.shown()
+        const all = [...spots.map((s) => () => story.inspection.click(s.id)), ...turn.map((t) => () => story.inspection.turn(t.to)), () => story.inspection.takeOffer()]
+        all[rnd(all.length)]()
+      }
+      if (rnd(5) === 0) story.connect(Object.keys(progress.clues).filter(() => rnd(2)))
+      settle()
+    }
+    for (let i = rnd(120); i > 0; i--) act()
+    // then someone who only follows the last hint of each step
+    stack.length = 0
+    const inspect = (id) => ((stack.length = 0), story.inspection.open(id))
+    const DO = {
+      yesterday: () => (inspect('desk'), story.inspection.click('book'), story.inspection.click('brass-key')),
+      drawer: () => (inspect('desk'), story.bag.hold('brass-key'), story.inspection.click('drawer')),
+      photo: () => (inspect('photo'), story.inspection.turn('back')),
+      sketchbook: () => (inspect('sketchbook'), story.inspection.turn('page'), story.inspection.turn('last')),
+      link: () => story.connect(['photo-date', 'box-number']),
+      box: () => story.puzzles.tryLock('box', '0905') && story.run(STORY_DATA.LOCKS.box.onOpen),
+      'door-key': () => (inspect('box'), story.inspection.click('door-key')),
+      'going-out': () => (story.run(MAPS.bedroom.objects.find((o) => o.id === 'door').use.do), settle()),
+      stairs: () => (story.run(MAPS.hallway.objects.find((o) => o.id === 'stairs').use.do), settle()),
+      bus: () => (story.run(MAPS.neighborhood.arrive[0].do), settle()),
+    }
+    for (let i = 0; i < 12 && story.hints.current; i++) DO[story.hints.current.id]()
+    assert.equal(story.hints.current, null, `run ${run} stuck at ${story.hints.current?.id}`)
+    assert.ok(story.bag.has('door-key') && story.puzzles.solved('going-out'))
+  }
+})
+
+// ---------------------------------------------------------------- DEV 0.0.3
+console.log('the living street (DEV 0.0.3)')
+const EV = 'event_grandmother_photo_2026'
+const streetSave = (extra = {}) => ({
+  ...newProgress(), stage: 'free', scene: 'hallway', player: { x: 770, facing: 1 },
+  flags: { 'episode1:title': true, openedPhone: true }, puzzles: { 'going-out': 'x' },
+  items: { 'door-key': { at: '', when: '', used: true } }, objects: { box: { state: 'open' }, door: { state: 'open' } }, ...extra,
+})
+// from the hallway down the stairs (the first time: with the sky)
+async function toStreet(extra, store) {
+  const g = await boot(store || storage({ [SAVE_KEY]: JSON.stringify({ version: 3, progress: streetSave(extra) }) }))
+  g.game.continueGame()
+  g.run(2)
+  if (g.game.scenes.id === 'hallway') {
+    goTo(g, 'stairs')
+    readOn(g)
+    g.run(3)
+  }
+  return g
+}
+const skipIntro = (g) => (g.tap('KeyE'), g.run(0.3))
+const scene = (g) => g.game.scenes.current
+const walkToX = walkTo
+const talkTo = (g, id) => {
+  const n = scene(g).npcs.get(id)
+  // after them, step by step, until they can be spoken to (someone in a hurry too)
+  for (let i = 0; i < 3000 && g.game.ui.prompt?.id !== `npc:${id}`; i++) {
+    const code = n.x > scene(g).player.x ? 'KeyD' : 'KeyA'
+    g.key(code)
+    g.run(1 / 60)
+    g.key(code, 'keyup')
+    if (process.env.DBG && i % 200 === 0) console.log('chase', id, Math.round(n.x), n.state, Math.round(scene(g).player.x), g.game.ui.prompt?.id, g.game.ui.mode)
+  }
+  g.run(0.3)
+  if (g.game.ui.prompt?.id !== `npc:${id}`) walkToX(g, n.x)
+  assert.equal(g.game.ui.prompt?.id, `npc:${id}`)
+  g.tap('KeyE')
+  g.run(0.05)
+}
+const lines = (g) => {
+  const said = []
+  for (let i = 0; i < 40 && g.game.ui.mode === 'dialogue' && !g.game.ui.dialogue.choices; i++) {
+    said.push(g.game.ui.dialogue.text)
+    g.tap('Space')
+    g.tap('Space')
+    g.run(0.05)
+  }
+  if (g.game.ui.dialogue) said.push(g.game.ui.dialogue.text)
+  return said
+}
+const choose = (g, id) => {
+  lines(g)
+  assert.ok(g.game.ui.dialogue.choices.some((c) => c.id === id), `no choice ${id}`)
+  scene(g).choose(id)
+  g.run(0.05)
+}
+
+await test('C. hallway -> street: a dark fade, steps, the building door; the first time the sky, skippable', async () => {
+  const g = await toStreet()
+  assert.equal(g.game.scenes.id, 'neighborhood')
+  assert.ok(Math.abs(scene(g).player.x - 300) < 1)
+  assert.equal(g.game.ui.mode, 'cut')
+  assert.equal(g.game.ui.skip, true)
+  g.run(4)
+  assert.ok(scene(g).camera.y < 0) // looking up into the sky
+  assert.equal(g.game.ui.dialogue?.text, '오늘은 하늘이 맑네.')
+  readOn(g)
+  g.run(4)
+  assert.deepEqual([g.game.ui.mode, scene(g).camera.y], ['play', 120])
+  assert.equal(g.game.ui.caption?.no, 'EPISODE 02')
+  assert.equal(g.saved().progress.flags['street:intro'], true)
+  g.game.destroy()
+})
+await test('C. skipped at once: straight back to the street, never shown again', async () => {
+  const g = await toStreet()
+  skipIntro(g)
+  assert.deepEqual([g.game.ui.mode, scene(g).camera.y, g.game.ui.skip], ['play', 120, false])
+  goTo(g, 'building')
+  g.run(3)
+  assert.equal(g.game.scenes.id, 'hallway')
+  goTo(g, 'stairs') // the second time: no line on the stairs, no sky
+  g.run(3)
+  assert.equal(g.game.scenes.id, 'neighborhood')
+  g.run(0.2)
+  assert.equal(g.game.ui.mode, 'play')
+  g.game.destroy()
+})
+await test('D. street -> hallway -> room and back: each place where it should be', async () => {
+  const g = await toStreet()
+  skipIntro(g)
+  goTo(g, 'building')
+  g.run(3)
+  assert.equal(g.game.scenes.id, 'hallway')
+  assert.ok(Math.abs(scene(g).player.x - MAPS.hallway.entries.stairs.x) < 1)
+  goTo(g, 'home-door')
+  g.run(3)
+  assert.equal(g.game.scenes.id, 'bedroom')
+  g.game.destroy()
+})
+await test('30+ changes of place in a row, keys pressed all through: no stuck input, no leftover', async () => {
+  const g = await toStreet()
+  skipIntro(g)
+  for (let i = 0; i < 32; i++) {
+    const out = g.game.scenes.id === 'neighborhood'
+    goTo(g, out ? 'building' : 'stairs')
+    for (let k = 0; k < 6; k++) (g.tap('KeyE'), g.key('KeyD'), g.run(0.1), g.key('KeyD', 'keyup'), g.tap('KeyI'))
+    g.run(3)
+    for (let k = 0; k < 9 && g.game.ui.stack.length; k++) g.tap('Escape')
+    g.run(0.2)
+    assert.equal(g.game.scenes.id, out ? 'hallway' : 'neighborhood', `trip ${i}`)
+    assert.equal(g.game.ui.mode, 'play')
+  }
+  assert.equal(g.game.input.axis, 0)
+  assert.equal(g.frames(), 1) // one animation loop, still
+  assert.equal(g.win.count() + g.doc.count(), 9)
+  g.game.destroy()
+})
+await test('E. camera and layers: the parallax order, clouds drift, the street never shows past its edges', async () => {
+  const m = resolveMap(MAPS.neighborhood, '2026')
+  const scroll = m.layers.map((l) => l.scroll)
+  assert.deepEqual(scroll, [0, 0.03, 0.1, 0.15, 0.35, 0.75, 1, 1.15])
+  assert.ok(m.layers.filter((l) => l.drift).every((l) => l.tile)) // drifting ones repeat: no gap
+  const g = await toStreet()
+  skipIntro(g)
+  walkTo(g, 2340)
+  assert.ok(scene(g).camera.x <= 2400 - VIEW.w)
+  readOn(g) // the bus stop says its line and the makers' note opens
+  closeAll(g)
+  walkTo(g, 70)
+  assert.equal(scene(g).camera.x, 0)
+  const at = scene(g).camera.x
+  g.run(5)
+  assert.equal(scene(g).camera.x, at) // standing still: not a pixel
+  g.game.destroy()
+})
+await test('F, G. people: each one moves, stays in their area, stops for a talk and goes on after', () => {
+  const defs = Object.values(NPCS)
+  assert.ok(defs.every((d) => d.area[0] <= d.home.x && d.home.x <= d.area[1]))
+  const sys = new NpcSystem(defs)
+  const player = { x: 0, auto: null }
+  const moved = Object.fromEntries(sys.list.map((n) => [n.id, new Set()]))
+  const states = new Set()
+  for (let i = 0; i < 60 * 240; i++) {
+    sys.update(1 / 60, player)
+    for (const n of sys.list) {
+      moved[n.id].add(Math.round(n.x / 10))
+      states.add(n.state)
+      const [a, b] = n.def.follows ? [n.def.area[0] - 120, n.def.area[1]] : n.def.area
+      assert.ok(n.x >= a - 0.01 && n.x <= b + 0.01, `${n.id} at ${n.x}`)
+    }
+  }
+  for (const n of sys.list) assert.ok(moved[n.id].size > 1, `${n.id} never moved`)
+  for (const st of ['IDLE', 'WALK', 'WAIT', 'LOOK', 'INTERACT']) assert.ok(states.has(st) || st === 'IDLE', st)
+  // talking: still, turned to the person; afterwards on with the morning
+  const w = sys.get('worker')
+  sys.talkTo('worker', true)
+  const x = w.x
+  player.x = w.x + 30
+  for (let i = 0; i < 300; i++) sys.update(1 / 60, player)
+  assert.deepEqual([w.x, w.state, w.facing], [x, 'TALK', 1])
+  sys.talkTo('worker', false)
+  for (let i = 0; i < 60 * 20; i++) sys.update(1 / 60, { x: -999 })
+  assert.notEqual(w.state, 'TALK')
+  // the same seed plays the same morning
+  const a = new NpcSystem(defs)
+  const b = new NpcSystem(defs)
+  for (let i = 0; i < 2000; i++) (a.update(1 / 60, null), b.update(1 / 60, null))
+  assert.deepEqual(a.list.map((n) => n.x), b.list.map((n) => n.x))
+})
+await test('G. nobody walks through the person: they wait, then go round when the way is clear', () => {
+  const w = new Npc(NPCS.worker)
+  w.state = 'WALK'
+  w.to = w.x + 400
+  const player = { x: w.x + 20 }
+  for (let i = 0; i < 120; i++) w.update(1 / 60, { player })
+  assert.ok(w.x < player.x - 15, String(w.x))
+  player.x = -999
+  for (let i = 0; i < 600; i++) w.update(1 / 60, { player })
+  assert.ok(w.x > player.x + 100)
+})
+await test('core people never vanish, and those of this era only are there', async () => {
+  const g = await toStreet()
+  skipIntro(g)
+  const ids = scene(g).npcs.list.map((n) => n.id)
+  assert.deepEqual(ids.sort(), ['child', 'grandma', 'guardian', 'owner', 'walker', 'worker'])
+  g.run(120)
+  assert.equal(scene(g).npcs.list.length, 6)
+  assert.ok(Object.values(NPCS).every((d) => !d.if))
+  g.game.destroy()
+})
+await test('H, I, L. grandma: "help", wrong photos as often as one likes, the right one; the memory once', async () => {
+  const g = await toStreet()
+  skipIntro(g)
+  talkTo(g, 'grandma')
+  assert.equal(g.game.ui.dialogue.speaker, '할머니')
+  assert.equal(g.game.ui.dialogue.text, '총각, 잠깐만.')
+  assert.equal(scene(g).npcs.get('grandma').state, 'TALK')
+  const said = lines(g)
+  assert.deepEqual(said.slice(0, 3), ['총각, 잠깐만.', '이거 사진이 어디로 갔는지 모르겠네.', '우리 손녀 사진인데...'])
+  assert.deepEqual(g.game.ui.dialogue.choices.map((c) => c.text), ['제가 한번 볼게요.', '무슨 사진인데요?', '죄송해요. 지금 출근해야 해서요.'])
+  choose(g, 'help')
+  assert.deepEqual(lines(g).slice(1, 4), ['그날 비가 왔었어.', '노란 우산을 들고 있었지.', '저기 놀이터에서 찍었는데...'])
+  g.tap('Space')
+  g.run(0.2)
+  assert.equal(g.game.top.type, 'album')
+  assert.ok(g.game.story.clues.has('grandma-photo'))
+  assert.equal(g.game.story.events.state(EV), 'accepted')
+  assert.equal(scene(g).npcs.get('grandma').state, 'TALK') // she waits while one looks
+  const photos = ALBUMS.grandma.photos
+  assert.ok(photos.length >= 8 && photos.length <= 10)
+  assert.ok(photos.every((p) => p.alt && (!/umbrella/.test(p.id) || /(노란|빨간) 우산/.test(p.alt)))) // colours in words
+  for (const p of photos.filter((p) => p.id !== 'yellow-umbrella')) {
+    g.game.albumOpen(p.id)
+    g.game.albumPick(p.id)
+    assert.equal(g.game.top.say[0], '아니, 그 사진 말고...')
+    g.game.albumBack()
+  }
+  for (let i = 0; i < 20; i++) g.game.albumPick('red-umbrella') // as often as one likes
+  assert.equal(g.game.story.events.state(EV), 'accepted')
+  g.game.albumOpen('yellow-umbrella')
+  g.game.albumPick('yellow-umbrella')
+  assert.equal(g.game.top, null)
+  const found = lines(g)
+  assert.deepEqual(found.slice(0, 4), ['아, 맞다. 이거다.', '얘가 그날 집에 안 가겠다고 얼마나 울던지.', '비는 오는데 놀이터에서 계속 놀겠다고...', '벌써 이렇게 컸네.'])
+  assert.ok(found.includes('……') && found.at(-1) === '고마워요, 총각.')
+  readOn(g)
+  g.run(0.5)
+  assert.ok(g.game.story.memories.has('memory_yellow_umbrella'))
+  assert.ok(g.game.story.puzzles.solved('yellow-umbrella'))
+  const rec = g.saved().progress.events[EV]
+  assert.deepEqual([rec.state, rec.solved, rec.declined, rec.history.map((h) => h.state), rec.era, rec.place, rec.npc], ['completed', true, false, ['accepted', 'completed'], '2026', 'neighborhood', 'grandma'])
+  assert.ok(rec.tries >= 28)
+  // again and again: kind words, nothing given twice
+  const glows = []
+  for (let i = 0; i < 4; i++) {
+    talkTo(g, 'grandma')
+    glows.push(lines(g)[0])
+    readOn(g)
+  }
+  assert.ok(glows.every((t) => t && !t.includes('잠깐만')))
+  assert.equal(Object.keys(g.saved().progress.memories).filter((m) => m === 'memory_yellow_umbrella').length, 1)
+  g.game.story.run([{ memory: 'memory_yellow_umbrella' }]) // a second time does nothing
+  assert.equal(g.game.ui.glow?.text === '노란 우산' && g.game.ui.glow.id, g.game.ui.glow?.id)
+  assert.equal(scene(g).npcs.get('grandma').talking, false)
+  g.game.destroy()
+})
+await test('H. "what photo?" leads on to the same choice, and no money anywhere', async () => {
+  const g = await toStreet()
+  skipIntro(g)
+  talkTo(g, 'grandma')
+  choose(g, 'what')
+  const said = lines(g)
+  assert.ok(said.includes('우리 손녀. 이제 여섯 살.'))
+  assert.deepEqual(g.game.ui.dialogue.choices.map((c) => c.id), ['help', 'decline'])
+  assert.ok(!JSON.stringify([ALBUMS, EVENTS, NPCS]).match(/돈|원\b|money|reward/i))
+  g.game.destroy()
+})
+await test('J. "sorry, I have to go": no block, no score; she can be helped later, and that is told apart', async () => {
+  const g = await toStreet()
+  skipIntro(g)
+  talkTo(g, 'grandma')
+  choose(g, 'decline')
+  assert.deepEqual(lines(g).slice(0, 2), ['아이고, 바쁜데 미안해요.', '...마음이 조금 걸린다.'])
+  readOn(g)
+  assert.equal(g.game.story.events.state(EV), 'declined')
+  assert.equal(g.game.ui.mode, 'play')
+  assert.equal(g.game.story.hints.current.id, 'bus') // not hinted at: it is optional
+  walkTo(g, 2000)
+  walkTo(g, 1100)
+  talkTo(g, 'grandma')
+  assert.equal(g.game.ui.dialogue.text, '어, 아직 안 갔네. 늦겠어요.')
+  choose(g, 'later')
+  readOn(g)
+  talkTo(g, 'grandma')
+  choose(g, 'help')
+  lines(g)
+  g.tap('Space')
+  g.run(0.2)
+  assert.equal(g.game.story.hints.current.id, 'grandma-photo') // now that one said yes
+  g.game.albumPick('yellow-umbrella')
+  readOn(g)
+  const rec = g.saved().progress.events[EV]
+  assert.deepEqual([rec.state, rec.declined, rec.history.map((h) => h.state)], ['completed', true, ['declined', 'accepted', 'completed']])
+  assert.ok(!('score' in rec) && !Object.keys(g.saved().progress).some((k) => /karma|moral|score/i.test(k)))
+  g.game.destroy()
+})
+await test('K. everything optional left alone: straight to the bus stop, and the street stays open', async () => {
+  const g = await toStreet()
+  skipIntro(g)
+  walkTo(g, 2340)
+  g.run(0.5)
+  assert.equal(g.game.ui.dialogue?.text, '이제 슬슬 가야겠다.')
+  readOn(g)
+  g.run(0.2)
+  assert.deepEqual([g.game.top.type, g.game.top.id], ['notice', 'dev-end'])
+  g.tap('Escape')
+  g.run(0.3)
+  assert.deepEqual([g.game.ui.stack.length, g.game.ui.mode, g.game.scenes.id], [0, 'play', 'neighborhood'])
+  walkTo(g, 2100)
+  walkTo(g, 2340) // once only
+  assert.equal(g.game.ui.stack.length, 0)
+  assert.equal(g.game.story.events.state(EV), 'not_started')
+  assert.equal(g.game.story.hints.current, null)
+  g.game.destroy()
+})
+await test('M. refreshed in the middle of a talk, and right after the photo: the event as it was', async () => {
+  const store = storage({ [SAVE_KEY]: JSON.stringify({ version: 3, progress: streetSave() }) })
+  let g = await toStreet(undefined, store)
+  skipIntro(g)
+  talkTo(g, 'grandma')
+  choose(g, 'help')
+  g.run(0.2)
+  g.game.destroy() // the tab is refreshed in the middle of her hints
+  g = await boot(store)
+  g.game.continueGame()
+  g.run(1)
+  assert.deepEqual([g.game.scenes.id, g.game.ui.mode, g.game.story.events.state(EV)], ['neighborhood', 'play', 'accepted'])
+  assert.equal(scene(g).npcs.get('grandma').talking, false) // she is not stuck waiting
+  talkTo(g, 'grandma')
+  assert.equal(g.game.ui.dialogue.text, '찾았어요? 비 오는 날이었어. 노란 우산.')
+  choose(g, 'look')
+  g.run(0.2)
+  g.game.albumPick('yellow-umbrella')
+  g.game.destroy() // refreshed straight after the right photo
+  g = await boot(store)
+  g.game.continueGame()
+  g.run(1)
+  assert.equal(g.game.story.events.state(EV), 'completed')
+  assert.ok(g.game.story.puzzles.solved('yellow-umbrella'))
+  g.game.destroy()
+})
+await test('N. outside close-ups: every one opens, says its lines, and is counted', async () => {
+  const g = await toStreet({ flags: { 'street:bus': true, 'episode1:title': true } }) // been to the bus stop already
+  skipIntro(g)
+  const looks = MAPS.neighborhood.objects.filter((o) => o.use.do.some((e) => e.inspect))
+  assert.equal(looks.length, 10)
+  for (const o of looks) {
+    goTo(g, o.id)
+    assert.equal(g.game.top?.type, 'inspect', o.id)
+    closeAll(g)
+  }
+  goTo(g, 'bench')
+  assert.equal(g.game.top.say[0], '여기 앉아 본 적이 있었나.')
+  closeAll(g)
+  goTo(g, 'pots')
+  assert.equal(g.game.top.say[0], '추운데도 잘 버티고 있네.')
+  closeAll(g)
+  goTo(g, 'bicycle')
+  assert.equal(g.game.top.say[1], '어릴 때는 매일 타고 다녔는데.')
+  closeAll(g)
+  assert.equal(g.saved().progress.seen.bench, 2)
+  // the sky: no line, nothing to read, back on any key
+  goTo(g, 'sky')
+  assert.equal(g.game.ui.mode, 'gaze')
+  g.run(4)
+  assert.deepEqual([g.game.ui.dialogue, scene(g).camera.y < 0], [null, true])
+  g.tap('KeyE')
+  g.run(2.5)
+  assert.deepEqual([g.game.ui.mode, scene(g).camera.y], ['play', 120])
+  g.game.destroy()
+})
+await test('everyone has something to say, the first time and after', async () => {
+  const g = await toStreet({ flags: { 'street:bus': true, 'episode1:title': true } })
+  skipIntro(g)
+  for (const id of ['owner', 'walker', 'child', 'guardian', 'worker']) {
+    const seen = []
+    for (let k = 0; k < 3; k++) {
+      talkTo(g, id)
+      const said = lines(g)
+      if (g.game.ui.dialogue?.choices) choose(g, g.game.ui.dialogue.choices[0].id)
+      readOn(g)
+      seen.push(said[0])
+      assert.equal(g.game.ui.mode, 'play')
+    }
+    assert.ok(seen[0] !== seen[1], id) // not the same line again
+    assert.equal(g.saved().progress.npcs[id].talked, 3)
+  }
+  g.game.destroy()
+})
+await test('O, P. sounds: the place changes them over, pause stops them, leaving silences them', async () => {
+  const made = []
+  class Node { connect(n) { return n } disconnect() {} }
+  class Param { constructor() { this.value = 1 } setValueAtTime() {} linearRampToValueAtTime() {} setTargetAtTime() {} }
+  class FakeAC {
+    constructor() { this.state = 'running'; this.currentTime = 0; this.destination = new Node() }
+    createGain() { const g = new Node(); g.gain = new Param(); return g }
+    createStereoPanner() { const p = new Node(); p.pan = new Param(); return p }
+    createBuffer(c, n) { return { getChannelData: () => new Float32Array(n) } }
+    createBufferSource() { const s = new Node(); s.start = () => made.push(s); s.stop = () => (s.stopped = true); return s }
+    resume() { this.state = 'running'; return Promise.resolve() }
+    suspend() { this.state = 'suspended'; return Promise.resolve() }
+    close() { this.closed = true; return Promise.resolve() }
+  }
+  const a = new AudioManager({ volumes: AUDIO_DEFAULTS, Context: FakeAC })
+  a.unlock()
+  a.setLoops(MAPS.hallway.sounds)
+  await new Promise((r) => setTimeout(r, 30))
+  assert.equal(a.playing, MAPS.hallway.sounds.length)
+  a.setLoops(MAPS.neighborhood.sounds)
+  a.setLoops(MAPS.neighborhood.sounds) // twice: still once each
+  await new Promise((r) => setTimeout(r, 30))
+  assert.equal(a.playing, MAPS.neighborhood.sounds.length)
+  assert.ok(made.filter((s) => s.loop && !s.stopped).length === MAPS.neighborhood.sounds.length)
+  a.hold(true)
+  assert.equal(a.ac.state, 'suspended')
+  a.play('chime', { gain: 0.5 })
+  a.play('chime', { gain: 0 }) // too far to hear
+  a.hold(false)
+  const ac = a.ac
+  a.destroy()
+  assert.ok(ac.closed)
+  // the street's sounds come on the game's clock: paused, none come
+  const g = await toStreet()
+  skipIntro(g)
+  const s = scene(g)
+  const before = s.emitters.map((e) => e.next)
+  g.game.pause()
+  g.run(30)
+  assert.deepEqual(s.emitters.map((e) => e.next), before)
+  g.game.resume()
+  g.game.destroy()
+})
+await test('rapid panels, focus lost while walking, keys during a change of place: nothing sticks', async () => {
+  const g = await toStreet()
+  skipIntro(g)
+  for (let i = 0; i < 40; i++) for (const k of ['KeyI', 'KeyN', 'Tab', 'KeyH', 'Escape']) g.tap(k)
+  for (let i = 0; i < 9 && g.game.ui.stack.length; i++) g.tap('Escape')
+  g.run(0.2)
+  assert.deepEqual([g.game.ui.stack.length, g.game.ui.mode], [0, 'play'])
+  g.key('KeyD')
+  g.run(0.5)
+  g.win.fire('blur')
+  const x = scene(g).player.x
+  g.run(1)
+  assert.ok(Math.abs(scene(g).player.x - x) < 12) // slows to a stop, does not walk on
+  g.key('KeyA')
+  g.win.fire('orientationchange')
+  g.run(1)
+  assert.equal(g.game.input.axis, 0)
+  g.doc.hidden = true
+  g.doc.fire('visibilitychange')
+  assert.equal(g.game.ui.menu, 'pause')
+  g.game.destroy()
+})
+await test('save v3: 0.0.1 and 0.0.2 saves are copied aside, then brought up; a failed step keeps the original', () => {
+  for (const v of [1, 2]) {
+    const raw = JSON.stringify({ version: v, game: `DEV 0.0.${v}`, progress: { ...newProgress(), stage: 'free', scene: 'hallway', flags: { 'episode1:end': true } } })
+    const st = storage({ [SAVE_KEY]: raw, 'other-game': 'x' })
+    const m = new SaveManager(st)
+    assert.equal(m.progress.scene, 'hallway')
+    assert.deepEqual([m.progress.npcs, m.progress.events, m.progress.seen], [{}, {}, {}])
+    assert.equal(st.getItem(backupKey(v)), raw)
+    m.write()
+    assert.equal(JSON.parse(st.getItem(SAVE_KEY)).version, 3)
+    assert.equal(st.getItem('other-game'), 'x')
+  }
+  const keep = MIGRATIONS[2]
+  MIGRATIONS[2] = () => { throw new Error('broken on purpose') }
+  const warn = console.warn
+  console.warn = () => {}
+  try {
+    const raw = JSON.stringify({ version: 2, progress: newProgress() })
+    const st = storage({ [SAVE_KEY]: raw })
+    const m = new SaveManager(st)
+    assert.equal(m.problem, 'migration')
+    assert.equal(st.getItem(backupKey(2)), raw) // the original is safe
+    const full = { getItem: (k) => (k === SAVE_KEY ? raw : null), setItem: () => { throw new Error('full') } }
+    const n = new SaveManager(full)
+    assert.equal(n.locked, true) // no room for a copy: the original is never written over
+  } finally {
+    MIGRATIONS[2] = keep
+    console.warn = warn
+  }
+  // odd street records are cleaned, not trusted
+  const odd = { ...newProgress(), npcs: { grandma: { talked: 'x' }, ghost: 3 }, events: { [EV]: { state: 'completed', history: [1, { state: 'accepted' }] }, bad: 4 }, seen: { bench: 2, x: -1 } }
+  const m = new SaveManager(storage({ [SAVE_KEY]: JSON.stringify({ version: 3, progress: odd }) }))
+  assert.deepEqual(m.progress.npcs, { grandma: { talked: 0, last: null } })
+  assert.deepEqual(m.progress.events[EV].history, [{ state: 'accepted', when: '' }])
+  assert.deepEqual(m.progress.seen, { bench: 2 })
+})
+await test('eras: one map id, 2026 only, later eras written down but not made', () => {
+  assert.deepEqual(Object.keys(MAPS.neighborhood.eras), ['2026'])
+  assert.equal(resolveMap(MAPS.neighborhood, '2026').layers[0].art, 'backgrounds/neighborhood-2026/sky')
+  assert.ok(!Object.keys(ART).some((k) => /neighborhood-20(29|33|37|41)/.test(k)))
+  const later = EVENTS[EV].later
+  assert.deepEqual(Object.keys(later), ['2033', '2041'])
+  const shown = JSON.stringify(DIALOGUE)
+  assert.ok(!shown.includes('꽃집') && !shown.includes('무인')) // never told to the player now
+})
+await test('each place loads its own pictures, once', () => {
+  const asked = []
+  const store = new ArtStore((k) => (asked.push(k), null))
+  store.load(ART_FOR.neighborhood)
+  store.load(ART_FOR.neighborhood)
+  assert.equal(asked.length, ART_FOR.neighborhood.length)
+  assert.ok(store.ready(ART_FOR.neighborhood))
+  assert.ok(!ART_FOR.bedroom.some((k) => k.includes('neighborhood') || k.includes('characters/grandma')))
+  for (const k of Object.keys(ART)) assert.ok(Object.values(ART_FOR).some((l) => l.includes(k)), `never loaded: ${k}`)
+})
+await test('random play in the street: 150 people who do anything, any order, never get stuck', async () => {
+  let seed = 7
+  const rnd = (n) => (seed = (seed * 16807) % 2147483647) % n
+  const g = await toStreet()
+  skipIntro(g)
+  const game = g.game
+  for (let i = 0; i < 1500; i++) {
+    const r = rnd(12)
+    if (game.ui.mode === 'dialogue') {
+      if (game.ui.dialogue?.choices && game.ui.dialogue.complete) scene(g).choose(game.ui.dialogue.choices[rnd(game.ui.dialogue.choices.length)].id)
+      else g.tap('Space')
+    } else if (game.top?.type === 'album') {
+      const ps = ALBUMS.grandma.photos
+      if (rnd(3)) game.albumPick(ps[rnd(ps.length)].id)
+      else g.tap('Escape')
+    } else if (game.ui.stack.length) g.tap(rnd(2) ? 'Escape' : 'Space')
+    else if (game.ui.mode === 'gaze') g.tap('KeyE')
+    else if (r < 5) (g.key(r % 2 ? 'KeyA' : 'KeyD'), g.run(0.2 + rnd(20) / 10), g.key(r % 2 ? 'KeyA' : 'KeyD', 'keyup'))
+    else if (r < 9) g.tap('KeyE')
+    else g.tap(['KeyI', 'KeyN', 'KeyH', 'Tab'][rnd(4)])
+    g.run(0.05)
+    if (game.scenes.id !== 'neighborhood') {
+      g.run(3)
+      if (game.scenes.id === 'hallway') goTo(g, 'stairs'), g.run(3)
+    }
+    assert.ok(!['cut'].includes(game.ui.mode) || game.scenes.busy || i < 3 || game.waiting.length || scene(g).camera.scripted, `stuck in ${game.ui.mode} at ${i}`)
+  }
+  for (let i = 0; i < 9 && game.ui.stack.length; i++) g.tap('Escape')
+  readOn(g)
+  g.run(3)
+  assert.ok(['play', 'gaze'].includes(game.ui.mode))
+  // and from wherever that left it, the bus stop is still there to walk to
+  if (game.ui.mode === 'gaze') (g.tap('KeyE'), g.run(2.5))
+  walkTo(g, 2340)
+  readOn(g)
+  assert.ok(game.story.check({ flag: 'street:bus' }))
+  g.game.destroy()
 })
 
 console.log(`\n${passed} passed, ${failed.length} failed`)
