@@ -6,7 +6,7 @@ export default class HintSystem {
   }
 
   get current() {
-    return this.list.find((h) => !this.check(h.done)) || null
+    return this.list.find((h) => this.check(h.if) && !this.check(h.done)) || null
   }
 
   get view() {

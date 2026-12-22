@@ -18,6 +18,12 @@ import { TEMP_SOUNDS } from '../src/nothing-happened/game/tempSounds.js'
 import AtmosphereSystem, { lightAt } from '../src/nothing-happened/systems/AtmosphereSystem.js'
 import DialogueSystem from '../src/nothing-happened/systems/DialogueSystem.js'
 import InteractionSystem from '../src/nothing-happened/systems/InteractionSystem.js'
+import NpcSystem, { Npc } from '../src/nothing-happened/systems/NpcSystem.js'
+import { NPCS } from '../src/nothing-happened/data/npcs.js'
+import { ALBUMS } from '../src/nothing-happened/data/albums.js'
+import { EVENTS } from '../src/nothing-happened/data/events.js'
+import { ART_FOR } from '../src/nothing-happened/data/art.js'
+import { backupKey, MIGRATIONS } from '../src/nothing-happened/game/SaveManager.js'
 import TimeSystem, { clockLabel } from '../src/nothing-happened/systems/TimeSystem.js'
 
 let passed = 0
@@ -29,7 +35,7 @@ async function test(name, fn) {
     console.log(`  ok   ${name}`)
   } catch (e) {
     failed.push(name)
-    console.log(`  FAIL ${name}\n       ${e.stack.split('\n').slice(0, 4).join('\n       ')}`)
+    console.log(`  FAIL ${name}\n       ${e.stack.split('\n').slice(0, 9).join('\n       ')}`)
   }
 }
 
@@ -102,7 +108,7 @@ const intoRoom = async (store, storyData) => {
 const walkTo = (g, x) => {
   const code = x > g.game.scenes.current.player.x ? 'KeyD' : 'KeyA'
   g.key(code)
-  for (let i = 0; i < 1500 && Math.abs(g.game.scenes.current.player.x - x) > 6; i++) g.run(1 / 60)
+  for (let i = 0; i < 4000 && Math.abs(g.game.scenes.current.player.x - x) > 6; i++) g.run(1 / 60)
   g.key(code, 'keyup')
   g.run(0.4)
 }
@@ -146,7 +152,10 @@ console.log('data')
 await test('every picture the maps name is declared, and its temporary file exists', () => {
   const dir = new URL('../src/nothing-happened/assets/temp/', import.meta.url)
   for (const map of Object.values(MAPS)) {
-    for (const x of [...map.layers, ...map.objects]) for (const a of [x.art, ...(x.states || []).map((st) => st.art)]) if (a) assert.ok(ART[a], a)
+    for (const era of Object.keys(map.eras)) {
+      const m = resolveMap(map, era)
+      for (const x of [...m.layers, ...m.objects]) for (const a of [x.art, ...(x.states || []).map((st) => st.art)]) if (a) assert.ok(ART[a], a)
+    }
   }
   for (const [k, s] of Object.entries(ART)) {
     const png = readFileSync(new URL(`${k}.png`, dir))
@@ -191,20 +200,53 @@ await test('walking: speeds up, slows down, turns, stops at the walls', () => {
 })
 await test('camera: follows smoothly, never shows past the walls', () => {
   const c = new Camera(1200)
-  const p = { x: 40, facing: -1 }
+  const p = { x: 40, facing: -1, walking: false }
   c.snap(p)
   assert.equal(c.pos, 0)
   p.x = 700
   p.facing = 1
+  p.walking = true
   c.update(1 / 60, p)
   assert.ok(c.pos > 0 && c.pos < 30)
   for (let i = 0; i < 600; i++) c.update(1 / 60, p)
-  assert.ok(Math.abs(c.pos - (700 + CAMERA.lookAhead - VIEW.w / 2)) < 1)
+  // it settles with the person inside its dead zone, a little ahead of them
+  const centre = c.pos + VIEW.w / 2
+  assert.ok(centre > 700 && centre - (700 + CAMERA.lookAhead) <= CAMERA.deadZone + 1, String(centre))
   p.x = 1160
   for (let i = 0; i < 900; i++) {
     c.update(1 / 60, p)
     assert.ok(c.x >= 0 && c.x <= 1200 - VIEW.w)
   }
+})
+await test('camera (DEV 0.0.3): still when the person is still, a dead zone, look-ahead that holds, scripted pans', () => {
+  const c = new Camera({ width: 2400, height: 480, camera: { y: 120 } })
+  const p = { x: 900, facing: 1, walking: false }
+  c.snap(p)
+  assert.equal(c.y, 120)
+  const at = c.x
+  for (let i = 0; i < 600; i++) c.update(1 / 60, p)
+  assert.equal(c.x, at) // no sway, no creep: not a pixel in ten seconds
+  p.x += CAMERA.deadZone - 2 // a small step inside the dead zone moves nothing
+  for (let i = 0; i < 120; i++) c.update(1 / 60, p)
+  assert.equal(c.x, at)
+  p.walking = true
+  p.facing = -1
+  for (let i = 0; i < 240; i++) (c.update(1 / 60, p), (p.x -= 1.5))
+  assert.ok(c.ahead < 0) // looking where they go
+  p.walking = false
+  const ahead = c.ahead
+  for (let i = 0; i < 120; i++) c.update(1 / 60, p)
+  assert.equal(c.ahead, ahead) // and it holds when they stop
+  let done = 0
+  c.pan({ y: 0, time: 1 }, { y: 120, time: 1, done: () => done++ })
+  for (let i = 0; i < 61; i++) c.update(1 / 60, p)
+  assert.ok(c.y < 2)
+  c.skip() // where it was going, at once
+  assert.deepEqual([done, c.y, c.scripted], [1, 120, false])
+  c.pan({ y: -50, time: 0.1 })
+  let top = Infinity
+  for (let i = 0; i < 20; i++) (c.update(1 / 60, p), (top = Math.min(top, c.y)))
+  assert.equal(top, 0) // never above the top of the map
 })
 await test('reach: nothing far away, the nearest when two are close', () => {
   const s = new InteractionSystem(MAPS.bedroom.objects)
@@ -224,7 +266,7 @@ await test('dialogue: letters, skip, next line, choices, a follow-up script', ()
   assert.ok(d.view.complete)
   d.advance()
   assert.equal(d.view.text, '라')
-  assert.equal(d.choose('x'), false) // not before it is all written
+  assert.equal(d.choose('x'), null) // not before it is all written
   d.advance()
   d.advance() // Space does not choose
   assert.equal(d.view.choices.length, 2)
@@ -262,7 +304,7 @@ await test('sound: no Web Audio, or no file for a sound, is only silence', () =>
   a.hold(true)
   a.destroy()
   assert.ok(TEMP_SOUNDS.every((n) => SOUNDS[n]))
-  assert.ok(!TEMP_SOUNDS.includes('car')) // named, not made yet
+  for (const n of ['car', 'bgm-street', 'wind-winter', 'chime', 'voices', 'playground', 'bird', 'traffic', 'bag']) assert.ok(TEMP_SOUNDS.includes(n), n)
 })
 
 console.log('save')
@@ -443,7 +485,7 @@ await test('in and out five times: no frame, listener or double event is left', 
     const g = await boot(store)
     assert.equal(g.frames(), 1)
     const n = g.win.count() + g.doc.count()
-    assert.equal(n, 7)
+    assert.equal(n, 9) // since 0.0.3 also orientationchange and pagehide, for held keys
     g.game.start() // a second start changes nothing
     await null
     assert.equal(g.win.count() + g.doc.count(), n)
@@ -567,17 +609,17 @@ await test('EPISODE 01 as it is meant, from the alarm to the hallway', async () 
   goTo(g, 'door')
   g.run(4)
   assert.equal(game.scenes.id, 'hallway')
+  // since DEV 0.0.3 the stairs go down to the street: nothing ends here
   g.key('KeyD')
   for (let i = 0; i < 900 && game.ui.mode === 'play'; i++) g.run(1 / 60)
   g.key('KeyD', 'keyup')
+  assert.equal(game.ui.mode, 'play') // walking to the wall starts nothing
+  goTo(g, 'stairs')
   assert.equal(game.ui.dialogue.text, '오늘도 별다를 것 없는 하루가 시작된다.')
   readOn(g)
-  assert.equal(game.top.type, 'ending')
-  g.tap('KeyI') // nothing opens over the end
-  assert.equal(game.top.type, 'ending')
-  g.tap('Escape')
-  g.run(1)
-  assert.deepEqual([game.ui.stack.length, game.ui.mode], [0, 'play']) // once, not again and again
+  g.run(4)
+  assert.equal(game.scenes.id, 'neighborhood')
+  assert.equal(game.ui.stack.length, 0)
   g.game.destroy()
 })
 await test('bag: nothing twice, the wrong thing in hand costs nothing', async () => {
@@ -837,7 +879,8 @@ await test('6. a DEV 0.0.1 save goes on: place, answers, volumes kept, the episo
   g.run(1)
   assert.ok(Math.abs(g.game.scenes.current.player.x - 900.5) < 0.2)
   const p = g.saved().progress
-  assert.equal(g.saved().version, 2)
+  assert.equal(g.saved().version, 3)
+  assert.equal(JSON.parse(store.getItem(`${SAVE_KEY}:backup-v1`)).game, 'DEV 0.0.1') // the original, kept aside
   assert.deepEqual([p.choices, p.messages.read, p.flags['seen:window'], g.saved().settings.audio], [old.progress.choices, { mom: true, work: true }, true, old.settings.audio])
   assert.deepEqual([p.items, p.locks, p.hints], [{}, {}, {}])
   g.game.readThread('minseok')
@@ -874,7 +917,8 @@ await test('no dead end: 200 players who do anything, in any order, can still fi
     let place = 'bedroom'
     const later = []
     const host = {
-      when: 'now', placeName: '', sound() {}, toast() {}, remember() {}, changed() {}, setPhone() {},
+      when: 'now', placeName: '', sound() {}, toast() {}, remember() {}, changed() {}, setPhone() {}, gaze() {}, caption() {},
+      openAlbum: (id) => stack.push({ type: 'album', id }),
       get top() { return stack[stack.length - 1] || null },
       push: (p) => stack.push(p), replaceTop: (p) => (stack[stack.length - 1] = p),
       updatePanel: (w, c) => stack.forEach((p, i) => w(p) && (stack[i] = c(p))),
@@ -915,12 +959,551 @@ await test('no dead end: 200 players who do anything, in any order, can still fi
       box: () => story.puzzles.tryLock('box', '0905') && story.run(STORY_DATA.LOCKS.box.onOpen),
       'door-key': () => (inspect('box'), story.inspection.click('door-key')),
       'going-out': () => (story.run(MAPS.bedroom.objects.find((o) => o.id === 'door').use.do), settle()),
-      stairs: () => (story.run(MAPS.hallway.arrive[0].do), settle()),
+      stairs: () => (story.run(MAPS.hallway.objects.find((o) => o.id === 'stairs').use.do), settle()),
+      bus: () => (story.run(MAPS.neighborhood.arrive[0].do), settle()),
     }
     for (let i = 0; i < 12 && story.hints.current; i++) DO[story.hints.current.id]()
     assert.equal(story.hints.current, null, `run ${run} stuck at ${story.hints.current?.id}`)
     assert.ok(story.bag.has('door-key') && story.puzzles.solved('going-out'))
   }
+})
+
+// ---------------------------------------------------------------- DEV 0.0.3
+console.log('the living street (DEV 0.0.3)')
+const EV = 'event_grandmother_photo_2026'
+const streetSave = (extra = {}) => ({
+  ...newProgress(), stage: 'free', scene: 'hallway', player: { x: 770, facing: 1 },
+  flags: { 'episode1:title': true, openedPhone: true }, puzzles: { 'going-out': 'x' },
+  items: { 'door-key': { at: '', when: '', used: true } }, objects: { box: { state: 'open' }, door: { state: 'open' } }, ...extra,
+})
+// from the hallway down the stairs (the first time: with the sky)
+async function toStreet(extra, store) {
+  const g = await boot(store || storage({ [SAVE_KEY]: JSON.stringify({ version: 3, progress: streetSave(extra) }) }))
+  g.game.continueGame()
+  g.run(2)
+  if (g.game.scenes.id === 'hallway') {
+    goTo(g, 'stairs')
+    readOn(g)
+    g.run(3)
+  }
+  return g
+}
+const skipIntro = (g) => (g.tap('KeyE'), g.run(0.3))
+const scene = (g) => g.game.scenes.current
+const walkToX = walkTo
+const talkTo = (g, id) => {
+  const n = scene(g).npcs.get(id)
+  // after them, step by step, until they can be spoken to (someone in a hurry too)
+  for (let i = 0; i < 3000 && g.game.ui.prompt?.id !== `npc:${id}`; i++) {
+    const code = n.x > scene(g).player.x ? 'KeyD' : 'KeyA'
+    g.key(code)
+    g.run(1 / 60)
+    g.key(code, 'keyup')
+    if (process.env.DBG && i % 200 === 0) console.log('chase', id, Math.round(n.x), n.state, Math.round(scene(g).player.x), g.game.ui.prompt?.id, g.game.ui.mode)
+  }
+  g.run(0.3)
+  if (g.game.ui.prompt?.id !== `npc:${id}`) walkToX(g, n.x)
+  assert.equal(g.game.ui.prompt?.id, `npc:${id}`)
+  g.tap('KeyE')
+  g.run(0.05)
+}
+const lines = (g) => {
+  const said = []
+  for (let i = 0; i < 40 && g.game.ui.mode === 'dialogue' && !g.game.ui.dialogue.choices; i++) {
+    said.push(g.game.ui.dialogue.text)
+    g.tap('Space')
+    g.tap('Space')
+    g.run(0.05)
+  }
+  if (g.game.ui.dialogue) said.push(g.game.ui.dialogue.text)
+  return said
+}
+const choose = (g, id) => {
+  lines(g)
+  assert.ok(g.game.ui.dialogue.choices.some((c) => c.id === id), `no choice ${id}`)
+  scene(g).choose(id)
+  g.run(0.05)
+}
+
+await test('C. hallway -> street: a dark fade, steps, the building door; the first time the sky, skippable', async () => {
+  const g = await toStreet()
+  assert.equal(g.game.scenes.id, 'neighborhood')
+  assert.ok(Math.abs(scene(g).player.x - 300) < 1)
+  assert.equal(g.game.ui.mode, 'cut')
+  assert.equal(g.game.ui.skip, true)
+  g.run(4)
+  assert.ok(scene(g).camera.y < 0) // looking up into the sky
+  assert.equal(g.game.ui.dialogue?.text, '오늘은 하늘이 맑네.')
+  readOn(g)
+  g.run(4)
+  assert.deepEqual([g.game.ui.mode, scene(g).camera.y], ['play', 120])
+  assert.equal(g.game.ui.caption?.no, 'EPISODE 02')
+  assert.equal(g.saved().progress.flags['street:intro'], true)
+  g.game.destroy()
+})
+await test('C. skipped at once: straight back to the street, never shown again', async () => {
+  const g = await toStreet()
+  skipIntro(g)
+  assert.deepEqual([g.game.ui.mode, scene(g).camera.y, g.game.ui.skip], ['play', 120, false])
+  goTo(g, 'building')
+  g.run(3)
+  assert.equal(g.game.scenes.id, 'hallway')
+  goTo(g, 'stairs') // the second time: no line on the stairs, no sky
+  g.run(3)
+  assert.equal(g.game.scenes.id, 'neighborhood')
+  g.run(0.2)
+  assert.equal(g.game.ui.mode, 'play')
+  g.game.destroy()
+})
+await test('D. street -> hallway -> room and back: each place where it should be', async () => {
+  const g = await toStreet()
+  skipIntro(g)
+  goTo(g, 'building')
+  g.run(3)
+  assert.equal(g.game.scenes.id, 'hallway')
+  assert.ok(Math.abs(scene(g).player.x - MAPS.hallway.entries.stairs.x) < 1)
+  goTo(g, 'home-door')
+  g.run(3)
+  assert.equal(g.game.scenes.id, 'bedroom')
+  g.game.destroy()
+})
+await test('30+ changes of place in a row, keys pressed all through: no stuck input, no leftover', async () => {
+  const g = await toStreet()
+  skipIntro(g)
+  for (let i = 0; i < 32; i++) {
+    const out = g.game.scenes.id === 'neighborhood'
+    goTo(g, out ? 'building' : 'stairs')
+    for (let k = 0; k < 6; k++) (g.tap('KeyE'), g.key('KeyD'), g.run(0.1), g.key('KeyD', 'keyup'), g.tap('KeyI'))
+    g.run(3)
+    for (let k = 0; k < 9 && g.game.ui.stack.length; k++) g.tap('Escape')
+    g.run(0.2)
+    assert.equal(g.game.scenes.id, out ? 'hallway' : 'neighborhood', `trip ${i}`)
+    assert.equal(g.game.ui.mode, 'play')
+  }
+  assert.equal(g.game.input.axis, 0)
+  assert.equal(g.frames(), 1) // one animation loop, still
+  assert.equal(g.win.count() + g.doc.count(), 9)
+  g.game.destroy()
+})
+await test('E. camera and layers: the parallax order, clouds drift, the street never shows past its edges', async () => {
+  const m = resolveMap(MAPS.neighborhood, '2026')
+  const scroll = m.layers.map((l) => l.scroll)
+  assert.deepEqual(scroll, [0, 0.03, 0.1, 0.15, 0.35, 0.75, 1, 1.15])
+  assert.ok(m.layers.filter((l) => l.drift).every((l) => l.tile)) // drifting ones repeat: no gap
+  const g = await toStreet()
+  skipIntro(g)
+  walkTo(g, 2340)
+  assert.ok(scene(g).camera.x <= 2400 - VIEW.w)
+  readOn(g) // the bus stop says its line and the makers' note opens
+  closeAll(g)
+  walkTo(g, 70)
+  assert.equal(scene(g).camera.x, 0)
+  const at = scene(g).camera.x
+  g.run(5)
+  assert.equal(scene(g).camera.x, at) // standing still: not a pixel
+  g.game.destroy()
+})
+await test('F, G. people: each one moves, stays in their area, stops for a talk and goes on after', () => {
+  const defs = Object.values(NPCS)
+  assert.ok(defs.every((d) => d.area[0] <= d.home.x && d.home.x <= d.area[1]))
+  const sys = new NpcSystem(defs)
+  const player = { x: 0, auto: null }
+  const moved = Object.fromEntries(sys.list.map((n) => [n.id, new Set()]))
+  const states = new Set()
+  for (let i = 0; i < 60 * 240; i++) {
+    sys.update(1 / 60, player)
+    for (const n of sys.list) {
+      moved[n.id].add(Math.round(n.x / 10))
+      states.add(n.state)
+      const [a, b] = n.def.follows ? [n.def.area[0] - 120, n.def.area[1]] : n.def.area
+      assert.ok(n.x >= a - 0.01 && n.x <= b + 0.01, `${n.id} at ${n.x}`)
+    }
+  }
+  for (const n of sys.list) assert.ok(moved[n.id].size > 1, `${n.id} never moved`)
+  for (const st of ['IDLE', 'WALK', 'WAIT', 'LOOK', 'INTERACT']) assert.ok(states.has(st) || st === 'IDLE', st)
+  // talking: still, turned to the person; afterwards on with the morning
+  const w = sys.get('worker')
+  sys.talkTo('worker', true)
+  const x = w.x
+  player.x = w.x + 30
+  for (let i = 0; i < 300; i++) sys.update(1 / 60, player)
+  assert.deepEqual([w.x, w.state, w.facing], [x, 'TALK', 1])
+  sys.talkTo('worker', false)
+  for (let i = 0; i < 60 * 20; i++) sys.update(1 / 60, { x: -999 })
+  assert.notEqual(w.state, 'TALK')
+  // the same seed plays the same morning
+  const a = new NpcSystem(defs)
+  const b = new NpcSystem(defs)
+  for (let i = 0; i < 2000; i++) (a.update(1 / 60, null), b.update(1 / 60, null))
+  assert.deepEqual(a.list.map((n) => n.x), b.list.map((n) => n.x))
+})
+await test('G. nobody walks through the person: they wait, then go round when the way is clear', () => {
+  const w = new Npc(NPCS.worker)
+  w.state = 'WALK'
+  w.to = w.x + 400
+  const player = { x: w.x + 20 }
+  for (let i = 0; i < 120; i++) w.update(1 / 60, { player })
+  assert.ok(w.x < player.x - 15, String(w.x))
+  player.x = -999
+  for (let i = 0; i < 600; i++) w.update(1 / 60, { player })
+  assert.ok(w.x > player.x + 100)
+})
+await test('core people never vanish, and those of this era only are there', async () => {
+  const g = await toStreet()
+  skipIntro(g)
+  const ids = scene(g).npcs.list.map((n) => n.id)
+  assert.deepEqual(ids.sort(), ['child', 'grandma', 'guardian', 'owner', 'walker', 'worker'])
+  g.run(120)
+  assert.equal(scene(g).npcs.list.length, 6)
+  assert.ok(Object.values(NPCS).every((d) => !d.if))
+  g.game.destroy()
+})
+await test('H, I, L. grandma: "help", wrong photos as often as one likes, the right one; the memory once', async () => {
+  const g = await toStreet()
+  skipIntro(g)
+  talkTo(g, 'grandma')
+  assert.equal(g.game.ui.dialogue.speaker, '할머니')
+  assert.equal(g.game.ui.dialogue.text, '총각, 잠깐만.')
+  assert.equal(scene(g).npcs.get('grandma').state, 'TALK')
+  const said = lines(g)
+  assert.deepEqual(said.slice(0, 3), ['총각, 잠깐만.', '이거 사진이 어디로 갔는지 모르겠네.', '우리 손녀 사진인데...'])
+  assert.deepEqual(g.game.ui.dialogue.choices.map((c) => c.text), ['제가 한번 볼게요.', '무슨 사진인데요?', '죄송해요. 지금 출근해야 해서요.'])
+  choose(g, 'help')
+  assert.deepEqual(lines(g).slice(1, 4), ['그날 비가 왔었어.', '노란 우산을 들고 있었지.', '저기 놀이터에서 찍었는데...'])
+  g.tap('Space')
+  g.run(0.2)
+  assert.equal(g.game.top.type, 'album')
+  assert.ok(g.game.story.clues.has('grandma-photo'))
+  assert.equal(g.game.story.events.state(EV), 'accepted')
+  assert.equal(scene(g).npcs.get('grandma').state, 'TALK') // she waits while one looks
+  const photos = ALBUMS.grandma.photos
+  assert.ok(photos.length >= 8 && photos.length <= 10)
+  assert.ok(photos.every((p) => p.alt && (!/umbrella/.test(p.id) || /(노란|빨간) 우산/.test(p.alt)))) // colours in words
+  for (const p of photos.filter((p) => p.id !== 'yellow-umbrella')) {
+    g.game.albumOpen(p.id)
+    g.game.albumPick(p.id)
+    assert.equal(g.game.top.say[0], '아니, 그 사진 말고...')
+    g.game.albumBack()
+  }
+  for (let i = 0; i < 20; i++) g.game.albumPick('red-umbrella') // as often as one likes
+  assert.equal(g.game.story.events.state(EV), 'accepted')
+  g.game.albumOpen('yellow-umbrella')
+  g.game.albumPick('yellow-umbrella')
+  assert.equal(g.game.top, null)
+  const found = lines(g)
+  assert.deepEqual(found.slice(0, 4), ['아, 맞다. 이거다.', '얘가 그날 집에 안 가겠다고 얼마나 울던지.', '비는 오는데 놀이터에서 계속 놀겠다고...', '벌써 이렇게 컸네.'])
+  assert.ok(found.includes('……') && found.at(-1) === '고마워요, 총각.')
+  readOn(g)
+  g.run(0.5)
+  assert.ok(g.game.story.memories.has('memory_yellow_umbrella'))
+  assert.ok(g.game.story.puzzles.solved('yellow-umbrella'))
+  const rec = g.saved().progress.events[EV]
+  assert.deepEqual([rec.state, rec.solved, rec.declined, rec.history.map((h) => h.state), rec.era, rec.place, rec.npc], ['completed', true, false, ['accepted', 'completed'], '2026', 'neighborhood', 'grandma'])
+  assert.ok(rec.tries >= 28)
+  // again and again: kind words, nothing given twice
+  const glows = []
+  for (let i = 0; i < 4; i++) {
+    talkTo(g, 'grandma')
+    glows.push(lines(g)[0])
+    readOn(g)
+  }
+  assert.ok(glows.every((t) => t && !t.includes('잠깐만')))
+  assert.equal(Object.keys(g.saved().progress.memories).filter((m) => m === 'memory_yellow_umbrella').length, 1)
+  g.game.story.run([{ memory: 'memory_yellow_umbrella' }]) // a second time does nothing
+  assert.equal(g.game.ui.glow?.text === '노란 우산' && g.game.ui.glow.id, g.game.ui.glow?.id)
+  assert.equal(scene(g).npcs.get('grandma').talking, false)
+  g.game.destroy()
+})
+await test('H. "what photo?" leads on to the same choice, and no money anywhere', async () => {
+  const g = await toStreet()
+  skipIntro(g)
+  talkTo(g, 'grandma')
+  choose(g, 'what')
+  const said = lines(g)
+  assert.ok(said.includes('우리 손녀. 이제 여섯 살.'))
+  assert.deepEqual(g.game.ui.dialogue.choices.map((c) => c.id), ['help', 'decline'])
+  assert.ok(!JSON.stringify([ALBUMS, EVENTS, NPCS]).match(/돈|원\b|money|reward/i))
+  g.game.destroy()
+})
+await test('J. "sorry, I have to go": no block, no score; she can be helped later, and that is told apart', async () => {
+  const g = await toStreet()
+  skipIntro(g)
+  talkTo(g, 'grandma')
+  choose(g, 'decline')
+  assert.deepEqual(lines(g).slice(0, 2), ['아이고, 바쁜데 미안해요.', '...마음이 조금 걸린다.'])
+  readOn(g)
+  assert.equal(g.game.story.events.state(EV), 'declined')
+  assert.equal(g.game.ui.mode, 'play')
+  assert.equal(g.game.story.hints.current.id, 'bus') // not hinted at: it is optional
+  walkTo(g, 2000)
+  walkTo(g, 1100)
+  talkTo(g, 'grandma')
+  assert.equal(g.game.ui.dialogue.text, '어, 아직 안 갔네. 늦겠어요.')
+  choose(g, 'later')
+  readOn(g)
+  talkTo(g, 'grandma')
+  choose(g, 'help')
+  lines(g)
+  g.tap('Space')
+  g.run(0.2)
+  assert.equal(g.game.story.hints.current.id, 'grandma-photo') // now that one said yes
+  g.game.albumPick('yellow-umbrella')
+  readOn(g)
+  const rec = g.saved().progress.events[EV]
+  assert.deepEqual([rec.state, rec.declined, rec.history.map((h) => h.state)], ['completed', true, ['declined', 'accepted', 'completed']])
+  assert.ok(!('score' in rec) && !Object.keys(g.saved().progress).some((k) => /karma|moral|score/i.test(k)))
+  g.game.destroy()
+})
+await test('K. everything optional left alone: straight to the bus stop, and the street stays open', async () => {
+  const g = await toStreet()
+  skipIntro(g)
+  walkTo(g, 2340)
+  g.run(0.5)
+  assert.equal(g.game.ui.dialogue?.text, '이제 슬슬 가야겠다.')
+  readOn(g)
+  g.run(0.2)
+  assert.deepEqual([g.game.top.type, g.game.top.id], ['notice', 'dev-end'])
+  g.tap('Escape')
+  g.run(0.3)
+  assert.deepEqual([g.game.ui.stack.length, g.game.ui.mode, g.game.scenes.id], [0, 'play', 'neighborhood'])
+  walkTo(g, 2100)
+  walkTo(g, 2340) // once only
+  assert.equal(g.game.ui.stack.length, 0)
+  assert.equal(g.game.story.events.state(EV), 'not_started')
+  assert.equal(g.game.story.hints.current, null)
+  g.game.destroy()
+})
+await test('M. refreshed in the middle of a talk, and right after the photo: the event as it was', async () => {
+  const store = storage({ [SAVE_KEY]: JSON.stringify({ version: 3, progress: streetSave() }) })
+  let g = await toStreet(undefined, store)
+  skipIntro(g)
+  talkTo(g, 'grandma')
+  choose(g, 'help')
+  g.run(0.2)
+  g.game.destroy() // the tab is refreshed in the middle of her hints
+  g = await boot(store)
+  g.game.continueGame()
+  g.run(1)
+  assert.deepEqual([g.game.scenes.id, g.game.ui.mode, g.game.story.events.state(EV)], ['neighborhood', 'play', 'accepted'])
+  assert.equal(scene(g).npcs.get('grandma').talking, false) // she is not stuck waiting
+  talkTo(g, 'grandma')
+  assert.equal(g.game.ui.dialogue.text, '찾았어요? 비 오는 날이었어. 노란 우산.')
+  choose(g, 'look')
+  g.run(0.2)
+  g.game.albumPick('yellow-umbrella')
+  g.game.destroy() // refreshed straight after the right photo
+  g = await boot(store)
+  g.game.continueGame()
+  g.run(1)
+  assert.equal(g.game.story.events.state(EV), 'completed')
+  assert.ok(g.game.story.puzzles.solved('yellow-umbrella'))
+  g.game.destroy()
+})
+await test('N. outside close-ups: every one opens, says its lines, and is counted', async () => {
+  const g = await toStreet({ flags: { 'street:bus': true, 'episode1:title': true } }) // been to the bus stop already
+  skipIntro(g)
+  const looks = MAPS.neighborhood.objects.filter((o) => o.use.do.some((e) => e.inspect))
+  assert.equal(looks.length, 10)
+  for (const o of looks) {
+    goTo(g, o.id)
+    assert.equal(g.game.top?.type, 'inspect', o.id)
+    closeAll(g)
+  }
+  goTo(g, 'bench')
+  assert.equal(g.game.top.say[0], '여기 앉아 본 적이 있었나.')
+  closeAll(g)
+  goTo(g, 'pots')
+  assert.equal(g.game.top.say[0], '추운데도 잘 버티고 있네.')
+  closeAll(g)
+  goTo(g, 'bicycle')
+  assert.equal(g.game.top.say[1], '어릴 때는 매일 타고 다녔는데.')
+  closeAll(g)
+  assert.equal(g.saved().progress.seen.bench, 2)
+  // the sky: no line, nothing to read, back on any key
+  goTo(g, 'sky')
+  assert.equal(g.game.ui.mode, 'gaze')
+  g.run(4)
+  assert.deepEqual([g.game.ui.dialogue, scene(g).camera.y < 0], [null, true])
+  g.tap('KeyE')
+  g.run(2.5)
+  assert.deepEqual([g.game.ui.mode, scene(g).camera.y], ['play', 120])
+  g.game.destroy()
+})
+await test('everyone has something to say, the first time and after', async () => {
+  const g = await toStreet({ flags: { 'street:bus': true, 'episode1:title': true } })
+  skipIntro(g)
+  for (const id of ['owner', 'walker', 'child', 'guardian', 'worker']) {
+    const seen = []
+    for (let k = 0; k < 3; k++) {
+      talkTo(g, id)
+      const said = lines(g)
+      if (g.game.ui.dialogue?.choices) choose(g, g.game.ui.dialogue.choices[0].id)
+      readOn(g)
+      seen.push(said[0])
+      assert.equal(g.game.ui.mode, 'play')
+    }
+    assert.ok(seen[0] !== seen[1], id) // not the same line again
+    assert.equal(g.saved().progress.npcs[id].talked, 3)
+  }
+  g.game.destroy()
+})
+await test('O, P. sounds: the place changes them over, pause stops them, leaving silences them', async () => {
+  const made = []
+  class Node { connect(n) { return n } disconnect() {} }
+  class Param { constructor() { this.value = 1 } setValueAtTime() {} linearRampToValueAtTime() {} setTargetAtTime() {} }
+  class FakeAC {
+    constructor() { this.state = 'running'; this.currentTime = 0; this.destination = new Node() }
+    createGain() { const g = new Node(); g.gain = new Param(); return g }
+    createStereoPanner() { const p = new Node(); p.pan = new Param(); return p }
+    createBuffer(c, n) { return { getChannelData: () => new Float32Array(n) } }
+    createBufferSource() { const s = new Node(); s.start = () => made.push(s); s.stop = () => (s.stopped = true); return s }
+    resume() { this.state = 'running'; return Promise.resolve() }
+    suspend() { this.state = 'suspended'; return Promise.resolve() }
+    close() { this.closed = true; return Promise.resolve() }
+  }
+  const a = new AudioManager({ volumes: AUDIO_DEFAULTS, Context: FakeAC })
+  a.unlock()
+  a.setLoops(MAPS.hallway.sounds)
+  await new Promise((r) => setTimeout(r, 30))
+  assert.equal(a.playing, MAPS.hallway.sounds.length)
+  a.setLoops(MAPS.neighborhood.sounds)
+  a.setLoops(MAPS.neighborhood.sounds) // twice: still once each
+  await new Promise((r) => setTimeout(r, 30))
+  assert.equal(a.playing, MAPS.neighborhood.sounds.length)
+  assert.ok(made.filter((s) => s.loop && !s.stopped).length === MAPS.neighborhood.sounds.length)
+  a.hold(true)
+  assert.equal(a.ac.state, 'suspended')
+  a.play('chime', { gain: 0.5 })
+  a.play('chime', { gain: 0 }) // too far to hear
+  a.hold(false)
+  const ac = a.ac
+  a.destroy()
+  assert.ok(ac.closed)
+  // the street's sounds come on the game's clock: paused, none come
+  const g = await toStreet()
+  skipIntro(g)
+  const s = scene(g)
+  const before = s.emitters.map((e) => e.next)
+  g.game.pause()
+  g.run(30)
+  assert.deepEqual(s.emitters.map((e) => e.next), before)
+  g.game.resume()
+  g.game.destroy()
+})
+await test('rapid panels, focus lost while walking, keys during a change of place: nothing sticks', async () => {
+  const g = await toStreet()
+  skipIntro(g)
+  for (let i = 0; i < 40; i++) for (const k of ['KeyI', 'KeyN', 'Tab', 'KeyH', 'Escape']) g.tap(k)
+  for (let i = 0; i < 9 && g.game.ui.stack.length; i++) g.tap('Escape')
+  g.run(0.2)
+  assert.deepEqual([g.game.ui.stack.length, g.game.ui.mode], [0, 'play'])
+  g.key('KeyD')
+  g.run(0.5)
+  g.win.fire('blur')
+  const x = scene(g).player.x
+  g.run(1)
+  assert.ok(Math.abs(scene(g).player.x - x) < 12) // slows to a stop, does not walk on
+  g.key('KeyA')
+  g.win.fire('orientationchange')
+  g.run(1)
+  assert.equal(g.game.input.axis, 0)
+  g.doc.hidden = true
+  g.doc.fire('visibilitychange')
+  assert.equal(g.game.ui.menu, 'pause')
+  g.game.destroy()
+})
+await test('save v3: 0.0.1 and 0.0.2 saves are copied aside, then brought up; a failed step keeps the original', () => {
+  for (const v of [1, 2]) {
+    const raw = JSON.stringify({ version: v, game: `DEV 0.0.${v}`, progress: { ...newProgress(), stage: 'free', scene: 'hallway', flags: { 'episode1:end': true } } })
+    const st = storage({ [SAVE_KEY]: raw, 'other-game': 'x' })
+    const m = new SaveManager(st)
+    assert.equal(m.progress.scene, 'hallway')
+    assert.deepEqual([m.progress.npcs, m.progress.events, m.progress.seen], [{}, {}, {}])
+    assert.equal(st.getItem(backupKey(v)), raw)
+    m.write()
+    assert.equal(JSON.parse(st.getItem(SAVE_KEY)).version, 3)
+    assert.equal(st.getItem('other-game'), 'x')
+  }
+  const keep = MIGRATIONS[2]
+  MIGRATIONS[2] = () => { throw new Error('broken on purpose') }
+  const warn = console.warn
+  console.warn = () => {}
+  try {
+    const raw = JSON.stringify({ version: 2, progress: newProgress() })
+    const st = storage({ [SAVE_KEY]: raw })
+    const m = new SaveManager(st)
+    assert.equal(m.problem, 'migration')
+    assert.equal(st.getItem(backupKey(2)), raw) // the original is safe
+    const full = { getItem: (k) => (k === SAVE_KEY ? raw : null), setItem: () => { throw new Error('full') } }
+    const n = new SaveManager(full)
+    assert.equal(n.locked, true) // no room for a copy: the original is never written over
+  } finally {
+    MIGRATIONS[2] = keep
+    console.warn = warn
+  }
+  // odd street records are cleaned, not trusted
+  const odd = { ...newProgress(), npcs: { grandma: { talked: 'x' }, ghost: 3 }, events: { [EV]: { state: 'completed', history: [1, { state: 'accepted' }] }, bad: 4 }, seen: { bench: 2, x: -1 } }
+  const m = new SaveManager(storage({ [SAVE_KEY]: JSON.stringify({ version: 3, progress: odd }) }))
+  assert.deepEqual(m.progress.npcs, { grandma: { talked: 0, last: null } })
+  assert.deepEqual(m.progress.events[EV].history, [{ state: 'accepted', when: '' }])
+  assert.deepEqual(m.progress.seen, { bench: 2 })
+})
+await test('eras: one map id, 2026 only, later eras written down but not made', () => {
+  assert.deepEqual(Object.keys(MAPS.neighborhood.eras), ['2026'])
+  assert.equal(resolveMap(MAPS.neighborhood, '2026').layers[0].art, 'backgrounds/neighborhood-2026/sky')
+  assert.ok(!Object.keys(ART).some((k) => /neighborhood-20(29|33|37|41)/.test(k)))
+  const later = EVENTS[EV].later
+  assert.deepEqual(Object.keys(later), ['2033', '2041'])
+  const shown = JSON.stringify(DIALOGUE)
+  assert.ok(!shown.includes('꽃집') && !shown.includes('무인')) // never told to the player now
+})
+await test('each place loads its own pictures, once', () => {
+  const asked = []
+  const store = new ArtStore((k) => (asked.push(k), null))
+  store.load(ART_FOR.neighborhood)
+  store.load(ART_FOR.neighborhood)
+  assert.equal(asked.length, ART_FOR.neighborhood.length)
+  assert.ok(store.ready(ART_FOR.neighborhood))
+  assert.ok(!ART_FOR.bedroom.some((k) => k.includes('neighborhood') || k.includes('characters/grandma')))
+  for (const k of Object.keys(ART)) assert.ok(Object.values(ART_FOR).some((l) => l.includes(k)), `never loaded: ${k}`)
+})
+await test('random play in the street: 150 people who do anything, any order, never get stuck', async () => {
+  let seed = 7
+  const rnd = (n) => (seed = (seed * 16807) % 2147483647) % n
+  const g = await toStreet()
+  skipIntro(g)
+  const game = g.game
+  for (let i = 0; i < 1500; i++) {
+    const r = rnd(12)
+    if (game.ui.mode === 'dialogue') {
+      if (game.ui.dialogue?.choices && game.ui.dialogue.complete) scene(g).choose(game.ui.dialogue.choices[rnd(game.ui.dialogue.choices.length)].id)
+      else g.tap('Space')
+    } else if (game.top?.type === 'album') {
+      const ps = ALBUMS.grandma.photos
+      if (rnd(3)) game.albumPick(ps[rnd(ps.length)].id)
+      else g.tap('Escape')
+    } else if (game.ui.stack.length) g.tap(rnd(2) ? 'Escape' : 'Space')
+    else if (game.ui.mode === 'gaze') g.tap('KeyE')
+    else if (r < 5) (g.key(r % 2 ? 'KeyA' : 'KeyD'), g.run(0.2 + rnd(20) / 10), g.key(r % 2 ? 'KeyA' : 'KeyD', 'keyup'))
+    else if (r < 9) g.tap('KeyE')
+    else g.tap(['KeyI', 'KeyN', 'KeyH', 'Tab'][rnd(4)])
+    g.run(0.05)
+    if (game.scenes.id !== 'neighborhood') {
+      g.run(3)
+      if (game.scenes.id === 'hallway') goTo(g, 'stairs'), g.run(3)
+    }
+    assert.ok(!['cut'].includes(game.ui.mode) || game.scenes.busy || i < 3 || game.waiting.length || scene(g).camera.scripted, `stuck in ${game.ui.mode} at ${i}`)
+  }
+  for (let i = 0; i < 9 && game.ui.stack.length; i++) g.tap('Escape')
+  readOn(g)
+  g.run(3)
+  assert.ok(['play', 'gaze'].includes(game.ui.mode))
+  // and from wherever that left it, the bus stop is still there to walk to
+  if (game.ui.mode === 'gaze') (g.tap('KeyE'), g.run(2.5))
+  walkTo(g, 2340)
+  readOn(g)
+  assert.ok(game.story.check({ flag: 'street:bus' }))
+  g.game.destroy()
 })
 
 console.log(`\n${passed} passed, ${failed.length} failed`)

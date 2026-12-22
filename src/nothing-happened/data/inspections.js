@@ -189,4 +189,98 @@ export const INSPECTIONS = {
       },
     },
   },
+
+  // ---- DEV 0.0.3: the street. Looking is always optional; each look is
+  // counted in the save (progress.seen) for whoever writes the later eras.
+  'pole-notice': {
+    title: '전봇대 공고문',
+    start: 'front',
+    views: {
+      front: {
+        art: 'inspect/pole-notice',
+        texts: [
+          { text: '동네 대청소\n12월 20일 (일)\n오전 9시', x: 82, y: 36, w: 62, size: 9 },
+          { text: '고양이를 찾습니다\n회색 줄무늬 · 보리', x: 98, y: 98, w: 60, size: 8, tilt: 3 },
+        ],
+        say: ['동네 대청소 안내. 이번 일요일 아침 아홉 시.', '그 아래에는 고양이를 찾는다는 종이가 반쯤 떨어져 있다. 보리는 집에 갔을까.'],
+      },
+    },
+  },
+  'laundry-sign': {
+    title: '세탁소 간판',
+    start: 'front',
+    views: { front: { art: 'inspect/laundry-sign', say: ['간판이 조금 기울어 있다.', '나사 하나가 빠진 채로, 몇 년째 저렇게 버티고 있다.'] } },
+  },
+  boxes: {
+    title: '편의점 앞 상자',
+    start: 'front',
+    views: {
+      front: {
+        art: 'inspect/boxes',
+        texts: [
+          { text: '컵라면', x: 34, y: 88, w: 28, size: 7 },
+          { text: '생수', x: 120, y: 96, w: 24, size: 7 },
+          { text: '휴지', x: 56, y: 42, w: 24, size: 7 },
+        ],
+        say: ['아침에 들어온 물건들이다.', '상자 귀퉁이마다 연필로 숫자가 적혀 있다. 사장님 글씨다.'],
+      },
+    },
+  },
+  bicycle: {
+    title: '자전거',
+    start: 'front',
+    views: { front: { art: 'inspect/bicycle', say: ['손잡이에 작은 병아리 장식이 달려 있다.', '어릴 때는 매일 타고 다녔는데.'] } },
+  },
+  bench: {
+    title: '벤치',
+    start: 'front',
+    views: { front: { art: 'inspect/bench', say: '여기 앉아 본 적이 있었나.' } },
+  },
+  pots: {
+    title: '화분',
+    start: 'front',
+    views: {
+      front: {
+        art: 'inspect/pots',
+        texts: [{ text: '순이', x: 110, y: 104, w: 28, size: 8 }],
+        say: ['추운데도 잘 버티고 있네.', '가운데 화분에는 이름표가 붙어 있다. ‘순이’.'],
+      },
+    },
+  },
+  swing: {
+    title: '그네',
+    start: 'front',
+    views: { front: { art: 'inspect/swing', say: ['노란 그네. 앉는 자리가 반질반질하다.', '얼마나 많은 아이들이 여기 앉았을까.'] } },
+  },
+  'bus-sign': {
+    title: '버스정류장 표지판',
+    start: 'front',
+    views: {
+      front: {
+        art: 'inspect/bus-sign',
+        texts: [{ text: '버스정류장 →\n102 · 7016', x: 40, y: 28, w: 160, size: 14 }],
+        say: ['큰길로 나가서 오른쪽이 버스정류장이다.', '102번이 오려면 아직 몇 분 남았다.'],
+      },
+    },
+  },
+  mailbox: {
+    title: '우편함',
+    start: 'front',
+    views: {
+      front: {
+        art: 'inspect/mailbox',
+        say: ['우리 집 우편함은 비어 있다.', '옆집 우편함에 편지 하나가 삐죽 나와 있다. 요즘도 손으로 편지를 쓰는 사람이 있구나.'],
+      },
+    },
+  },
+  umbrella: {
+    title: '두고 간 우산',
+    start: 'front',
+    views: {
+      front: {
+        art: 'inspect/umbrella',
+        say: ['누가 두고 간 비닐우산이다.', '며칠 전 비 오던 날의 물방울 자국이 그대로 말라 있다.', '주인이 찾으러 오겠지. 그대로 두자.'],
+      },
+    },
+  },
 }

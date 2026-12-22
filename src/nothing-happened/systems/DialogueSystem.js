@@ -1,12 +1,16 @@
 const CHARS_PER_SECOND = 26
 
 // Plays a script from data/dialogue.js, letter by letter.
+//   check(condition): lines with an `if` are only said when it holds
+//   era: a script `id@<era>` is said instead of `id` in that era
+//   onLine(line): each line as it begins (a person's gesture, its effects)
 export default class DialogueSystem {
-  constructor(scripts) {
-    this.scripts = scripts
+  constructor(scripts, { check = () => true, era = null, onLine = null } = {}) {
+    Object.assign(this, { scripts, check, era, onLine })
     this.lines = null
     this.i = 0
     this.shown = 0
+    this.waited = 0
     this.onEnd = null
   }
 
@@ -22,19 +26,36 @@ export default class DialogueSystem {
     return !!this.line && this.shown >= this.line.text.length
   }
 
+  script(id) {
+    return (this.era && this.scripts[`${id}@${this.era}`]) || this.scripts[id]
+  }
+
   start(id, onEnd) {
-    const lines = this.scripts[id]
+    const lines = this.script(id)?.filter((l) => this.check(l.if))
     if (!lines?.length) return false
     this.id = id
     this.lines = lines
-    this.i = 0
-    this.shown = 0
     this.onEnd = onEnd || null
+    this.begin(0)
     return true
   }
 
+  begin(i) {
+    this.i = i
+    this.shown = 0
+    this.waited = 0
+    this.onLine?.(this.line)
+  }
+
   update(dt) {
-    if (this.line && !this.complete) this.shown = Math.min(this.line.text.length, this.shown + CHARS_PER_SECOND * dt)
+    const l = this.line
+    if (!l) return
+    if (!this.complete) this.shown = Math.min(l.text.length, this.shown + CHARS_PER_SECOND * dt)
+    // a silence goes on by itself
+    else if (l.pause) {
+      this.waited += dt
+      if (this.waited >= l.pause) this.advance()
+    }
   }
 
   // the first press finishes the line, the next one moves on
@@ -42,33 +63,45 @@ export default class DialogueSystem {
     if (!this.line) return
     if (!this.complete) this.shown = this.line.text.length
     else if (this.line.choices) return
-    else if (this.i < this.lines.length - 1) {
-      this.i++
-      this.shown = 0
-    } else this.end(null)
+    else if (this.i < this.lines.length - 1) this.begin(this.i + 1)
+    else this.end(null)
   }
 
+  // the choices that can be taken now
+  get choices() {
+    return (this.complete && this.line.choices?.filter((c) => this.check(c.if))) || null
+  }
+
+  // -> the choice taken, or null
   choose(choiceId) {
-    const c = this.complete && this.line.choices?.find((x) => x.id === choiceId)
-    if (!c) return false
+    const c = this.choices?.find((x) => x.id === choiceId)
+    if (!c) return null
     const onEnd = this.onEnd
-    if (c.next && this.start(c.next, onEnd)) onEnd?.(c.id, false)
-    else this.end(c.id)
-    return true
+    if (c.next && this.start(c.next, onEnd)) onEnd?.(c.id, false, c)
+    else this.end(c.id, c)
+    return c
   }
 
-  // onEnd(choice id or null, finished)
-  end(choice) {
+  // onEnd(choice id or null, finished, choice)
+  end(choice, c = null) {
     const done = this.onEnd
     this.lines = null
     this.onEnd = null
-    done?.(choice, true)
+    done?.(choice, true, c)
   }
 
   // what the dialogue box shows
   get view() {
     const l = this.line
     if (!l) return null
-    return { kind: l.kind || 'thought', speaker: l.speaker || null, text: l.text, shown: Math.floor(this.shown), complete: this.complete, choices: (this.complete && l.choices) || null }
+    return {
+      kind: l.kind || 'thought',
+      speaker: l.speaker || null,
+      text: l.text,
+      shown: Math.floor(this.shown),
+      complete: this.complete,
+      pause: !!l.pause,
+      choices: this.choices?.map(({ id, text }) => ({ id, text })) || null,
+    }
   }
 }

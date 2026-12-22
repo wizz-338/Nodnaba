@@ -1,14 +1,16 @@
 import { ART } from '../data/art.js'
 import { VIEW } from '../data/gameConfig.js'
 
-// one background layer, for a camera at camX (screen coordinates)
-export function drawLayer(ctx, art, layer, camX, t, snap) {
+// one background layer, for a camera at camX, camY (screen coordinates).
+// A layer moves up and down with the camera as much as it does sideways.
+export function drawLayer(ctx, art, layer, camX, t, snap, camY = 0) {
   const w = ART[layer.art]?.w
   if (!w) return
+  const y = snap(layer.y - camY * (layer.scrollY ?? layer.scroll))
   let x = -camX * layer.scroll + (layer.drift || 0) * t
-  if (!layer.tile) return art.draw(ctx, layer.art, snap(x), layer.y)
+  if (!layer.tile) return art.draw(ctx, layer.art, snap(x), y)
   x = snap((((x % w) + w) % w) - w)
-  for (; x < VIEW.w; x += w) art.draw(ctx, layer.art, x, layer.y)
+  for (; x < VIEW.w; x += w) art.draw(ctx, layer.art, x, y)
 }
 
 // cloth: thin strips, moving more toward the hem

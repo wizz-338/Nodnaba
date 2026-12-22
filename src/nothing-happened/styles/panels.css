@@ -142,3 +142,88 @@
 @media (prefers-reduced-motion: reduce) {
   .nh-caption, .nh-glow { animation: none !important; }
 }
+
+/* ---- DEV 0.0.3: people, someone else's photos, a note from the makers, touch */
+.nh-talk--speech .nh-talk__who::before { content: '“ '; }
+.nh-talk--silence { width: 20cqw; padding: 1cqw; background: rgba(42, 31, 73, 0.55); text-align: center; letter-spacing: 0.4em; }
+/* a person is talked to (a speech-bubble tail and their name), a thing is looked at */
+.nh .nh-prompt--npc { border-radius: 0.8cqw; }
+.nh .nh-prompt--npc::after { content: ''; position: absolute; left: 50%; bottom: -0.8cqw; border: 0.45cqw solid transparent; border-top-color: rgba(42, 31, 73, 0.86); transform: translateX(-50%); }
+.nh .nh-prompt small { display: block; margin: 0 0 0.1cqw 0.4cqw; font-size: 0.95cqw; color: var(--peach); }
+.nh-quiet { position: absolute; left: 50%; bottom: 3cqw; padding: 0.3cqw 0.8cqw !important; background: rgba(42, 31, 73, 0.45); font-size: 1.1cqw; transform: translateX(-50%); animation: nh-in 1.2s 3s both; }
+.nh .nh-skip { position: absolute; right: 2cqw; bottom: 2cqw; padding: 0.35cqw 0.8cqw; background: rgba(42, 31, 73, 0.6); font-size: 1.1cqw; animation: nh-in 1s 1.2s both; }
+
+.nh-album { display: grid; grid-template-columns: auto 22cqw; align-items: end; gap: 2cqw; }
+.nh-album__phone {
+  display: flex;
+  flex-direction: column;
+  width: 30cqw;
+  height: 50cqw;
+  max-height: 92cqh;
+  padding: 1.6cqw 1.2cqw 1.2cqw;
+  border: 0.55cqw solid #6b4e3d;
+  border-radius: 2.2cqw;
+  background: linear-gradient(#fff6ea, #f7e4d4);
+  color: #4d3a32;
+  font-size: 1.2cqw;
+  box-shadow: 0 0 5cqw rgba(42, 31, 73, 0.4);
+  animation: nh-rise 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.nh-album header { display: grid; grid-template-columns: 2.6cqw 1fr auto; align-items: center; gap: 0.6cqw; padding-bottom: 0.9cqw; }
+.nh-album header > button:first-child { width: 2.6cqw; height: 2.6cqw; font-size: 1.6cqw; line-height: 1; text-align: center; padding: 0; }
+.nh-album h2 { font-size: 1.35cqw; }
+.nh-album kbd { background: #6b4e3d; color: #fff6ea; }
+.nh-album__grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5cqw; overflow-y: auto; }
+.nh-album__grid button { display: block; width: 100%; padding: 0; outline-offset: -0.2cqw; }
+.nh-album__grid img, .nh-album__big img { display: block; width: 100%; image-rendering: pixelated; }
+.nh .nh-album button:focus-visible { outline-color: #c7643e; }
+.nh-album__big { flex: 1; margin: 0; animation: nh-in 0.25s; }
+.nh-album__big figcaption { margin-top: 0.8cqw; font-size: 1.15cqw; line-height: 1.5; }
+.nh-album__acts { display: grid; gap: 0.5cqw; }
+.nh .nh-album__acts .nh-btn { background: rgba(107, 78, 61, 0.14); text-align: center; }
+.nh .nh-album__acts .nh-btn--main { background: #ffb98f; color: #4d3a32; }
+.nh .nh-album__acts .nh-btn:hover, .nh .nh-album__acts .nh-btn:focus-visible { background: #c7643e; color: #fff6ea; }
+.nh-album__say { margin-bottom: 4cqw !important; padding: 1cqw 1.4cqw !important; background: rgba(42, 31, 73, 0.9); font-size: 1.5cqw; }
+.nh-album__say small { display: block; color: var(--rose); font-size: 1.15cqw; }
+
+/* the makers' note: plain, boxed, typewriter-like; nothing like the story's own voice */
+.nh-panel:has(.nh-notice) { background: rgba(28, 20, 52, 0.72); }
+.nh-notice { display: grid; gap: 0.7cqw; width: 44cqw; padding: 2cqw 2.4cqw; border: 0.2cqw dashed #b8acd8; background: #211838; color: #e6def5; font-size: 1.3cqw; }
+.nh-notice__tag { justify-self: start; padding: 0.1cqw 0.6cqw !important; background: #b8acd8; color: #211838; font-size: 1cqw; letter-spacing: 0.08em; }
+.nh-notice h2 { margin: 0.4cqw 0 0.6cqw !important; font-size: 1.9cqw; color: #fff; }
+.nh-notice .nh-menu { margin-top: 1.2cqw; }
+
+/* touch: hold to walk on the left, tap the rest on the right */
+.nh-touch { position: absolute; inset: auto 0 0; display: flex; justify-content: space-between; align-items: flex-end; padding: 0 2cqw 2cqw; pointer-events: none; }
+.nh-touch > div { display: flex; gap: 1.2cqw; pointer-events: auto; }
+.nh-touch__acts { flex-wrap: wrap; justify-content: flex-end; max-width: 46cqw; }
+.nh .nh-touch button {
+  min-width: max(44px, 6cqw);
+  min-height: max(44px, 6cqw);
+  padding: 0 1cqw;
+  border-radius: 50%;
+  background: rgba(42, 31, 73, 0.55);
+  color: var(--mist);
+  font-size: max(13px, 1.6cqw);
+  text-align: center;
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+.nh .nh-touch__acts button { border-radius: 1.2cqw; min-width: max(40px, 5cqw); min-height: max(40px, 5cqw); font-size: max(12px, 1.3cqw); }
+.nh .nh-touch [data-touch='interact'], .nh .nh-touch [data-touch='advance'] { min-width: max(56px, 7.5cqw); min-height: max(56px, 7.5cqw); border-radius: 50%; background: rgba(255, 169, 184, 0.75); color: var(--plum); }
+.nh .nh-touch button:active { background: rgba(255, 217, 194, 0.85); color: var(--plum); }
+.nh-touch[data-mode='dialogue'] .nh-touch__walk { visibility: hidden; }
+.nh-stage[data-touch='on'] .nh-tools { display: none; }
+.nh-stage[data-touch='on'] .nh-talk { bottom: auto; top: 2cqh; }
+.nh-turn { display: none; }
+@media (orientation: portrait) {
+  .nh-turn { position: fixed; left: 50%; top: 4vh; z-index: 2; display: flex; gap: 1em; align-items: center; padding: 0.6em 1em; background: rgba(42, 31, 73, 0.92); font-size: 14px; transform: translateX(-50%); width: max-content; max-width: 92vw; }
+  .nh-turn button { padding: 0.2em 0.6em; background: var(--rose); color: var(--plum); text-align: center; }
+}
+/* close-up labels: no hovering on touch, so the spots name themselves */
+@media (hover: none) {
+  .nh .nh-spot { background: rgba(255, 250, 240, 0.1); outline: 1px dashed rgba(255, 250, 240, 0.35); }
+  .nh .nh-spot span { opacity: 0.92; }
+}
+/* over a busy street the episode's name gets a little haze of light behind it */
+.nh-caption { padding: 1.4cqw 0 1.8cqw; background: radial-gradient(34% 60% at 50% 50%, rgba(255, 244, 234, 0.72), rgba(255, 244, 234, 0) 100%); }

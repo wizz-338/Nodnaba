@@ -1,5 +1,5 @@
 // Keys -> actions. e.code, not e.key, so A/D/E work with the Korean IME on.
-// press() / release() are also what a touch pad would call later.
+// press() / release() are also what the touch buttons call (components/TouchControls.jsx).
 export const KEYMAP = {
   KeyA: 'left',
   ArrowLeft: 'left',
@@ -52,6 +52,9 @@ export default class InputManager {
     this.target.addEventListener('keydown', this.keydown)
     this.target.addEventListener('keyup', this.keyup)
     this.target.addEventListener('blur', this.clear)
+    // a turned phone, a switched app: no key may stay held down
+    this.target.addEventListener('orientationchange', this.clear)
+    this.target.addEventListener('pagehide', this.clear)
   }
 
   detach() {
@@ -60,5 +63,7 @@ export default class InputManager {
     this.target.removeEventListener('keydown', this.keydown)
     this.target.removeEventListener('keyup', this.keyup)
     this.target.removeEventListener('blur', this.clear)
+    this.target.removeEventListener('orientationchange', this.clear)
+    this.target.removeEventListener('pagehide', this.clear)
   }
 }

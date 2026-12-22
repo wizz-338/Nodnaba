@@ -22,6 +22,8 @@ export default class InspectionSystem {
 
   open(id) {
     if (!this.data[id]) return
+    const seen = this.story.progress.seen
+    if (seen) seen[id] = (seen[id] || 0) + 1
     this.host.push({ type: 'inspect', id, ...this.fresh(id, this.startOf(id)) })
     this.host.sound('paper')
     this.story.run(this.viewOf(this.host.top).enter)

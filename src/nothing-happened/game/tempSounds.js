@@ -164,6 +164,99 @@ const MAKERS = {
   },
 }
 
+
+// ---- DEV 0.0.3: the street
+// a loop that ends where it began
+function looped(seconds, fill) {
+  const len = Math.floor(seconds * RATE)
+  const over = RATE
+  const raw = new Float32Array(len + over)
+  fill(raw, len)
+  const out = raw.slice(0, len)
+  for (let i = 0; i < over; i++) out[i] = raw[i] * (i / over) + raw[len + i] * (1 - i / over)
+  return out
+}
+
+// one passing thing: noise that swells and fades, its pitch sliding down
+function passing(seconds, seed, bright, gain) {
+  const out = new Float32Array(Math.floor(seconds * RATE))
+  const r = noise(seed)
+  let a = 0
+  let b = 0
+  for (let i = 0; i < out.length; i++) {
+    const p = i / out.length
+    const k = bright * (1.3 - p * 0.8)
+    a += (r() - a) * k
+    b += (a - b) * k
+    out[i] = b * Math.exp(-((p - 0.45) ** 2) / 0.04) * gain
+  }
+  return out
+}
+
+// small voices far off: syllables of filtered noise with a moving pitch
+function murmur(seconds, seed, pitch, rate, gain) {
+  const out = new Float32Array(Math.floor(seconds * RATE))
+  const r = noise(seed)
+  let t = 0.2
+  while (t < seconds - 0.4) {
+    const len = 0.08 + Math.abs(r()) * 0.16
+    const f = pitch * (0.85 + Math.abs(r()) * 0.4)
+    const from = Math.floor(t * RATE)
+    for (let i = 0; i < len * RATE && from + i < out.length; i++) {
+      const x = i / RATE
+      out[from + i] += (Math.sin(TAU * f * x + 2 * Math.sin(TAU * 5 * x)) + 0.4 * Math.sin(TAU * 2 * f * x) + 0.2 * r()) * Math.sin((Math.PI * x) / len) * gain
+    }
+    t += len + (Math.abs(r()) < 0.25 ? 0.4 + Math.abs(r()) * 0.6 : 0.03) / rate
+  }
+  return out
+}
+
+Object.assign(MAKERS, {
+  // the street's own music: open fifths, slow, a little brighter than the room's
+  'bgm-street': () => pad([[F.D3, F.A3, F.E4], [F.G3, F.D4, F.B3], [F.E3, F.B3, F.G4], [F.A3, F.E4, F.C4]], [[1.2, F.A4], [2.9, F.D5], [6.4, F.B4], [9.8, F.E5], [12.6, F.G4], [16.2, F.D5]], 5),
+  // a winter wind: lower, with long gusts
+  'wind-winter': () =>
+    looped(10, (raw, len) => {
+      const r = noise(33)
+      let a = 0
+      let b = 0
+      for (let i = 0; i < raw.length; i++) {
+        a += (r() - a) * 0.08
+        b += (a - b) * 0.06
+        raw[i] = b * (3 + 2.2 * Math.sin((TAU * i) / len) ** 2 + 0.8 * Math.sin((TAU * 3 * i) / len))
+      }
+    }),
+  // far traffic, never stopping: a low hum
+  car: () =>
+    looped(8, (raw, len) => {
+      const r = noise(41)
+      let a = 0
+      for (let i = 0; i < raw.length; i++) {
+        a += (r() - a) * 0.015
+        raw[i] = a * 2.4 * (0.8 + 0.2 * Math.sin((TAU * 2 * i) / len))
+      }
+    }),
+  traffic: () => passing(3.2, 51, 0.05, 3.2), // one car going by out on the big road
+  chime() {
+    // the shop's door: ding-dong
+    return notes([[0, 1318], [0.32, 1047]], 1.6, 3)
+  },
+  bag: () => rustle(0.55, 0.65, 61, 0.4), // a plastic bag
+  voices: () => murmur(4.5, 71, 190, 1, 0.08), // two people talking, too far to hear what
+  playground: () => murmur(3.6, 81, 420, 1.6, 0.07), // children, far off
+  bird: () => {
+    const out = new Float32Array(Math.floor(0.7 * RATE))
+    for (const [at, f] of [[0, 3200], [0.16, 3600], [0.34, 3000]]) {
+      const from = Math.floor(at * RATE)
+      for (let i = 0; i < RATE * 0.1; i++) {
+        const t = i / RATE
+        out[from + i] += Math.sin(TAU * (f * t + 3000 * t * t)) * Math.sin((Math.PI * t) / 0.1) * 0.2
+      }
+    }
+    return out
+  },
+})
+
 export const TEMP_SOUNDS = Object.keys(MAKERS)
 
 export function tempBuffer(ac, name) {

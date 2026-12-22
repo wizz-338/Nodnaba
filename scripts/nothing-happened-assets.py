@@ -1160,3 +1160,9 @@ def main():
 
 if __name__ == '__main__':
     main()
+    # DEV 0.0.3: the neighbourhood, the people, and the clouds redrawn everywhere
+    import importlib.util
+    _s = importlib.util.spec_from_file_location('nh_street', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'nothing-happened-street.py'))
+    _m = importlib.util.module_from_spec(_s)
+    _s.loader.exec_module(_m)
+    _m.main()

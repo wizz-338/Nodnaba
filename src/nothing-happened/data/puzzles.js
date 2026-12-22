@@ -6,4 +6,6 @@ export const PUZZLES = {
   'memory-link': { episode: 1, title: '기억의 연결', text: '사진과 메모가 같은 날을 가리키고 있었다.' },
   box: { episode: 1, title: '오래된 보관함', text: '잊지 않으려고 고른 번호로 열었다.' },
   'going-out': { episode: 1, title: '외출', text: '열쇠를 찾아 집을 나섰다.' },
+  // DEV 0.0.3 (optional: the street goes on without it)
+  'yellow-umbrella': { episode: 2, title: '노란 우산', text: '할머니의 사진첩에서 비 오는 날 놀이터의 노란 우산을 찾았다.' },
 }

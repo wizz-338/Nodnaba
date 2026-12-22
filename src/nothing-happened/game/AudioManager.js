@@ -16,6 +16,12 @@ export default class AudioManager {
     this.wanted = [] // the loops that should be heard now
     this.held = false
     this.dead = false
+    this.fadeIn = 1.4 // seconds a place's loops take to come up, and to go
+  }
+
+  // how many loops are playing now (for the tests)
+  get playing() {
+    return [...this.loops.values()].filter(Boolean).length
   }
 
   unlock() {
@@ -68,20 +74,41 @@ export default class AudioManager {
     return this.dead ? null : tempBuffer(this.ac, name)
   }
 
-  start(buffer, spec) {
+  // fade: seconds to come up from silence (loops, so a place's sounds cross-fade)
+  // how: { gain (times the sound's own), pan (-1 left .. 1 right) }
+  start(buffer, spec, how = {}, fade = 0) {
     const source = this.ac.createBufferSource()
     const gain = this.ac.createGain()
     source.buffer = buffer
     source.loop = !!spec.loop
-    gain.gain.value = spec.gain
-    source.connect(gain).connect(this.bus[spec.bus])
+    const g = spec.gain * (how.gain ?? 1)
+    if (fade) {
+      gain.gain.setValueAtTime(0, this.ac.currentTime)
+      gain.gain.linearRampToValueAtTime(g, this.ac.currentTime + fade)
+    } else gain.gain.value = g
+    let out = gain
+    if (how.pan && this.ac.createStereoPanner) {
+      const pan = this.ac.createStereoPanner()
+      pan.pan.value = Math.max(-1, Math.min(1, how.pan))
+      gain.connect(pan)
+      out = pan
+    }
+    source.connect(gain)
+    out.connect(this.bus[spec.bus])
+    // a one-shot lets go of its nodes once it has played
+    if (!spec.loop) source.onended = () => {
+      source.disconnect()
+      gain.disconnect()
+      if (out !== gain) out.disconnect()
+    }
     source.start()
     return { source, gain }
   }
 
-  play(name) {
+  play(name, how) {
     if (!this.ac || this.held || !SOUNDS[name]) return
-    this.buffer(name).then((b) => b && !this.dead && !this.held && this.start(b, SOUNDS[name]))
+    if (how && !(how.gain > 0.01)) return // too far to hear
+    this.buffer(name).then((b) => b && !this.dead && !this.held && this.start(b, SOUNDS[name], how))
   }
 
   // exactly these loops play from now on
@@ -93,7 +120,7 @@ export default class AudioManager {
       if (this.loops.has(name) || !SOUNDS[name]) continue
       this.loops.set(name, null)
       this.buffer(name).then((b) => {
-        if (b && !this.dead && this.loops.get(name) === null) this.loops.set(name, this.start(b, SOUNDS[name]))
+        if (b && !this.dead && this.loops.get(name) === null) this.loops.set(name, this.start(b, SOUNDS[name], {}, this.fadeIn))
       })
     }
   }
@@ -104,8 +131,12 @@ export default class AudioManager {
     if (!l) return
     const t = this.ac.currentTime
     l.gain.gain.setValueAtTime(l.gain.gain.value, t)
-    l.gain.gain.linearRampToValueAtTime(0, t + 0.4)
-    l.source.stop(t + 0.45)
+    l.gain.gain.linearRampToValueAtTime(0, t + this.fadeIn)
+    l.source.stop(t + this.fadeIn + 0.05)
+    l.source.onended = () => {
+      l.source.disconnect()
+      l.gain.disconnect()
+    }
   }
 
   // paused: everything stops where it is

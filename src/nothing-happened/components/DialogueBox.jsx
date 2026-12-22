@@ -3,9 +3,17 @@ import { moveFocus } from './MenuList.jsx'
 
 export default function DialogueBox({ view, onAdvance, onChoose }) {
   const box = useRef(null)
+  const shown = useRef(0)
   useEffect(() => {
+    shown.current = performance.now()
     if (view.choices) box.current.querySelector('button')?.focus({ preventScroll: true })
   }, [view.choices])
+  // a key or a tap that was meant to read on must not pick an answer:
+  // nothing is taken in the first moment the answers are there
+  const pick = (e, id) => {
+    if (performance.now() - shown.current < 450) return
+    onChoose(id)
+  }
   return (
     <div className={`nh-talk nh-talk--${view.kind}`} role="dialog" aria-label="대화" ref={box} onPointerDown={view.choices ? undefined : onAdvance}>
       {view.speaker && <p className="nh-talk__who">{view.speaker}</p>}
@@ -20,7 +28,7 @@ export default function DialogueBox({ view, onAdvance, onChoose }) {
       {view.choices ? (
         <div className="nh-talk__choices" onKeyDown={(e) => moveFocus(e, box.current)}>
           {view.choices.map((c) => (
-            <button key={c.id} type="button" onClick={() => onChoose(c.id)}>
+            <button key={c.id} type="button" data-choice={c.id} onClick={(e) => pick(e, c.id)}>
               {c.text}
             </button>
           ))}

@@ -1,7 +1,10 @@
+import { ART_FOR } from '../data/art.js'
+import { ALBUMS } from '../data/albums.js'
 import { AUTOSAVE_SECONDS, START, VIEW } from '../data/gameConfig.js'
 import { MAPS } from '../data/maps.js'
 import BedroomScene from '../scenes/BedroomScene.js'
 import HallwayScene from '../scenes/HallwayScene.js'
+import NeighborhoodScene from '../scenes/NeighborhoodScene.js'
 import TitleScene from '../scenes/TitleScene.js'
 import { THREADS } from '../data/phone.js'
 import { clockLabel } from '../systems/TimeSystem.js'
@@ -11,13 +14,13 @@ import SaveManager from './SaveManager.js'
 import SceneManager from './SceneManager.js'
 import Story, { STORY_DATA } from './Story.js'
 
-export const SCENES = { title: TitleScene, bedroom: BedroomScene, hallway: HallwayScene }
+export const SCENES = { title: TitleScene, bedroom: BedroomScene, hallway: HallwayScene, neighborhood: NeighborhoodScene }
 
 const EMPTY_UI = {
-  mode: 'loading', // loading | title | intro | alarm | play | dialogue | cut (a moment without input)
+  mode: 'loading', // loading | title | intro | alarm | play | dialogue | cut (a moment without input) | gaze (at the sky)
   menu: null, // settings | confirm-new (title) · pause | pause-settings (in the game)
   // open panels, the top one last; only that one is shown:
-  //   phone | inventory | notebook | hint | inspect | lock | ending
+  //   phone | inventory | notebook | hint | inspect | lock | ending | album | notice
   stack: [],
   phone: false, // the phone is on top
   toasts: [], // small notes in the corner: { id, kind, text, until }
@@ -28,6 +31,7 @@ const EMPTY_UI = {
   prompt: null,
   intro: null,
   hint: null,
+  skip: false, // a moment that any key skips (the first look at the street)
 }
 
 // panels one opens from anywhere: they take each other's place
@@ -65,6 +69,7 @@ export default class GameEngine {
     }
     this.gesture = () => this.audio.unlock()
     this.hidden = () => {
+      this.input.clear()
       if (!this.doc.hidden) return
       this.pause()
       this.commit()
@@ -73,7 +78,7 @@ export default class GameEngine {
   }
 
   async start() {
-    await this.art.load()
+    await this.art.load(ART_FOR.title)
     if (this.dead || this.running) return
     this.running = true
     this.input.attach()
@@ -343,7 +348,8 @@ export default class GameEngine {
   }
 
   // to another place: the save already says so before the screen changes
-  travel({ scene, entry, light = false }) {
+  // dark: down the stairs, a little slower, footsteps in the dark
+  travel({ scene, entry, light = false, dark = false }) {
     if (this.scenes.busy) return
     const p = this.save.progress
     this.scenes.current.remember()
@@ -351,8 +357,50 @@ export default class GameEngine {
     p.player = { ...(MAPS[scene].entries[entry] || MAPS[scene].entries.start) }
     this.input.clear()
     this.setUI({ light, prompt: null })
-    this.scenes.go(scene, {}, light ? 2 : 1)
+    this.scenes.go(scene, {}, light ? 2 : dark ? 1.6 : 1)
+    if (dark) for (const at of [0.3, 0.62, 0.94, 1.26]) this.after(at, () => this.audio.play('footstep', { gain: 0.8 }))
     this.commit()
+  }
+
+  // ---- someone else's photos (data/albums.js), on their phone
+  openAlbum(owner) {
+    if (!ALBUMS[owner] || this.top?.type === 'album') return
+    this.audio.play('tap')
+    this.push({ type: 'album', id: owner, open: null, say: null, tries: 0 })
+  }
+
+  albumOpen(photo) {
+    const p = this.top
+    if (p?.type !== 'album') return
+    this.audio.play('tap')
+    this.replaceTop({ ...p, open: photo, say: null })
+  }
+
+  albumBack() {
+    const p = this.top
+    if (p?.type === 'album' && p.open) this.replaceTop({ ...p, open: null, say: null })
+  }
+
+  // "this one?": the right one ends it, any other is only "not that one"
+  albumPick(photo) {
+    const p = this.top
+    const album = ALBUMS[p?.id]
+    if (p?.type !== 'album' || !album) return
+    if (photo !== album.answer) {
+      const near = album.photos.find((x) => x.id === photo)?.near
+      this.audio.play('wrong')
+      this.replaceTop({ ...p, say: [album.wrong[0], near].filter(Boolean), tries: p.tries + 1 })
+      return
+    }
+    this.setStack(this.ui.stack.filter((x) => x.type !== 'album'))
+    const event = this.storyData.EVENTS[album.event]
+    this.story.run([{ solve: event.puzzle }, { event: [album.event, 'completed'] }, { talk: 'grandma-found', then: [{ memory: event.memory }] }])
+    const rec = this.save.progress.events[album.event]
+    if (rec) rec.tries = (rec.tries || 0) + p.tries + 1
+  }
+
+  gaze() {
+    this.scenes.current?.gaze?.()
   }
 
   // ---- the bag, the notebook, the locks

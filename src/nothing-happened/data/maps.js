@@ -14,6 +14,15 @@
 //   glow: { if, x, y, r }: warm light spreading from it.
 // entries: where one stands on coming in, by name. sounds: what is heard here.
 // arrive: [{ x, if?, do }]: happens once the person walks past x.
+// Since DEV 0.0.3 (outside):
+//   height, floorY: a map taller than the screen, and where the feet are
+//   camera: { y, deadZone, lookAhead, follow } (data/gameConfig.js CAMERA)
+//   scrollY on a layer: how much it moves up and down (default: as `scroll`)
+//   npcs: who is about (data/npcs.js); emitters: sounds with a place, heard
+//         louder nearer: { sound, x, range, every: [a, b] seconds }
+//   exits: ways on, some for later versions (to: null = not yet)
+//   outdoor: the light is the sky's (systems/AtmosphereSystem.js OutdoorAir)
+// `{era}` in a picture's name is the era the map is shown in.
 
 const OUT = { travel: { scene: 'hallway', entry: 'home', light: true } }
 // `state` stays (the door has been opened once); `now` is only while one walks through it
@@ -88,7 +97,7 @@ const HALLWAY = {
   bounds: { min: 40, max: 796 },
   window: { x: 452, y: 52, w: 181, h: 163 },
   spawn: { stand: 112 },
-  entries: { start: { x: 112, facing: 1 }, home: { x: 112, facing: 1 } },
+  entries: { start: { x: 112, facing: 1 }, home: { x: 112, facing: 1 }, stairs: { x: 762, facing: -1 } },
   sounds: ['bgm-bedroom', 'wind', 'birds', 'life', 'car'],
   lights: [{ x: 452, w: 87 }, { x: 546, w: 87 }],
   layers: [
@@ -102,19 +111,116 @@ const HALLWAY = {
     { id: 'home-door', art: 'objects/door', x: 50, y: 140, use: { at: 96, range: 46, label: '우리 집', promptY: 132, do: [{ sound: 'door' }, { travel: { scene: 'bedroom', entry: 'door' } }] } },
     { id: 'neighbour', art: 'objects/door-neighbour', x: 290, y: 140, use: { at: 336, range: 46, label: '이웃집', promptY: 132, do: [{ talk: 'neighbour' }] } },
     { id: 'window', use: { at: 542, range: 80, label: '창문', promptY: 170, do: [{ talk: 'hall-window' }] } },
-    { id: 'stairs', use: { at: 790, range: 34, label: '계단', promptY: 196, do: [{ talk: 'stairs', then: [{ panel: 'ending' }] }] } },
+    // DEV 0.0.3: the stairs go down to the street (they used to end episode 1 here)
+    {
+      id: 'stairs',
+      use: {
+        at: 790,
+        range: 34,
+        label: '계단 내려가기',
+        promptY: 196,
+        do: [
+          {
+            when: [
+              { if: { flag: 'street:been' }, do: [{ travel: { scene: 'neighborhood', entry: 'building', dark: true } }] },
+              { do: [{ flag: 'episode1:end' }, { flag: 'street:been' }, { talk: 'stairs', then: [{ travel: { scene: 'neighborhood', entry: 'building', dark: true } }] }] },
+            ],
+          },
+        ],
+      },
+    },
   ],
-  arrive: [{ x: 772, if: { not: { flag: 'episode1:end' } }, do: [{ flag: 'episode1:end' }, { talk: 'stairs', then: [{ panel: 'ending' }] }] }],
   eras: { 2026: {} },
 }
 
-export const MAPS = { bedroom: BEDROOM, hallway: HALLWAY }
+// ---- DEV 0.0.3: the street outside, 2026-12-18, a winter morning
+// The world is 2400 x 480; the screen sees 640 x 360 of it, from y 120 down
+// (from y 0 when looking up at the sky). Pictures: assets/temp/backgrounds/neighborhood-2026.
+const N = 'backgrounds/neighborhood-{era}/'
+const FLOOR = 446
+const look = (id) => [{ inspect: id }]
+
+const NEIGHBORHOOD = {
+  id: 'neighborhood', // the same place in every era: only `eras` differ
+  name: '동네 골목',
+  width: 2400,
+  height: 480,
+  floorY: FLOOR,
+  outdoor: true,
+  camera: { y: 120, top: -210, deadZone: 18, lookAhead: 40 },
+  bounds: { min: 64, max: 2350 },
+  spawn: { stand: 300 },
+  entries: { start: { x: 300, facing: 1 }, building: { x: 300, facing: 1 } },
+  sounds: ['bgm-street', 'wind-winter', 'car'],
+  emitters: [
+    { sound: 'chime', x: 1222, range: 300, every: [13, 25] }, // the shop's door
+    { sound: 'bag', x: 1300, range: 220, every: [17, 32] },
+    { sound: 'voices', x: 1180, range: 460, every: [9, 18] }, // grandma and the owner, chatting now and then
+    { sound: 'playground', x: 1790, range: 560, every: [8, 15] },
+    { sound: 'bird', x: 1560, range: 640, every: [5, 11] }, // the bare tree
+    { sound: 'bird', x: 260, range: 520, every: [9, 17] },
+    { sound: 'traffic', x: 2420, range: 1500, every: [6, 13] }, // the big road
+  ],
+  npcs: ['grandma', 'owner', 'worker', 'walker', 'child', 'guardian'],
+  exits: [
+    { id: 'building', x: 298, to: 'hallway' },
+    { id: 'alley', x: 556, to: null }, // the inner alley: a later version
+    { id: 'store', x: 1222, to: null }, // inside the shop: a later version
+    { id: 'bus', x: 2300, to: null }, // the bus: a later version
+  ],
+  layers: [
+    { id: 'sky', depth: 1, art: `${N}sky`, y: 0, scroll: 0 },
+    { id: 'clouds-far', depth: 2, art: `${N}clouds-far`, y: 24, scroll: 0.03, drift: -1.1, tile: true },
+    { id: 'clouds-near', depth: 3, art: `${N}clouds-near`, y: -28, scroll: 0.1, drift: -2.6, tile: true },
+    { id: 'mountains', depth: 4, art: `${N}mountains`, y: 168, scroll: 0.15, tile: true },
+    { id: 'far', depth: 5, art: `${N}far`, y: 242, scroll: 0.35, tile: true },
+    { id: 'villas', depth: 6, art: `${N}villas`, y: 190, scroll: 0.75 },
+    { id: 'street', depth: 7, art: `${N}street`, y: 0, scroll: 1 },
+    { id: 'foreground', depth: 9, art: `${N}foreground`, y: 352, scroll: 1.15, front: true },
+  ],
+  objects: [
+    { id: 'building', use: { at: 298, range: 32, label: '꽃잎빌라 입구', promptY: 352, do: [{ sound: 'door' }, { travel: { scene: 'hallway', entry: 'stairs' } }] } },
+    { id: 'mailbox', use: { at: 374, range: 18, label: '우편함', promptY: 360, do: look('mailbox') } },
+    { id: 'alley', use: { at: 556, range: 22, label: '안쪽 골목', promptY: 350, do: [{ talk: 'alley' }] } },
+    { id: 'pole-notice', use: { at: 610, range: 16, label: '전봇대 공고문', promptY: 316, do: look('pole-notice') } },
+    { id: 'laundry-sign', use: { at: 730, range: 30, label: '세탁소 간판', promptY: 290, do: look('laundry-sign') } },
+    { id: 'store-door', use: { at: 1224, range: 18, label: '편의점', promptY: 342, do: [{ sound: 'chime' }, { talk: 'store-door' }] } },
+    { id: 'boxes', use: { at: 1305, range: 18, label: '상자', promptY: 386, do: look('boxes') } },
+    { id: 'bicycle', art: 'objects/bicycle', x: 1410, y: FLOOR - 46, use: { at: 1442, range: 22, label: '자전거', promptY: 386, do: look('bicycle') } },
+    { id: 'pots', art: 'objects/pots', x: 1486, y: FLOOR - 42, use: { at: 1520, range: 20, label: '화분', promptY: 390, do: look('pots') } },
+    { id: 'bench', art: 'objects/bench', x: 1566, y: FLOOR - 34, use: { at: 1598, range: 20, label: '벤치', promptY: 398, do: look('bench') } },
+    { id: 'umbrella', art: 'objects/umbrella', x: 1634, y: FLOOR - 46, use: { at: 1644, range: 12, label: '두고 간 우산', promptY: 388, do: look('umbrella') } },
+    { id: 'sky', use: { at: 1690, range: 22, label: '하늘 보기', promptY: 330, do: [{ gaze: true }] } },
+    { id: 'swing', use: { at: 1900, range: 24, label: '그네', promptY: 360, do: look('swing') } },
+    { id: 'car', art: 'objects/car', x: 2016, y: FLOOR - 64, use: { at: 2090, range: 30, label: '주차된 차', promptY: 370, do: [{ talk: 'car' }] } },
+    { id: 'bus-sign', use: { at: 2300, range: 26, label: '버스정류장 표지판', promptY: 316, do: look('bus-sign') } },
+  ],
+  // toward the bus stop: the end of what this version has, never a forced stop
+  arrive: [{ x: 2262, if: { not: { flag: 'street:bus' } }, do: [{ flag: 'street:bus' }, { talk: 'bus-stop', then: [{ notice: 'dev-end' }] }] }],
+  // Only 2026 exists. 2029, 2033, 2037 and 2041 will be added here as
+  // { layers: {...}, objects: {...}, add: [...], npcs: [...] } with their own
+  // pictures (backgrounds/neighborhood-2033/...); data/events.js says what the
+  // morning of 2026 should change in them.
+  eras: { 2026: {} },
+}
+
+export const MAPS = { bedroom: BEDROOM, hallway: HALLWAY, neighborhood: NEIGHBORHOOD }
+export const ERAS = ['2026', '2029', '2033', '2037', '2041'] // planned; only 2026 has a map yet
 
 const override = (list, by = {}) =>
   list.filter((x) => by[x.id] !== null).map((x) => (by[x.id] ? { ...x, ...by[x.id] } : x))
 
+const inEra = (x, era) => (x.art?.includes('{era}') ? { ...x, art: x.art.replaceAll('{era}', era) } : x)
+
 // a map as it looks in one era (an unknown era looks like the base map)
 export function resolveMap(map, era) {
   const e = map.eras?.[era] || {}
-  return { ...map, ...(e.map || {}), era, layers: override(map.layers, e.layers), objects: [...override(map.objects, e.objects), ...(e.add || [])] }
+  return {
+    ...map,
+    ...(e.map || {}),
+    era,
+    layers: override(map.layers, e.layers).map((l) => inEra(l, era)),
+    objects: [...override(map.objects, e.objects), ...(e.add || [])].map((o) => inEra(o, era)),
+    npcs: e.npcs || map.npcs || [],
+  }
 }

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AUDIO_URLS, artUrl } from './assets/index.js'
+import Album from './components/Album.jsx'
 import { Notes, Tools } from './components/Hud.jsx'
 import DialogueBox from './components/DialogueBox.jsx'
 import EndingPanel from './components/EndingPanel.jsx'
@@ -9,8 +10,10 @@ import Inventory from './components/Inventory.jsx'
 import LockPanel from './components/LockPanel.jsx'
 import MainMenu from './components/MainMenu.jsx'
 import MemoryNotebook from './components/MemoryNotebook.jsx'
+import Notice from './components/Notice.jsx'
 import PauseMenu from './components/PauseMenu.jsx'
 import Smartphone from './components/Smartphone.jsx'
+import TouchControls, { TurnNotice, useTouch } from './components/TouchControls.jsx'
 import { TITLE_KO } from './data/gameConfig.js'
 import ArtStore from './game/ArtStore.js'
 import GameEngine from './game/GameEngine.js'
@@ -19,7 +22,8 @@ import './styles/game.css'
 import './styles/panels.css'
 
 // the panel on top of the engine's stack; the ones under it wait, unseen
-const PANELS = { inventory: Inventory, notebook: MemoryNotebook, hint: HintPanel, inspect: InspectionView, lock: LockPanel, ending: EndingPanel }
+const PANELS = { inventory: Inventory, notebook: MemoryNotebook, hint: HintPanel, inspect: InspectionView, lock: LockPanel, ending: EndingPanel, album: Album, notice: Notice }
+const STORY_MODES = ['play', 'dialogue', 'gaze', 'cut']
 
 export default function NothingHappened({ exitHref = '#/' }) {
   const stage = useRef(null)
@@ -28,6 +32,7 @@ export default function NothingHappened({ exitHref = '#/' }) {
   const prompt = useRef(null)
   const [engine, setEngine] = useState(null)
   const [ui, setUI] = useState({ mode: 'loading' })
+  const touch = useTouch()
 
   useEffect(() => {
     const game = new GameEngine({
@@ -74,11 +79,12 @@ export default function NothingHappened({ exitHref = '#/' }) {
   const story = engine?.story
   return (
     <div className="nh" aria-label={TITLE_KO}>
-      <div className="nh-stage" ref={stage} data-mode={mode} data-menu={menu || ''} data-phone={phone ? 'open' : ''} data-panel={top?.type || ''}>
+      <div className="nh-stage" ref={stage} data-mode={mode} data-menu={menu || ''} data-phone={phone ? 'open' : ''} data-panel={top?.type || ''} data-touch={touch ? 'on' : ''}>
         <canvas className="nh-canvas" ref={canvas} aria-hidden="true" />
 
         {ui.prompt && !menu && !top && (
-          <button type="button" className="nh-prompt" ref={prompt} tabIndex={-1} onClick={() => engine.press('interact')} data-target={ui.prompt.id}>
+          <button type="button" className={`nh-prompt nh-prompt--${ui.prompt.kind || 'thing'}`} ref={prompt} tabIndex={-1} onClick={() => engine.press('interact')} data-target={ui.prompt.id}>
+            {ui.prompt.name && <small>{ui.prompt.name}</small>}
             <kbd>E</kbd> {ui.prompt.label}
           </button>
         )}
@@ -100,6 +106,18 @@ export default function NothingHappened({ exitHref = '#/' }) {
           </div>
         )}
         {ui.toasts && <Notes ui={ui} />}
+        {mode === 'gaze' && (
+          <p className="nh-quiet" aria-live="polite">
+            <kbd>E</kbd> 돌아가기
+          </p>
+        )}
+        {ui.skip && mode !== 'dialogue' && (
+          <button type="button" className="nh-skip" tabIndex={-1} onClick={() => engine.press('interact')}>
+            <kbd>E</kbd> 건너뛰기
+          </button>
+        )}
+        {touch && engine && story && STORY_MODES.includes(mode) && !menu && !phone && !top && <TouchControls engine={engine} ui={ui} />}
+        {touch && <TurnNotice />}
 
         <div className={`nh-cover ${light ? 'nh-cover--light' : ''}`} ref={cover} aria-hidden="true" />
         {intro && (

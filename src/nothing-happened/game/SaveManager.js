@@ -23,6 +23,10 @@ export const newProgress = () => ({
   objects: {}, // thing -> { key: value }, e.g. door: { state: 'open' }
   locks: {}, // lock id -> { open, tries }
   hints: {}, // hint id -> levels seen
+  // since save version 3 (DEV 0.0.3):
+  npcs: {}, // person id -> { talked: times, last: script id }
+  events: {}, // event id -> { state, history, choice, solved, declined, era, place, npc } (data/events.js)
+  seen: {}, // close-up id -> times looked at
 })
 
 // from version n to n + 1, when the format changes: { 1: (doc) => ({ ...doc, version: 2 }) }
@@ -37,7 +41,13 @@ export const MIGRATIONS = {
     }
     return { ...doc, version: 2, progress: p }
   },
+  // DEV 0.0.2 -> 0.0.3: everything is kept; the street's records start empty.
+  // A save that ended episode 1 on the stairs simply goes on from the hallway.
+  2: (doc) => ({ ...doc, version: 3 }),
 }
+
+// the save as it was before an update changed its form, kept once per old version
+export const backupKey = (version) => `${SAVE_KEY}:backup-v${version}`
 
 // { id: value } with only the values that `ok` accepts
 const table = (o, ok, make = (v) => v) => Object.fromEntries(Object.entries(isObj(o) ? o : {}).filter(([, v]) => ok(v)).map(([k, v]) => [k, make(v)]))
@@ -67,6 +77,19 @@ function cleanProgress(p) {
     objects: table(p.objects, isObj, (v) => ({ ...v })),
     locks: table(p.locks, isObj, (v) => ({ open: v.open === true, tries: num(v.tries, 0) })),
     hints: table(p.hints, (v) => Number.isInteger(v) && v > 0),
+    npcs: table(p.npcs, isObj, (v) => ({ talked: Number.isInteger(v.talked) && v.talked > 0 ? v.talked : 0, last: text(v.last) ? v.last : null })),
+    events: table(p.events, (v) => isObj(v) && text(v.state), (v) => ({
+      state: v.state,
+      history: Array.isArray(v.history) ? v.history.filter((h) => isObj(h) && text(h.state)).map((h) => ({ state: h.state, when: text(h.when) ? h.when : '' })) : [],
+      choice: text(v.choice) ? v.choice : null,
+      solved: v.solved === true,
+      declined: v.declined === true,
+      era: text(v.era) ? v.era : null,
+      place: text(v.place) ? v.place : null,
+      npc: text(v.npc) ? v.npc : null,
+      tries: num(v.tries, 0),
+    })),
+    seen: table(p.seen, (v) => Number.isInteger(v) && v > 0),
   }
 }
 
@@ -76,7 +99,8 @@ export default class SaveManager {
     this.storage = storage // localStorage, or null where the browser refuses it
     this.audio = { ...AUDIO_DEFAULTS }
     this.progress = null
-    this.locked = false // a save from a newer version: left alone
+    this.locked = false // a save from a newer version, or one that could not be read up: left alone
+    this.problem = null // 'newer' | 'migration': why it is locked
     this.load()
   }
 
@@ -86,14 +110,32 @@ export default class SaveManager {
 
   load() {
     let doc
+    let raw = null
     try {
-      doc = JSON.parse(this.storage?.getItem(SAVE_KEY) || 'null')
+      raw = this.storage?.getItem(SAVE_KEY) || null
+      doc = JSON.parse(raw || 'null')
     } catch {
       return // unreadable: start clean
     }
     if (!isObj(doc)) return
-    while (doc.version < SAVE_VERSION && MIGRATIONS[doc.version]) doc = MIGRATIONS[doc.version](doc)
-    if (doc.version > SAVE_VERSION) this.locked = true
+    if (typeof doc.version === 'number' && doc.version < SAVE_VERSION) {
+      // the old one is copied aside first: if anything below goes wrong, it is still there
+      const copied = this.backup(doc.version, raw)
+      try {
+        while (doc.version < SAVE_VERSION && MIGRATIONS[doc.version]) doc = MIGRATIONS[doc.version](doc)
+        if (doc.version !== SAVE_VERSION) throw new Error(`no way from version ${doc.version}`)
+      } catch (err) {
+        console.warn('[nothing-happened] the save could not be brought up to date; a copy is kept', err)
+        this.problem = 'migration'
+        // without a copy, the original is not written over at all
+        if (!copied) this.locked = true
+        return
+      }
+    }
+    if (doc.version > SAVE_VERSION) {
+      this.locked = true
+      this.problem = 'newer'
+    }
     if (doc.version !== SAVE_VERSION) return
     const a = isObj(doc.settings?.audio) ? doc.settings.audio : {}
     for (const k of Object.keys(AUDIO_DEFAULTS)) this.audio[k] = unit(a[k], AUDIO_DEFAULTS[k])
@@ -111,6 +153,17 @@ export default class SaveManager {
       return true
     } catch {
       return false
+    }
+  }
+
+  // -> true when a copy is there
+  backup(version, raw) {
+    try {
+      if (!this.storage || !raw) return false
+      if (!this.storage.getItem(backupKey(version))) this.storage.setItem(backupKey(version), raw)
+      return this.storage.getItem(backupKey(version)) === raw || !!this.storage.getItem(backupKey(version))
+    } catch {
+      return false // no room for a copy
     }
   }
 
