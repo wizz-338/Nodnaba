@@ -22,6 +22,11 @@ const child = say('child', '아이')
 const guardian = say('guardian', '아이 엄마')
 
 const EVENT = 'event_grandmother_photo_2026'
+const RADIO_EV = 'event_radio_repair_2026'
+const LEDGER_EV = 'event_store_ledger_2026'
+const FIX = { id: 'fix', text: '제가 한번 볼까요?', do: [{ event: [RADIO_EV, 'accepted'] }, { flag: 'store:permission' }, { talk: 'owner-radio-yes' }] }
+const BUSY = { id: 'busy', text: '오늘은 좀 바빠서요.', do: [{ event: [RADIO_EV, 'declined'] }, { talk: 'owner-radio-busy' }] }
+const notEv = (id, states) => ({ not: { event: [id, states] } })
 const HELP = { id: 'help', text: '제가 한번 볼게요.', do: [{ event: [EVENT, 'accepted'] }, { talk: 'grandma-hints', then: [{ clue: 'grandma-photo' }, { album: 'grandma' }] }] }
 const NOT_NOW = { id: 'decline', text: '죄송해요. 지금 출근해야 해서요.', do: [{ event: [EVENT, 'declined'] }, { talk: 'grandma-declined' }] }
 
@@ -110,6 +115,92 @@ const STREET = {
   'child-again': child({ text: '고래가 아까보다 더 커졌어요.', act: 'look' }),
   'guardian-first': [...guardian('추운데 얘가 놀이터 가자고 해서요.', { text: '오 분만 있다가 가려고요.', act: 'look' })],
   'guardian-again': guardian({ text: '벌써 십 분째네요. 하하...', act: 'look' }),
+
+  // ---- DEV 0.0.4: the corner shop, EPISODE 03
+  'store-first': thought('따뜻하다. 난로 냄새가 난다.'),
+  'owner-radio-first': [
+    ...owner({ text: '어, 왔어?', act: 'idle' }),
+    ...owner({ text: '이게 어제까지만 해도 잘 나왔는데.', act: 'act' }, '아버지가 쓰던 건데 말이야.'),
+    { ...owner({ text: '이제 보내줄 때가 됐나 봐.', act: 'act' })[0], choices: [FIX, { id: 'old', text: '오래된 라디오네요.', next: 'owner-radio-old' }, BUSY] },
+  ],
+  'owner-radio-old': [
+    ...owner({ text: '응. 나보다 나이가 많을걸.', act: 'idle' }),
+    { ...owner('괜히 안 나오니까 서운하네. 별것도 아닌데.')[0], choices: [FIX, BUSY] },
+  ],
+  'owner-radio-yes': [
+    ...owner({ text: '진짜? 그럼 좀 봐 줄래?', act: 'idle' }),
+    ...owner('필요한 건 그냥 가져다 써.', '어차피 나도 한번 고쳐 보려고 했거든.'),
+    ...owner({ text: '건전지는 저기 진열대에 있고, 드라이버는 계산대 아래 공구함에 있어.', act: 'look' }),
+    me('뒤쪽부터 열어 봐야겠다.'),
+  ],
+  'owner-radio-busy': [...owner({ text: '그래, 그래. 출근해야지.', act: 'idle' }), ...owner({ text: '괜찮아. 어차피 오래된 거야.', act: 'act' })],
+  // talking to him again in the shop: what there is to talk about
+  'owner-store': [
+    { ...owner({ text: '음악 좋지? 아침이 좀 다르네.', act: 'idle', if: { event: [RADIO_EV, 'repaired'] } })[0] },
+    { ...owner({ text: '왜, 뭐 필요해?', act: 'idle', if: notEv(RADIO_EV, 'repaired') })[0] },
+    {
+      ...owner({ text: '천천히 둘러봐.', act: 'act' })[0],
+      choices: [
+        { id: 'radio-again', text: '라디오, 제가 한번 볼게요.', if: { event: [RADIO_EV, ['not_started', 'declined']] }, do: [{ event: [RADIO_EV, 'accepted'] }, { flag: 'store:permission' }, { talk: 'owner-radio-yes' }] },
+        { id: 'radio-how', text: '라디오 말인데요...', if: { event: [RADIO_EV, 'accepted'] }, do: [{ talk: 'owner-radio-help' }] },
+        { id: 'ledger', text: '장부는 왜 보고 계셨어요?', if: { event: [LEDGER_EV, 'not_started'] }, do: [{ event: [LEDGER_EV, 'asked'] }, { talk: 'owner-ledger-ask', then: [{ clue: 'ledger-gap' }] }] },
+        { id: 'photo', text: '벽에 걸린 사진은...', if: { all: [{ flag: 'store:photo-seen' }, { not: { memory: 'memory_fathers_things' } }] }, do: [{ talk: 'owner-photo', then: [{ memory: 'memory_fathers_things' }] }] },
+        { id: 'nothing', text: '아니에요, 그냥요.' },
+      ],
+    },
+  ],
+  'owner-radio-help': [
+    ...owner({ text: '드라이버랑 면봉은 계산대 아래 공구함에 있어. 행주는 난로 옆에.', act: 'look', if: notEv(RADIO_EV, 'repaired') }),
+    ...owner({ text: '건전지는 진열대 맨 아래 칸. 두 개 들어가.', act: 'idle', if: notEv(RADIO_EV, 'repaired') }),
+    ...owner({ text: '주파수는... 98 몇이었던 것 같은데. 벽에 붙은 안내표 보면 있을 거야.', act: 'act', if: { is: ['radio', 'contacts', 'clean'] } }),
+  ],
+  'owner-ledger-ask': [
+    ...owner({ text: '아, 이거? 어제 오후 정산이 오백 원이 안 맞아서.', act: 'act' }),
+    ...owner('우유 하나, 빵 두 개, 커피 하나였던 것 같은데.', { text: '영수증은 거기 있어. 내 눈이 문제지 뭐.', act: 'idle' }),
+    me('장부와 영수증, 가격표를 같이 보면 알 수 있을 것 같다.'),
+  ],
+  'owner-ledger-fixed': [
+    ...owner({ text: '어디 보자.', act: 'act' }),
+    ...owner({ text: '아이고, 내가 잘못 적었네.', act: 'idle' }, '이래서 눈이 침침하면 안 된다니까.'),
+    ...owner({ text: '허허.', act: 'talk' }),
+  ],
+  'owner-photo': [
+    ...owner({ text: '아, 그거? 우리 아버지야. 가게 처음 열던 날.', act: 'look' }),
+    ...owner('저 금전등록기도, 벽시계도 다 아버지가 쓰던 거야.', { text: '버리라는 사람도 많은데, 아직 잘 되니까.', act: 'act' }),
+    ...owner({ text: '...라디오도 그렇고.', act: 'idle' }),
+  ],
+  'owner-radio-fixed': [
+    ...owner({ text: '어.', act: 'look' }),
+    ...owner({ text: '나온다.', act: 'look' }),
+    { kind: 'silence', text: '……', pause: 1.8, npc: 'owner', act: 'look' },
+    ...owner({ text: '이 노래도 아직 나오네.', act: 'idle' }),
+    ...owner('아버지가 아침마다 이걸 틀어 놓으셨거든.', '그땐 시끄럽다고 꺼 달라고 했는데.', { text: '요즘은 조용하면 좀 이상하더라고.', act: 'act' }),
+    {
+      ...owner({ text: '덕분에 좀 더 쓰겠네.', act: 'idle' })[0],
+      choices: [
+        { id: 'useful', text: '아직 쓸 만하네요.', do: [{ talk: 'owner-fixed-useful' }] },
+        { id: 'long', text: '오래 쓰셨나 봐요.', do: [{ talk: 'owner-fixed-long' }] },
+        { id: 'listen', text: '(잠시 함께 음악을 듣는다.)', do: [{ record: [RADIO_EV, 'listened', true] }, { talk: 'owner-fixed-listen', then: [{ memory: 'memory_short_morning' }] }] },
+      ],
+    },
+  ],
+  'owner-fixed-useful': owner({ text: '그치? 옛날 물건이 튼튼해. 사람보다 낫다니까.', act: 'idle' }),
+  'owner-fixed-long': owner({ text: '아버지가 쓰시다가 나한테 왔으니까... 한 삼십 년?', act: 'act' }, '고장 나면 또 고치면 되지 뭐.'),
+  'owner-fixed-listen': [
+    { kind: 'silence', text: '……', pause: 3, npc: 'owner', act: 'look' },
+    ...owner({ text: '...좋다.', act: 'look' }),
+    me('노래 한 곡이 끝날 때까지, 둘 다 아무 말도 하지 않았다.'),
+  ],
+  'owner-bye-fixed': [...owner({ text: '고마워. 조심해서 가.', act: 'idle' }), ...owner({ text: '장부도 고마웠어.', act: 'act', if: { event: [LEDGER_EV, 'completed'] } })],
+  'owner-bye': [...owner({ text: '그래, 늦겠다. 얼른 가 봐.', act: 'idle' }), ...owner({ text: '장부도 고마웠어.', act: 'act', if: { event: [LEDGER_EV, 'completed'] } })],
+  'owner-outside-radio': owner({ text: '가게 안에서 노래 들리지? 덕분이야.', act: 'act' }),
+  'store-shelf-ask': thought('가게 물건이다. 사장님께 먼저 여쭤보자.'),
+  'store-clock': thought('벽시계가 4분쯤 빠르다. 일부러 그렇게 둔 건지도 모른다.'),
+  'store-heater': thought('작은 전기난로. 가까이 서 있으니 무릎이 따뜻하다.'),
+  'store-register': thought('버튼을 누르면 철컥 소리가 날 것 같은 금전등록기. 아직 쓰고 있는 걸까.'),
+  'store-window': thought('창밖으로 아까 걷던 골목이 보인다. 안에서 보니 조금 달라 보인다.'),
+  'store-fridge': thought('냉장고가 웅웅 소리를 낸다. 우유가 앞줄에 가지런하다.'),
+  'store-calendar': thought('12월 달력. 18일에 동그라미가 쳐져 있고 ‘물건 들어오는 날’이라고 적혀 있다.'),
 }
 
 export const DIALOGUE = {

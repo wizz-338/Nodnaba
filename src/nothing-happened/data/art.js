@@ -3,6 +3,7 @@
 // into this size. (Files: assets/index.js, how to replace one: README.md)
 const s = (w, h) => ({ w, h })
 const STREET_OBJECTS = ['objects/bench', 'objects/bicycle', 'objects/pots', 'objects/umbrella', 'objects/car']
+const STORE_OBJECTS = ['objects/radio', 'objects/radio-on']
 
 export const ART = {
   'backgrounds/title/sky': s(640, 360),
@@ -59,6 +60,12 @@ export const ART = {
   'characters/walker': s(384, 480),
   'characters/child': s(384, 480),
   'characters/guardian': s(384, 480),
+  // DEV 0.0.4: the corner shop (the street's sky shows through its window)
+  'backgrounds/store-2026/room': s(960, 360),
+  'backgrounds/store-2026/outside': s(300, 200),
+  'backgrounds/store-2026/counter': s(256, 80),
+  'objects/radio': s(44, 34),
+  'objects/radio-on': s(44, 34),
 }
 
 // what each place needs drawn, so only that is loaded before going there
@@ -66,7 +73,8 @@ export const ART = {
 const prefix = (...p) => Object.keys(ART).filter((k) => p.some((x) => k.startsWith(x)))
 export const ART_FOR = {
   title: prefix('backgrounds/title/', 'objects/title-'),
-  bedroom: prefix('backgrounds/bedroom-2026/', 'objects/', 'characters/protagonist').filter((k) => !STREET_OBJECTS.includes(k)),
+  bedroom: prefix('backgrounds/bedroom-2026/', 'objects/', 'characters/protagonist').filter((k) => !STREET_OBJECTS.includes(k) && !STORE_OBJECTS.includes(k)),
   hallway: prefix('backgrounds/bedroom-2026/', 'backgrounds/hallway-2026/', 'objects/door', 'characters/protagonist'),
   neighborhood: [...prefix('backgrounds/neighborhood-2026/', 'characters/'), ...STREET_OBJECTS],
+  convenience_store: [...prefix('backgrounds/store-2026/', 'objects/radio', 'characters/owner', 'characters/protagonist'), 'backgrounds/neighborhood-2026/sky'],
 }

@@ -1166,3 +1166,8 @@ if __name__ == '__main__':
     _m = importlib.util.module_from_spec(_s)
     _s.loader.exec_module(_m)
     _m.main()
+    # DEV 0.0.4: the corner shop
+    _s = importlib.util.spec_from_file_location('nh_store', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'nothing-happened-store.py'))
+    _m = importlib.util.module_from_spec(_s)
+    _s.loader.exec_module(_m)
+    _m.main()

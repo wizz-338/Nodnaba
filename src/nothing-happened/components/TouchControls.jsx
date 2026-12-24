@@ -75,6 +75,9 @@ export default function TouchControls({ engine, ui }) {
         <Tap engine={engine} action="notebook" label="수첩">수첩</Tap>
         <Tap engine={engine} action="hint" label="힌트">힌트</Tap>
         <Tap engine={engine} action="pause" label="메뉴">메뉴</Tap>
+        {!talking && ui.prompt?.more && (
+          <Tap engine={engine} action="next" label="다른 대상">Q</Tap>
+        )}
         <Tap engine={engine} action={talking ? 'advance' : 'interact'} label={talking ? '다음' : '상호작용'}>
           {talking ? '다음' : 'E'}
         </Tap>

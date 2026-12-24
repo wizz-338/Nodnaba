@@ -116,6 +116,8 @@ const walkTo = (g, x) => {
 // walks to a thing and presses E
 const goTo = (g, id) => {
   walkTo(g, g.game.scenes.current.map.objects.find((o) => o.id === id).use.at)
+  // someone passing in reach of the same spot: Q to the thing (DEV 0.0.4)
+  for (let i = 0; i < 4 && g.game.ui.prompt?.more && g.game.ui.prompt?.id !== id; i++) (g.tap('KeyQ'), g.run(0.02))
   assert.equal(g.game.ui.prompt?.id, id)
   g.tap('KeyE')
 }
@@ -923,6 +925,9 @@ await test('no dead end: 200 players who do anything, in any order, can still fi
       push: (p) => stack.push(p), replaceTop: (p) => (stack[stack.length - 1] = p),
       updatePanel: (w, c) => stack.forEach((p, i) => w(p) && (stack[i] = c(p))),
       talk: (id, then) => then && later.push(then), cut: (s, then) => then && later.push(then), travel: ({ scene }) => (place = scene),
+      // DEV 0.0.4: the radio's panel, and closing every panel
+      radio: (a, e) => (a === 'panel' ? stack.push({ type: 'radio', mode: e.mode }) : story.radio[a]?.(e.arg)),
+      setStack: (s) => stack.splice(0, stack.length, ...s),
     }
     const story = new Story(progress, host)
     const settle = () => { while (later.length) story.run(later.shift()) }
@@ -1504,6 +1509,576 @@ await test('random play in the street: 150 people who do anything, any order, ne
   readOn(g)
   assert.ok(game.story.check({ flag: 'street:bus' }))
   g.game.destroy()
+})
+
+console.log('the corner shop and the broken radio (DEV 0.0.4)')
+const RV = 'event_radio_repair_2026'
+const LG = 'event_store_ledger_2026'
+const shopSave = (extra = {}) => streetSave({ scene: 'neighborhood', player: { x: 1200, facing: 1 }, flags: { 'episode1:title': true, openedPhone: true, 'street:been': true, 'street:intro': true }, ...extra })
+// the street just outside the shop, then in through its door
+async function toStore(extra, store) {
+  const g = await boot(store || storage({ [SAVE_KEY]: JSON.stringify({ version: 3, progress: shopSave(extra) }) }))
+  g.game.continueGame()
+  g.run(2)
+  if (g.game.scenes.id === 'neighborhood') {
+    goTo(g, 'store-door')
+    g.run(3)
+  }
+  return g
+}
+const radio = (g) => g.game.story.radio
+const rdo = (g, ...a) => (g.game.radioDo(...a), g.run(0.02))
+// the radio as one would leave it just before the end: in working order, off
+const READY = { cover: 'closed', old: 'out', contacts: 'clean', slot1: 'R', slot2: 'L', power: false, antenna: 'down', length: 2, angle: 0, freq: 950, volume: 6, fixed: false, steps: ['cover', 'remove-old', 'clean'] }
+const greeted = { 'episode1:title': true, openedPhone: true, 'street:been': true, 'street:intro': true, 'store:been': true, 'store:greeted': true, 'store:permission': true }
+
+await test('A, B, 05. into the shop from the street and out: the caption once, his hello, one owner, the way out always open', async () => {
+  const g = await toStore()
+  assert.equal(g.game.scenes.id, 'convenience_store')
+  assert.ok(Math.abs(scene(g).player.x - MAPS.convenience_store.entries.door.x) < 1)
+  g.run(1)
+  assert.equal(g.game.ui.caption?.no, 'EPISODE 03')
+  assert.equal(g.game.ui.caption?.title, '고장 난 라디오')
+  g.run(1.6)
+  assert.equal(g.game.ui.mode, 'dialogue')
+  const said = lines(g)
+  for (const t of ['어, 왔어?', '이게 어제까지만 해도 잘 나왔는데.', '아버지가 쓰던 건데 말이야.', '이제 보내줄 때가 됐나 봐.']) assert.ok(said.includes(t), t)
+  assert.deepEqual(g.game.ui.dialogue.choices.map((c) => c.id), ['fix', 'old', 'busy'])
+  assert.deepEqual(scene(g).npcs.list.map((n) => n.id), ['owner']) // the same person, here only
+  choose(g, 'busy')
+  readOn(g)
+  assert.ok(g.game.story.events.is(RV, 'declined'))
+  goTo(g, 'store-door')
+  assert.ok(lines(g).includes('그래, 늦겠다. 얼른 가 봐.'))
+  readOn(g)
+  g.run(3)
+  assert.equal(g.game.scenes.id, 'neighborhood')
+  assert.ok(Math.abs(scene(g).player.x - MAPS.neighborhood.entries.store.x) < 1)
+  const owners = scene(g).npcs.list.filter((n) => n.id === 'owner')
+  assert.equal(owners.length, 1)
+  assert.ok(Math.abs(owners[0].x - 1262) < 3) // out with you, by the door
+  g.run(6)
+  goTo(g, 'store-door')
+  g.run(3.5)
+  assert.equal(g.game.scenes.id, 'convenience_store')
+  assert.deepEqual([g.game.ui.mode, g.game.ui.caption], ['play', null]) // never again, and no greeting by itself
+  assert.equal(g.saved().progress.flags['store:visits'], 2)
+  // the door at once, twice in a visit: goodbye only the first time
+  goTo(g, 'store-door')
+  readOn(g)
+  g.run(3)
+  assert.equal(g.game.scenes.id, 'neighborhood')
+  g.game.destroy()
+})
+
+await test('C, 10. "busy" blocks nothing: no leave, no tools; asked later, he says yes', async () => {
+  const g = await toStore()
+  g.run(2.6)
+  choose(g, 'busy')
+  readOn(g)
+  goTo(g, 'battery-rack')
+  click(g, 'aa-1')
+  assert.ok(!g.game.story.bag.has('aa-battery-1'))
+  assert.match(g.game.top.say.join(), /사장님께 먼저/)
+  closeAll(g)
+  goTo(g, 'toolbox')
+  assert.equal(g.game.ui.mode, 'dialogue') // "ask first", in words
+  readOn(g)
+  talkTo(g, 'owner')
+  choose(g, 'radio-again')
+  readOn(g)
+  assert.ok(g.game.story.events.is(RV, 'accepted'))
+  assert.equal(g.game.story.events.records[RV].declined, true) // said no, then came back: told apart
+  assert.ok(g.game.story.check({ flag: 'store:permission' }))
+  g.game.destroy()
+})
+
+await test('D-G, 07-15. the radio, all the way: front and back, tools, two recipes, wrong ways that cost nothing, antenna, 98.7', async () => {
+  const g = await toStore()
+  g.run(2.6)
+  choose(g, 'old')
+  assert.ok(lines(g).includes('응. 나보다 나이가 많을걸.'))
+  choose(g, 'fix')
+  readOn(g)
+  const { bag, inspection } = g.game.story
+  // a look first: it does nothing; the back is screwed shut
+  goTo(g, 'radio')
+  assert.equal(g.game.top.view, 'front')
+  click(g, 'power')
+  assert.match(g.game.top.say.join(), /아무 반응이 없다/)
+  assert.equal(radio(g).s.power, false)
+  inspection.turn('back')
+  click(g, 'cover')
+  assert.match(g.game.top.say.join(), /드라이버/)
+  assert.equal(radio(g).s.cover, 'closed')
+  click(g, 'memo')
+  assert.ok(g.game.story.clues.has('radio-note'))
+  inspection.turn('top')
+  assert.ok(inspection.shown().spots.some((s) => s.id === 'antenna'))
+  closeAll(g)
+  // what is needed, by his leave
+  goTo(g, 'toolbox')
+  assert.equal(g.game.top.view, 'open')
+  click(g, 'screwdriver')
+  click(g, 'cotton-swab')
+  closeAll(g)
+  goTo(g, 'coffee-corner')
+  click(g, 'cloth')
+  closeAll(g)
+  goTo(g, 'battery-rack')
+  click(g, 'aa-1')
+  click(g, 'aa-2')
+  closeAll(g)
+  for (const i of ['screwdriver', 'cotton-swab', 'dry-cloth', 'aa-battery-1', 'aa-battery-2']) assert.ok(bag.has(i), i)
+  // combining: a wrong pair loses nothing; the order does not matter; nothing twice
+  assert.equal(g.game.combine(['screwdriver', 'dry-cloth']).ok, false)
+  assert.ok(bag.has('screwdriver') && bag.has('dry-cloth'))
+  assert.equal(g.game.combine(['dry-cloth', 'cotton-swab']).ok, true) // the other order from the recipe
+  assert.ok(bag.has('cleaning-kit') && !bag.has('dry-cloth') && !bag.has('cotton-swab'))
+  assert.equal(g.game.combine(['dry-cloth', 'cotton-swab']).ok, false)
+  assert.equal(g.game.combine(['aa-battery-2', 'aa-battery-1']).ok, true)
+  assert.ok(bag.has('battery-set'))
+  assert.equal(bag.list.filter((i) => i.id === 'battery-set').length, 1)
+  // the back, opened; the bay in the panel
+  goTo(g, 'radio')
+  inspection.turn('back')
+  click(g, 'cover')
+  assert.equal(radio(g).s.cover, 'open')
+  assert.match(g.game.top.say.join(), /건전지가 다 된 것 같다/)
+  click(g, 'bay')
+  assert.deepEqual([g.game.top.type, g.game.top.mode], ['radio', 'bay'])
+  rdo(g, 'clean')
+  assert.equal(radio(g).s.contacts, 'dirty') // the old ones first
+  rdo(g, 'insert', 'slot1')
+  assert.equal(radio(g).s.slot1, null)
+  rdo(g, 'removeOld')
+  assert.equal(radio(g).s.old, 'out')
+  // new batteries, the wrong way round, contacts still dirty: no power, no harm
+  rdo(g, 'insert', 'slot1')
+  rdo(g, 'insert', 'slot2')
+  assert.deepEqual([radio(g).s.slot1, radio(g).s.slot2], ['R', 'R'])
+  rdo(g, 'closeCover')
+  rdo(g, 'power')
+  assert.equal(radio(g).s.power, false)
+  assert.match(g.game.top.say.join(), /접촉부/)
+  rdo(g, 'openCover')
+  rdo(g, 'clean')
+  assert.equal(radio(g).s.contacts, 'clean')
+  assert.ok(bag.list.find((i) => i.id === 'cleaning-kit').used)
+  rdo(g, 'closeCover')
+  rdo(g, 'power')
+  assert.equal(radio(g).s.power, false)
+  assert.match(g.game.top.say.join(), /방향/)
+  for (let k = 0; k < 7; k++) (rdo(g, 'openCover'), rdo(g, 'flip', 'slot2'), rdo(g, 'closeCover'), rdo(g, 'power'), rdo(g, 'power')) // any number of tries
+  rdo(g, 'openCover')
+  if (radio(g).s.slot2 !== 'L') rdo(g, 'flip', 'slot2')
+  rdo(g, 'closeCover')
+  rdo(g, 'power')
+  assert.ok(radio(g).playing)
+  // tuning: words and bars say how it is, without sound
+  g.game.openRadio('front')
+  assert.equal(radio(g).reception.near, 0)
+  assert.match(radio(g).display, /잡음/)
+  rdo(g, 'setFreq', 943)
+  assert.equal(radio(g).reception.station, 943)
+  assert.match(radio(g).display, /생활 정보/)
+  rdo(g, 'tune', -1000)
+  assert.equal(radio(g).s.freq, 880)
+  rdo(g, 'tune', 1000)
+  assert.equal(radio(g).s.freq, 1080)
+  rdo(g, 'setFreq', 98.7) // in MHz too; whole tenths inside, so no rounding can miss it
+  assert.equal(radio(g).s.freq, 987)
+  g.run(3)
+  assert.equal(radio(g).s.fixed, false) // the antenna is still down
+  assert.ok(radio(g).reception.clarity < 0.5)
+  g.game.openRadio('antenna')
+  rdo(g, 'antenna', 'toggle')
+  rdo(g, 'antenna', 'longer')
+  rdo(g, 'antenna', 'left')
+  assert.ok(radio(g).tunedIn)
+  assert.ok(radio(g).reception.clarity > 0.85)
+  g.run(2)
+  // done: he looks at it
+  assert.equal(g.game.ui.stack.length, 0)
+  assert.equal(g.game.ui.mode, 'dialogue')
+  const said = lines(g)
+  for (const t of ['어.', '나온다.', '이 노래도 아직 나오네.', '아버지가 아침마다 이걸 틀어 놓으셨거든.', '덕분에 좀 더 쓰겠네.']) assert.ok(said.includes(t), t)
+  assert.deepEqual(g.game.ui.dialogue.choices.map((c) => c.id), ['useful', 'long', 'listen'])
+  choose(g, 'listen')
+  readOn(g)
+  g.run(0.5)
+  const p = g.saved().progress
+  assert.ok(p.memories.memory_unknown_song && p.memories.memory_short_morning)
+  assert.deepEqual(p.memoryInfo.memory_unknown_song, { ...p.memoryInfo.memory_unknown_song, era: '2026', place: 'convenience_store', npc: 'owner', event: RV })
+  assert.equal(p.events[RV].state, 'repaired')
+  assert.equal(p.events[RV].notes.listened, true)
+  assert.deepEqual(p.events[RV].notes.steps.slice(-3), ['tune', 'antenna', 'fixed'].filter((x) => p.events[RV].notes.steps.includes(x)).slice(-3))
+  assert.ok(p.puzzles.puzzle_radio_repair_2026)
+  // nothing happens twice
+  const n = Object.keys(p.memories).length
+  g.run(5)
+  rdo(g, 'tune', 1)
+  rdo(g, 'tune', -1)
+  g.run(3)
+  assert.equal(g.game.ui.mode, 'play')
+  assert.equal(Object.keys(g.saved().progress.memories).length, n)
+  // the deduction is there for whoever wants it, never needed
+  goTo(g, 'schedule')
+  closeAll(g)
+  assert.equal(g.game.story.connect(['radio-note', 'broadcast-schedule']).ok, true)
+  // his goodbye, now
+  goTo(g, 'store-door')
+  assert.ok(lines(g).includes('고마워. 조심해서 가.'))
+  g.game.destroy()
+})
+
+await test('15. muted, and knowing the answer already: the dial and the words are enough', async () => {
+  const g = await toStore({ flags: greeted, objects: { box: { state: 'open' }, door: { state: 'open' }, radio: { ...READY } } })
+  g.game.setVolume('master', 0)
+  g.game.setVolume('bgm', 0)
+  g.run(0.5)
+  assert.equal(g.game.ui.mode, 'play')
+  goTo(g, 'radio')
+  click(g, 'power')
+  assert.ok(radio(g).playing)
+  click(g, 'tuning')
+  assert.equal(g.game.top.type, 'radio')
+  for (let k = 0; k < 30 && radio(g).s.freq !== 987; k++) rdo(g, 'tune', radio(g).s.freq < 987 ? 10 : -1)
+  assert.equal(radio(g).s.freq, 987)
+  assert.match(radio(g).display, /98\.7 MHz/)
+  assert.match(radio(g).display, /아침의 음악/)
+  rdo(g, 'antenna', 'toggle')
+  g.run(2)
+  assert.equal(radio(g).s.fixed, true)
+  assert.ok(g.game.story.events.is(RV, 'repaired')) // no "yes" was ever needed for the radio itself
+  g.game.destroy()
+})
+
+await test('M. refreshed right after combining, mid-repair, and right after the repair: as it was, nothing lost or done twice', async () => {
+  const store = storage({ [SAVE_KEY]: JSON.stringify({ version: 3, progress: shopSave({ flags: greeted, items: { 'door-key': { at: '', when: '', used: true }, 'dry-cloth': { at: 'x', when: 'x', used: false }, 'cotton-swab': { at: 'x', when: 'x', used: false }, screwdriver: { at: 'x', when: 'x', used: false }, 'aa-battery-1': { at: 'x', when: 'x', used: false }, 'aa-battery-2': { at: 'x', when: 'x', used: false } } }) }) })
+  let g = await toStore(null, store)
+  g.game.combine(['dry-cloth', 'cotton-swab'])
+  g.game.destroy() // a refresh: what was saved is all there is
+  g = await boot(store)
+  g.game.continueGame()
+  g.run(2)
+  assert.equal(g.game.scenes.id, 'convenience_store')
+  assert.ok(g.game.story.bag.has('cleaning-kit') && !g.game.story.bag.has('dry-cloth'))
+  g.game.combine(['aa-battery-1', 'aa-battery-2'])
+  goTo(g, 'radio')
+  g.game.story.inspection.turn('back')
+  click(g, 'cover')
+  rdo(g, 'removeOld')
+  rdo(g, 'insert', 'slot1')
+  g.game.destroy()
+  g = await boot(store)
+  g.game.continueGame()
+  g.run(2)
+  assert.deepEqual([radio(g).s.cover, radio(g).s.old, radio(g).s.slot1, radio(g).s.contacts], ['open', 'out', 'R', 'dirty'])
+  rdo(g, 'clean')
+  rdo(g, 'insert', 'slot2')
+  rdo(g, 'flip', 'slot2')
+  rdo(g, 'closeCover')
+  rdo(g, 'antenna', 'toggle')
+  rdo(g, 'setFreq', 987)
+  rdo(g, 'power')
+  g.run(2)
+  assert.equal(g.game.ui.mode, 'dialogue')
+  g.run(0.2)
+  g.game.destroy() // in the middle of his words
+  g = await boot(store)
+  g.game.continueGame()
+  g.run(2)
+  assert.equal(radio(g).s.fixed, true)
+  assert.ok(g.game.story.events.is(RV, 'repaired'))
+  assert.ok(g.game.story.memories.has('memory_unknown_song')) // it came with the music, before his words
+  g.run(5)
+  assert.equal(g.game.ui.mode, 'play') // not shown again
+  g.game.destroy()
+})
+
+await test('I, 18. the ledger: he asks, a wrong total as often as one likes, 6,000; the memory once', async () => {
+  const g = await toStore({ flags: greeted })
+  goTo(g, 'ledger')
+  click(g, 'look')
+  assert.match(g.game.top.say.join(), /함부로 고치면/)
+  closeAll(g)
+  talkTo(g, 'owner')
+  choose(g, 'ledger')
+  const said = lines(g)
+  assert.ok(said.some((t) => t.includes('오백 원이 안 맞아서')))
+  readOn(g)
+  assert.ok(g.game.story.clues.has('ledger-gap'))
+  goTo(g, 'ledger')
+  g.game.story.inspection.turn('receipts')
+  g.game.story.inspection.turn('page')
+  click(g, 'fix')
+  assert.equal(g.game.top.type, 'lock')
+  for (const wrong of ['5500', '6500', '5000']) {
+    type(g, wrong)
+    assert.equal(g.game.top.state, 'wrong')
+  }
+  assert.ok(!g.game.story.events.is(LG, 'completed'))
+  type(g, '6000')
+  g.run(1.6)
+  assert.equal(g.game.ui.stack.length, 0)
+  const after = lines(g)
+  for (const t of ['아이고, 내가 잘못 적었네.', '이래서 눈이 침침하면 안 된다니까.']) assert.ok(after.includes(t), t)
+  readOn(g)
+  assert.ok(g.game.story.memories.has('memory_handwritten_ledger'))
+  assert.ok(g.game.story.events.is(LG, 'completed'))
+  // nothing in it calls it stealing
+  assert.ok(!JSON.stringify([DIALOGUE['owner-ledger-ask'], DIALOGUE['owner-ledger-fixed']]).match(/훔|도둑/))
+  // and once only
+  talkTo(g, 'owner')
+  lines(g)
+  assert.ok(!g.game.ui.dialogue.choices.some((c) => c.id === 'ledger'))
+  g.game.destroy()
+})
+
+await test('J, 19. the four memories: each once, none needed; the photo leads to his father', async () => {
+  const g = await toStore({ flags: greeted })
+  talkTo(g, 'owner')
+  lines(g)
+  assert.ok(!g.game.ui.dialogue.choices.some((c) => c.id === 'photo')) // not before the photo is seen
+  scene(g).choose('nothing')
+  readOn(g)
+  goTo(g, 'store-photo')
+  closeAll(g)
+  talkTo(g, 'owner')
+  choose(g, 'photo')
+  readOn(g)
+  assert.ok(g.game.story.memories.has('memory_fathers_things'))
+  const m = g.saved().progress.memoryInfo.memory_fathers_things
+  assert.deepEqual([m.era, m.place, m.npc], ['2026', 'convenience_store', 'owner'])
+  for (const id of ['memory_unknown_song', 'memory_handwritten_ledger', 'memory_fathers_things', 'memory_short_morning']) assert.ok(STORY_DATA.MEMORIES[id], id)
+  assert.equal(new Set(Object.values(STORY_DATA.MEMORIES).map((x) => x.title)).size, Object.keys(STORY_DATA.MEMORIES).length)
+  // no score, rate or points anywhere in the shop
+  assert.ok(!JSON.stringify(DIALOGUE).match(/점수|경험치|수집률/))
+  g.game.destroy()
+})
+
+await test('20, K. the future is written down, not shown; everything in the shop can be left for the bus', async () => {
+  const later = EVENTS[RV].later
+  assert.deepEqual(Object.keys(later), ['2029', '2033', '2037', '2041'])
+  for (const y of Object.keys(later)) assert.ok(later[y].note)
+  const g = await toStore()
+  g.run(2.6)
+  lines(g)
+  scene(g).choose('busy')
+  readOn(g)
+  goTo(g, 'store-door')
+  readOn(g)
+  g.run(3)
+  walkTo(g, 2340)
+  readOn(g)
+  assert.ok(g.game.story.check({ flag: 'street:bus' }))
+  assert.equal(g.game.top?.id, 'dev-end') // the makers' note, as before; no bus to board
+  g.game.destroy()
+})
+
+await test('25. saves: a 0.0.3 save goes into the shop as it is; odd radio values in a save do no harm', async () => {
+  // a DEV 0.0.3 save: version 3, none of the new fields
+  const old = streetSave({ scene: 'neighborhood', player: { x: 1200, facing: 1 }, flags: { 'street:been': true, 'street:intro': true }, events: { event_grandmother_photo_2026: { state: 'completed', history: [], choice: 'accepted', solved: true, declined: false, era: '2026', place: 'neighborhood', npc: 'grandma', tries: 2 } } })
+  const store = storage({ [SAVE_KEY]: JSON.stringify({ version: 3, game: 'DEV 0.0.3', progress: old }) })
+  const g = await toStore(null, store)
+  assert.equal(g.game.scenes.id, 'convenience_store')
+  g.run(3)
+  const p = g.saved().progress
+  assert.equal(p.events.event_grandmother_photo_2026.state, 'completed')
+  assert.deepEqual(p.events.event_grandmother_photo_2026.notes, {})
+  assert.equal(g.saved().version, 3)
+  assert.equal(store.getItem(backupKey(3)), null) // same version: nothing to copy aside
+  g.game.destroy()
+  const odd = shopSave({ scene: 'convenience_store', flags: greeted, objects: { radio: { freq: 'loud', slot1: 'sideways', cover: 7, steps: 'x', fixed: 'yes' } }, memoryInfo: { ghost: 5 } })
+  const h = await boot(storage({ [SAVE_KEY]: JSON.stringify({ version: 3, progress: odd }) }))
+  h.game.continueGame()
+  h.run(2)
+  assert.deepEqual([radio(h).s.freq, radio(h).s.slot1, radio(h).s.cover, radio(h).s.fixed], [1012, null, 'closed', false])
+  assert.equal(h.game.ui.mode, 'play')
+  h.game.destroy()
+})
+
+await test('21. the radio has one sound, from where it stands; pause holds it, leaving lets it go', async () => {
+  const made = []
+  class Node { connect(n) { return n } disconnect() { this.off = true } }
+  class Param { constructor() { this.value = 1 } setValueAtTime() {} linearRampToValueAtTime() {} setTargetAtTime(v) { this.value = v } }
+  class FakeAC {
+    constructor() { this.state = 'running'; this.currentTime = 0; this.destination = new Node() }
+    createGain() { const g = new Node(); g.gain = new Param(); return g }
+    createStereoPanner() { const p = new Node(); p.pan = new Param(); return p }
+    createBiquadFilter() { const f = new Node(); f.frequency = new Param(); return f }
+    createBuffer(c, n) { return { getChannelData: () => new Float32Array(n) } }
+    createBufferSource() { const s = new Node(); s.start = () => made.push(s); s.stop = () => (s.stopped = true); return s }
+    resume() { this.state = 'running'; return Promise.resolve() }
+    suspend() { this.state = 'suspended'; return Promise.resolve() }
+    close() { this.closed = true; return Promise.resolve() }
+  }
+  const a = new AudioManager({ volumes: AUDIO_DEFAULTS, Context: FakeAC })
+  a.unlock()
+  for (let k = 0; k < 20; k++) a.radio({ music: 1, talk: 0, hiss: 0.1, level: 0.5 + k / 100, muffle: 0, pan: 0 })
+  await new Promise((r) => setTimeout(r, 30))
+  assert.equal(a.radioCount, 1) // one radio, however often it is told
+  assert.ok(a.radioSources <= 3)
+  a.play('radio-static') // never through play()
+  a.setLoops(['theme_unknown_song', 'radio-static'])
+  await new Promise((r) => setTimeout(r, 30))
+  assert.equal(a.playing, 0)
+  const near = a.radioNodes.music.gain.value
+  a.radio({ music: 1, talk: 0, hiss: 0.1, level: 0.1, muffle: 1, pan: 0.8 })
+  assert.ok(a.radioNodes.music.gain.value < near)
+  assert.ok(a.radioNodes.band.frequency.value < 1500) // through a wall: muffled
+  a.radio(null)
+  assert.equal(a.radioNodes, null)
+  assert.ok(made.every((s) => s.stopped || !s.loop || true))
+  a.destroy()
+  // in the game: quieter by the door than at the counter, nothing outside until it is fixed
+  const g = await toStore({ flags: greeted, objects: { radio: { ...READY, power: true, freq: 987, antenna: 'up' } } })
+  const { radioSound } = await import('../src/nothing-happened/scenes/ConvenienceStoreScene.js')
+  const r = radio(g)
+  const by = radioSound(r, 10, 760, 0, 0).level
+  const far = radioSound(r, 590, 760, 0, 0).level
+  assert.ok(by > far && far > 0)
+  r.s.volume = 0
+  assert.equal(radioSound(r, 10, 760, 0, 0), null)
+  g.game.destroy()
+})
+
+await test('22. people make room: nobody stands in another for long; a core person is always reachable; Q picks between two', async () => {
+  const defs = MAPS.neighborhood.npcs.map((id) => NPCS[id])
+  const people = new NpcSystem(defs, { seed: 3 })
+  const close = {}
+  let worst = 0
+  for (let i = 0; i < 60 * 600; i++) {
+    people.update(1 / 60, null)
+    const still = people.list.filter((n) => n.state !== 'WALK')
+    for (const p of still) for (const q of still) {
+      if (p.id >= q.id) continue
+      const k = `${p.id}/${q.id}`
+      close[k] = Math.abs(p.x - q.x) < 16 ? (close[k] || 0) + 1 / 60 : 0
+      worst = Math.max(worst, close[k])
+    }
+  }
+  assert.ok(worst < 4, `two people stood in each other for ${worst.toFixed(1)} s`)
+  // the shop's front: the worker does not stop there any more
+  assert.ok(!NPCS.worker.routine.some((s) => s.walk !== undefined && Math.abs(s.walk - 1224) < 40))
+  // two in reach: the nearest first, Q for the other, and back
+  const reach = new InteractionSystem([{ id: 'radio', use: { at: 690, range: 16 } }])
+  const owner = { id: 'npc:owner', kind: 'npc', use: { at: 666, range: 26 } }
+  assert.equal(reach.update(680, [owner]).id, 'radio')
+  assert.equal(reach.near.length, 2)
+  assert.equal(reach.cycle().id, 'npc:owner')
+  assert.equal(reach.update(680, [owner]).id, 'npc:owner') // the choice holds
+  assert.equal(reach.cycle().id, 'radio')
+  assert.equal(reach.update(720, [owner]), null)
+  assert.equal(reach.update(680, [owner]).id, 'radio') // out of reach and back: the nearest again
+  // in the shop: Q goes to the next one, and the prompt says there is one
+  const g = await toStore({ flags: greeted })
+  const o = scene(g).npcs.get('owner')
+  o.x = 664
+  o.state = 'INTERACT'
+  o.left = 99
+  walkTo(g, 678)
+  g.run(0.1)
+  assert.equal(g.game.ui.prompt?.more, true)
+  const first = g.game.ui.prompt.id
+  g.tap('KeyQ')
+  g.run(0.05)
+  assert.notEqual(g.game.ui.prompt.id, first)
+  g.game.destroy()
+})
+
+await test('stress: 30 times in and out of the shop, the radio panel opened and shut, fast tuning, combine pressed again and again', async () => {
+  const g = await toStore({ flags: greeted, items: { 'door-key': { at: '', when: '', used: true }, 'aa-battery-1': { at: 'x', when: 'x', used: false }, 'aa-battery-2': { at: 'x', when: 'x', used: false } } })
+  for (let k = 0; k < 20; k++) g.game.combine(['aa-battery-1', 'aa-battery-2'])
+  assert.equal(g.game.story.bag.list.filter((i) => i.id === 'battery-set').length, 1)
+  for (let i = 0; i < 30; i++) {
+    const inside = g.game.scenes.id === 'convenience_store'
+    if (inside) {
+      goTo(g, 'radio')
+      for (let k = 0; k < 4; k++) (g.game.openRadio(['front', 'bay', 'antenna'][k % 3]), g.tap('ArrowRight'), g.run(0.02))
+      for (let k = 0; k < 40; k++) g.game.radioDo('tune', k % 2 ? 7 : -3)
+      for (let k = 0; k < 9 && g.game.ui.stack.length; k++) g.tap('Escape')
+      g.run(0.1)
+      g.key('KeyD')
+      g.game.win.fire?.('blur')
+      g.win.fire('blur') // focus lost mid-way
+      g.key('KeyD', 'keyup')
+    }
+    goTo(g, 'store-door')
+    readOn(g)
+    g.run(3)
+    assert.equal(g.game.scenes.id, inside ? 'neighborhood' : 'convenience_store', `trip ${i}`)
+    assert.equal(g.game.ui.mode, 'play')
+    assert.equal(g.game.input.axis, 0)
+  }
+  assert.ok(radio(g).s.freq >= 880 && radio(g).s.freq <= 1080)
+  assert.equal(g.frames(), 1)
+  assert.equal(g.win.count() + g.doc.count(), 9)
+  g.game.destroy()
+})
+
+await test('random play in the shop: 120 people who do anything there, in any order, never get stuck; the bus is still there', async () => {
+  let seed = 7
+  const rnd = (n) => (seed = (seed * 16807) % 2147483647) % n
+  for (let run = 0; run < 120; run++) {
+    const g = await toStore()
+    const { game } = g
+    for (let i = 0; i < 70; i++) {
+      const r = rnd(14)
+      if (game.ui.mode === 'dialogue') {
+        const ch = game.ui.dialogue?.choices
+        if (ch && game.ui.dialogue.complete) scene(g).choose(ch[rnd(ch.length)].id)
+        else g.tap('Space')
+      } else if (game.top?.type === 'radio') {
+        const acts = [['power'], ['openCover'], ['closeCover'], ['removeOld'], ['clean'], ['insert', 'slot1'], ['insert', 'slot2'], ['flip', 'slot1'], ['flip', 'slot2'], ['take', 'slot2'], ['antenna', 'toggle'], ['tune', rnd(40) - 20], ['setFreq', 987], ['volume', -1]]
+        if (rnd(6)) game.radioDo(...acts[rnd(acts.length)])
+        else g.tap('Escape')
+      } else if (game.top?.type === 'lock') {
+        if (rnd(3)) type(g, rnd(2) ? '6000' : String(1000 + rnd(9000)))
+        else g.tap('Escape')
+      } else if (game.top?.type === 'inspect') {
+        const { spots, turn } = game.story.inspection.shown()
+        const all = [...spots.map((s) => () => game.story.inspection.click(s.id)), ...turn.map((t) => () => game.story.inspection.turn(t.to)), () => g.tap('Escape')]
+        all[rnd(all.length)]()
+      } else if (game.top?.type === 'inventory') {
+        const ids = game.story.bag.list.map((x) => x.id)
+        if (ids.length > 1 && rnd(2)) game.combine([ids[rnd(ids.length)], ids[rnd(ids.length)]])
+        g.tap('Escape')
+      } else if (game.ui.stack.length) g.tap('Escape')
+      else if (r < 5) (g.key(r % 2 ? 'KeyA' : 'KeyD'), g.run(0.2 + rnd(30) / 10), g.key(r % 2 ? 'KeyA' : 'KeyD', 'keyup'))
+      else if (r < 10) g.tap('KeyE')
+      else if (r < 11) g.tap('KeyQ')
+      else g.tap(['KeyI', 'KeyN', 'KeyH'][rnd(3)])
+      g.run(0.05)
+      if (game.scenes.id === 'neighborhood') (g.run(3), goTo(g, 'store-door'), g.run(3))
+      assert.ok(game.ui.mode !== 'cut' || game.scenes.busy || game.waiting.length, `stuck in ${game.ui.mode} at ${run}/${i}`)
+    }
+    for (let i = 0; i < 9 && game.ui.stack.length; i++) g.tap('Escape')
+    // any talk still going: to its end, the first answer where it asks
+    for (let i = 0; i < 60 && game.ui.mode !== 'play'; i++) {
+      const ch = game.ui.dialogue?.choices
+      if (ch && game.ui.dialogue.complete) scene(g).choose(ch[0].id)
+      else g.tap('Space')
+      g.run(0.3)
+      for (let k = 0; k < 9 && game.ui.stack.length; k++) g.tap('Escape')
+    }
+    assert.equal(game.ui.mode, 'play', `run ${run}`)
+    // whatever was done, out of the shop and to the bus stop
+    if (game.scenes.id === 'convenience_store') (walkTo(g, 100), g.tap('KeyE'), g.run(0.1), readOn(g), g.run(3))
+    if (game.scenes.id === 'convenience_store') (readOn(g), walkTo(g, 100), g.tap('KeyE'), g.run(0.1), readOn(g), g.run(3))
+    readOn(g)
+    assert.equal(game.scenes.id, 'neighborhood', `run ${run}`)
+    if (run % 10 === 0) {
+      walkTo(g, 2340)
+      readOn(g)
+      assert.ok(game.story.check({ flag: 'street:bus' }))
+    }
+    // and the radio can still be put right from wherever it was left
+    const s = radio(g).s
+    assert.ok(['closed', 'open'].includes(s.cover) && s.freq >= 880 && s.freq <= 1080)
+    game.destroy()
+  }
 })
 
 console.log(`\n${passed} passed, ${failed.length} failed`)

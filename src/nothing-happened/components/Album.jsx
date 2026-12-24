@@ -37,7 +37,7 @@ export default function Album({ engine, panel }) {
           <ul className="nh-album__grid">
             {album.photos.map((p) => (
               <li key={p.id}>
-                <button type="button" data-photo={p.id} onClick={() => engine.albumOpen(p.id)} aria-label={`${p.date}. ${p.alt}`}>
+                <button type="button" data-photo={p.id} onClick={() => engine.albumOpen(p.id)} aria-label={`${p.date} ${p.alt}`}>
                   <img src={artUrl(p.art)} alt="" draggable="false" />
                 </button>
               </li>

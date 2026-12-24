@@ -30,8 +30,21 @@ export const SOUNDS = {
   voices: { bus: 'ambient', gain: 0.5 },
   playground: { bus: 'ambient', gain: 0.45 },
   bird: { bus: 'ambient', gain: 0.35 },
+  // DEV 0.0.4: the corner shop
+  fridge: { bus: 'ambient', loop: true, gain: 0.22 },
+  heater: { bus: 'ambient', loop: true, gain: 0.16 },
+  'clock-store': { bus: 'ambient', loop: true, gain: 0.2 },
+  goods: { bus: 'ambient', gain: 0.4 },
+  // the radio: one channel only, played by AudioManager.radio(), never by play()
+  'radio-static': { bus: 'ambient', loop: true, gain: 0.5, radio: true },
+  'radio-talk': { bus: 'bgm', loop: true, gain: 0.5, radio: true },
+  // 이름 모를 노래 / A Song Without a Name: an original piece made for this game
+  // (scripts/nothing-happened-music.py renders it, assets/temp/audio/). The radio's
+  // sound (narrow band, static) is made live, so the clean recording stays apart.
+  theme_unknown_song: { bus: 'bgm', loop: true, gain: 0.8, radio: true },
 }
 
-// Every sound used now is TEMPORARY: made in game/tempSounds.js, no files, no
-// licence to record. An outside file added to assets/audio/ must have its
+// Every sound used now is TEMPORARY: made in game/tempSounds.js, or (the song)
+// rendered by the game's own script into assets/temp/audio/; nothing recorded,
+// nothing from outside, so no licence to record. An outside file added to assets/audio/ must have its
 // source and licence written in assets/audio/LICENSES.md.

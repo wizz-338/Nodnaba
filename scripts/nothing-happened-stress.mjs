@@ -2,6 +2,10 @@
 // on a slow CPU, slow pictures, rapid panels, keys right after the drawer,
 // refresh + continue, and by touch. Records what E actually opened each time,
 // so a flaky failure can be told apart from a real one.
+// DEV 0.0.4: the runs marked `shop` do the corner shop instead: in and out of
+// it many times, the radio repaired with its panel opened and shut over and
+// over, fast tuning, combine pressed again and again, focus lost on the way,
+// refresh in the middle, by touch too.
 //
 //   npm run build && npm run test:nothing:stress [folder for failure screenshots]
 //   RUNS='[{"name":"cpu6","cpu":6}]' npm run test:nothing:stress   (choose the runs)
@@ -48,6 +52,9 @@ const RUNS = JSON.parse(process.env.RUNS || 'null') || [
   { name: 'rapid-panels', rapid: true }, { name: 'keys-after-drawer', mash: true },
   { name: 'refresh-continue', reload: true }, { name: 'everything', cpu: 4, slow: 800, rapid: true, mash: true, reload: true },
   { name: 'touch', touch: true }, { name: 'touch-cpu4', touch: true, cpu: 4 },
+  { name: 'shop-plain', shop: true }, { name: 'shop-trips', shop: true, trips: 32 }, { name: 'shop-cpu4', shop: true, cpu: 4 },
+  { name: 'shop-slow-pictures', shop: true, slow: 1500 }, { name: 'shop-refresh', shop: true, reload: true },
+  { name: 'shop-everything', shop: true, cpu: 4, slow: 800, rapid: true, reload: true }, { name: 'shop-touch', shop: true, touch: true },
 ]
 const results = []
 for (const run of RUNS) {
@@ -83,7 +90,9 @@ for (const run of RUNS) {
     const key = dir === 'right' ? 'd' : 'a'
     if (run.touch) await hold(dir, true)
     else await p.keyboard.down(key)
-    await p.waitForSelector(`.nh-prompt[data-target="${id}"]`, { timeout: 40000 })
+    // polled, not waitForSelector: a prompt that is up for a fraction of a second (a
+    // narrow spot, walked past) was missed by it in the shop
+    for (const t0 = Date.now(); (await prompt()) !== id; await p.waitForTimeout(25)) if (Date.now() - t0 > 40000) throw new Error(`walked past ${id}`)
     if (run.touch) await hold(dir, false)
     else await p.keyboard.up(key)
     await p.waitForTimeout(350)
@@ -95,6 +104,8 @@ for (const run of RUNS) {
         await p.waitForTimeout(120)
       }
     }
+    // someone else in reach of the same spot (DEV 0.0.4): Q to the thing
+    for (let i = 0; i < 4 && (await prompt()) !== id && (await p.locator('.nh-prompt em').count()); i++) (await press('q', '[data-touch="next"]'), await p.waitForTimeout(120))
     const before = await prompt()
     await press('e', '[data-touch="interact"]')
     await p.waitForTimeout(250)
@@ -102,7 +113,149 @@ for (const run of RUNS) {
     if (before !== id) log.wrongOpen.push({ wanted: id, promptAtE: before, opened })
     return opened
   }
+
+  // ---- DEV 0.0.4: the corner shop
+  const talkThrough = async (choice) => {
+    for (let i = 0; i < 60; i++) {
+      if (choice && (await p.locator(`[data-choice="${choice}"]`).count())) {
+        await p.waitForTimeout(500)
+        await tap(`[data-choice="${choice}"]`)
+        choice = null
+        await p.waitForTimeout(300)
+        continue
+      }
+      if (await p.locator('[data-choice]').count()) {
+        await p.waitForTimeout(500)
+        await tap('[data-choice]')
+        await p.waitForTimeout(300)
+        continue
+      }
+      if (!(await p.locator('.nh-talk').count())) {
+        await p.waitForTimeout(400)
+        if (!(await p.locator('.nh-talk').count())) return
+      }
+      if (run.touch) await p.tap('.nh-talk__text')
+      else await p.keyboard.press('Space')
+      await p.waitForTimeout(300)
+    }
+  }
+  const scene = () => p.evaluate((k) => JSON.parse(localStorage.getItem(k)).progress.scene, KEY)
+  const playing = () => p.waitForSelector('.nh-stage[data-mode="play"]', { timeout: 30000 })
+  const leave = async () => {
+    await stand('store-door', 'left')
+    await talkThrough()
+    await p.waitForFunction((k) => JSON.parse(localStorage.getItem(k)).progress.scene === 'neighborhood', KEY, { timeout: 30000 })
+    await p.waitForFunction(() => Number(document.querySelector('.nh-cover').style.opacity) === 0)
+  }
+  const enter = async () => {
+    for (let i = 0; i < 5 && (await prompt()) !== 'store-door'; i++) (await press('q', '[data-touch="next"]'), await p.waitForTimeout(150))
+    await press('e', '[data-touch="interact"]')
+    await p.waitForFunction((k) => JSON.parse(localStorage.getItem(k)).progress.scene === 'convenience_store', KEY, { timeout: 30000 })
+    await p.waitForFunction(() => Number(document.querySelector('.nh-cover').style.opacity) === 0)
+  }
+  async function shop() {
+    const prog = { scene: 'neighborhood', era: '2026', player: { x: 1224, facing: -1 }, stage: 'free', flags: { 'street:intro': true, 'street:been': true, 'episode1:title': true, openedPhone: true }, time: { minutes: 430, light: 20 }, puzzles: { 'going-out': 'x' }, items: { 'door-key': { at: '', when: '', used: true } } }
+    await p.goto(`${SITE}?r=${run.name}#/game/nothing-happened`)
+    await p.waitForSelector('.nh-stage[data-mode="title"]', { timeout: 60000 })
+    await p.evaluate(([k, v]) => localStorage.setItem(k, JSON.stringify({ version: 3, progress: v })), [KEY, prog])
+    await p.reload()
+    await p.waitForSelector('.nh-stage[data-mode="title"]', { timeout: 60000 })
+    await tap('text=이어하기')
+    await playing()
+    await enter()
+    await p.waitForSelector('.nh-stage[data-mode="dialogue"]', { timeout: 20000 })
+    await talkThrough('fix')
+    await playing()
+    if (run.trips) {
+      for (let t = 0; t < run.trips; t++) {
+        if ((await scene()) === 'convenience_store') await leave()
+        else await enter()
+        await playing()
+      }
+      if ((await scene()) !== 'convenience_store') await enter()
+    }
+    for (const [id, dir, spots] of [['battery-rack', 'right', ['aa-1', 'aa-2']], ['toolbox', 'right', ['screwdriver', 'cotton-swab']], ['coffee-corner', 'right', ['cloth']]]) {
+      if ((await stand(id, dir)) !== id) throw new Error(`E at ${id}`)
+      for (const s of spots) await tap(`[data-spot="${s}"]`)
+      await closeAll()
+    }
+    // combine, pressed again and again
+    await press('i', '[data-touch="inventory"]')
+    for (const [a, b] of [['dry-cloth', 'cotton-swab'], ['aa-battery-1', 'aa-battery-2']]) {
+      // (the bag opens with the last item chosen: a second tap would let it go)
+      if ((await p.locator(`[data-item="${a}"]`).getAttribute('aria-pressed')) !== 'true') await tap(`[data-item="${a}"]`)
+      await tap('[data-do="pick-mix"]')
+      await tap(`[data-item="${b}"]`)
+      const mix = p.locator('[data-do="mix"]')
+      for (let k = 0; k < 6 && (await mix.count()); k++) await mix.click({ timeout: 2000 }).catch(() => {})
+    }
+    await closeAll()
+    const items = Object.keys((await p.evaluate((k) => JSON.parse(localStorage.getItem(k)), KEY)).progress.items)
+    if (!items.includes('cleaning-kit') || !items.includes('battery-set')) throw new Error(`combining: ${items}`)
+    if (run.reload) {
+      await p.reload()
+      await p.waitForSelector('.nh-stage[data-mode="title"]', { timeout: 60000 })
+      await tap('text=이어하기')
+      await playing()
+    }
+    if ((await stand('radio', 'left')) !== 'radio') throw new Error('E at the radio')
+    await tap('[data-turn="back"]')
+    await tap('[data-spot="cover"]')
+    await tap('[data-spot="bay"]')
+    await p.waitForSelector('.nh-radio')
+    // the panel opened and shut, over and over
+    for (let k = 0; k < (run.rapid ? 12 : 5); k++) {
+      await closeTop()
+      if (!(await p.locator('.nh-stage[data-panel="inspect"]').count())) await stand('radio', 'left')
+      if (!(await p.locator('[data-view="back"]').count())) await tap('[data-turn="back"]')
+      await tap('[data-spot="bay"]')
+      await p.waitForSelector('.nh-radio')
+    }
+    for (const sel of ['[data-do="removeOld"]', '[data-do="clean"]', '[data-slot="slot1"] [data-do="insert"]', '[data-slot="slot2"] [data-do="insert"]', '[data-slot="slot2"] [data-do="flip"]', '[data-do="closeCover"]']) await tap(sel)
+    if (run.reload) {
+      await p.reload() // in the middle of the repair
+      await p.waitForSelector('.nh-stage[data-mode="title"]', { timeout: 60000 })
+      await tap('text=이어하기')
+      await playing()
+      if ((await stand('radio', 'left')) !== 'radio') throw new Error('E at the radio after the refresh')
+      await tap('[data-spot="tuning"]')
+      await p.waitForSelector('.nh-radio')
+    }
+    // focus lost in the middle
+    await p.evaluate(() => dispatchEvent(new Event('blur')))
+    await tap('[data-mode="antenna"]')
+    await tap('[data-do="antenna"]')
+    await tap('[data-mode="front"]')
+    await tap('[data-do="power"]')
+    await p.waitForSelector('.nh-radio[data-playing="yes"]', { timeout: 10000 })
+    // fast tuning, all over the dial, then to 98.7
+    if (!run.touch) for (let k = 0; k < 120; k++) await p.keyboard.press(k % 3 ? 'ArrowRight' : 'Shift+ArrowLeft')
+    else for (let k = 0; k < 30; k++) await p.tap(`[data-tune="${k % 2 ? 10 : -1}"]`)
+    const freq = async () => Number((await p.locator('.nh-radio__freq').getAttribute('data-freq')) || 0)
+    for (let k = 0; k < 200 && (await p.locator('.nh-radio').count()) && (await freq()) !== 987; k++) {
+      const f = await freq()
+      const step = Math.abs(f - 987) >= 10 ? 10 : 1
+      await tap(`[data-tune="${f > 987 ? -step : step}"]`)
+    }
+    await p.waitForSelector('.nh-stage[data-mode="dialogue"]', { timeout: 15000 })
+    await talkThrough('listen')
+    await playing()
+    const done = (await p.evaluate((k) => JSON.parse(localStorage.getItem(k)), KEY)).progress
+    if (done.events.event_radio_repair_2026?.state !== 'repaired') throw new Error('not repaired')
+    // nothing stuck: standing still after a lost focus, the person does not walk on
+    await p.evaluate(() => dispatchEvent(new Event('blur')))
+    const x0 = await p.evaluate(() => document.querySelector('.nh-prompt')?.dataset.target || '')
+    await p.waitForTimeout(1200)
+    const x1 = await p.evaluate(() => document.querySelector('.nh-prompt')?.dataset.target || '')
+    if (x0 !== x1) throw new Error('kept walking after the focus was lost')
+    await leave()
+    log.done = true
+  }
   try {
+    if (run.shop) {
+      await shop()
+      throw null // done: the escape room is not this run's
+    }
     await p.goto(`${SITE}?r=${run.name}#/game/nothing-happened`)
     await p.waitForSelector('.nh-stage[data-mode="title"]', { timeout: 60000 })
     await p.evaluate((k) => localStorage.removeItem(k), KEY)
@@ -176,9 +329,13 @@ for (const run of RUNS) {
     await p.waitForFunction((k) => JSON.parse(localStorage.getItem(k)).progress.scene === 'hallway', KEY, { timeout: 30000 })
     log.done = true
   } catch (e) {
+    if (e === null) {
+      /* a shop run, finished */
+    } else {
     log.failure = e.message.split('\n')[0]
     log.where = await p.evaluate(() => ({ mode: document.querySelector('.nh-stage')?.dataset.mode, panel: document.querySelector('.nh-stage')?.dataset.panel, inspect: document.querySelector('[data-inspect]')?.dataset.inspect, view: document.querySelector('[data-view]')?.dataset.view, prompt: document.querySelector('.nh-prompt')?.dataset.target })).catch(() => null)
     if (shots) await p.screenshot({ path: join(shots, `stress-${run.name}.png`) }).catch(() => {})
+    }
   }
   log.ms = Date.now() - t0
   results.push(log)
@@ -186,7 +343,7 @@ for (const run of RUNS) {
   await ctx.close()
 }
 console.log(`${results.filter((r) => r.done).length} passed, ${results.filter((r) => !r.done).length} failed`)
-console.log(`done ${results.filter((r) => r.done).length}/${results.length}, drawer shown ${results.filter((r) => r.drawerShown).length}/${results.length}, E opened something else ${results.reduce((n, r) => n + r.wrongOpen.length, 0)} times, page errors ${results.reduce((n, r) => n + r.errors.length, 0)}`)
+console.log(`done ${results.filter((r) => r.done).length}/${results.length}, drawer shown ${results.filter((r) => r.drawerShown).length}/${RUNS.filter((r) => !r.shop).length} escape-room runs, shop runs done ${results.filter((r, i) => RUNS[i].shop && r.done).length}/${RUNS.filter((r) => r.shop).length}, E opened something else ${results.reduce((n, r) => n + r.wrongOpen.length, 0)} times, page errors ${results.reduce((n, r) => n + r.errors.length, 0)}`)
 await browser.close()
 server.close()
 process.exit(results.every((r) => r.done) ? 0 : 1)

@@ -7,4 +7,8 @@ export const CLUES = {
   'box-number': { title: '보관함 비밀번호에 관한 메모', text: '스케치북 마지막 장에 보관함 번호는 내 생일이라고 적어 두었다.' },
   // DEV 0.0.3
   'grandma-photo': { title: '할머니가 찾는 사진', text: '손녀의 사진. 비가 오던 날, 노란 우산을 들고, 놀이터에서 찍었다고 한다.', image: 'album/yellow-umbrella' },
+  // DEV 0.0.4: the shop
+  'radio-note': { title: '라디오 뒤의 메모', text: '“아침마다 듣던 그 방송. 뉴스가 끝나면 나오는 노래.”', image: 'inspect/radio-back' },
+  'broadcast-schedule': { title: '오래된 방송 안내표', text: '91.5 아침 뉴스 07:00, 94.3 생활 정보 07:30, 98.7 아침의 음악 07:40 (뉴스 다음), 103.1 교통 안내 08:00.', image: 'inspect/schedule' },
+  'ledger-gap': { title: '맞지 않는 장부', text: '어제 오후 장부에는 5,500원. 사장님은 우유 하나, 빵 둘, 커피 하나였다고 기억한다.', image: 'inspect/ledger' },
 }

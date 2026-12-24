@@ -20,17 +20,18 @@ export default function LockPanel({ engine, panel }) {
   // clicking a key must not take the focus: Enter would then press it again
   const press = (k) => ({ type: 'button', tabIndex: -1, onMouseDown: (e) => e.preventDefault(), onClick: () => engine.lockKey(k), 'data-key': k })
   return (
-    <div className="nh-lock" role="dialog" aria-label={`${lock.title} 자물쇠`} data-state={panel.state}>
+    <div className="nh-lock" role="dialog" aria-label={lock.aria || `${lock.title} 자물쇠`} data-state={panel.state}>
       <header>
         <h2>{lock.title}</h2>
         <button type="button" className="nh-x" onClick={() => engine.pop()}>
           <kbd>Esc</kbd> 닫기
         </button>
       </header>
-      <p className="nh-lock__dials" aria-label={`입력한 번호 ${panel.digits || '없음'}`}>
+      <p className="nh-lock__dials" aria-label={`입력한 ${lock.unit ? '금액' : '번호'} ${panel.digits || '없음'}${panel.digits && lock.unit ? lock.unit : ''}`} data-unit={lock.unit || ''}>
         {Array.from({ length: lock.length }, (_, i) => (
           <span key={i} className={i === panel.digits.length ? 'is-next' : ''}>{panel.digits[i] || ''}</span>
         ))}
+        {lock.unit && <em>{lock.unit}</em>}
       </p>
       <p className="nh-lock__say" aria-live="polite">{panel.say}</p>
       <div className="nh-lock__keys">
@@ -39,7 +40,7 @@ export default function LockPanel({ engine, panel }) {
         <button {...press('0')}>0</button>
         <button {...press('back')}>지우기</button>
       </div>
-      <button className="nh-btn nh-btn--main" {...press('enter')}>열어 보기</button>
+      <button className="nh-btn nh-btn--main" {...press('enter')}>{lock.button || '열어 보기'}</button>
     </div>
   )
 }

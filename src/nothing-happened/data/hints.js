@@ -21,5 +21,30 @@ export const HINTS = [
     done: { event: ['event_grandmother_photo_2026', 'completed'] },
     levels: ['할머니가 하신 말씀을 떠올려 보자.', '비가 왔고, 노란 우산이었고, 놀이터였다. 세 가지가 다 맞는 사진이 하나 있다.', '할머니께 다시 말을 걸어 사진첩을 열고, 비 오는 놀이터에서 노란 우산을 쓴 아이 사진을 고르자.'],
   },
+  // DEV 0.0.4: the radio and the ledger are optional too: hinted at once one has offered to help
+  {
+    id: 'radio-open',
+    if: { event: ['event_radio_repair_2026', 'accepted'] },
+    done: { any: [{ is: ['radio', 'cover', 'open'] }, { radio: 'fixed' }] },
+    levels: ['라디오가 왜 안 켜지는지부터 살펴보자.', '뒤쪽 건전지 덮개는 나사로 잠겨 있다. 사장님이 공구함이 계산대 아래 있다고 했다.', '계산대 끝 공구함에서 드라이버를 챙기고, 라디오 뒷면 건전지 덮개를 열자.'],
+  },
+  {
+    id: 'radio-power',
+    if: { event: ['event_radio_repair_2026', 'accepted'] },
+    done: { any: [{ radio: 'works' }, { radio: 'fixed' }] },
+    levels: ['오래된 건전지, 먼지 낀 접촉부. 하나씩 바꿔 보자.', '새 건전지는 진열대에 있다. 마른 천과 면봉을 맞추면 접촉부를 닦을 수 있다. 소지품에서 두 건전지도 하나로 모아 두자.', '다 쓴 건전지를 빼고, 접촉부를 닦고, 위 칸은 + 가 오른쪽, 아래 칸은 + 가 왼쪽으로 넣은 뒤 뚜껑을 닫자.'],
+  },
+  {
+    id: 'radio-tune',
+    if: { event: ['event_radio_repair_2026', 'accepted'] },
+    done: { radio: 'fixed' },
+    levels: ['사장님은 아침마다 듣던 방송이라고 했다.', '라디오 뒤 메모와 벽의 방송 안내표를 같이 보자. 안테나를 펴면 더 잘 잡힌다.', '안테나를 펴고 98.7 MHz에 맞추자. 뉴스 다음에 나오는 ‘아침의 음악’이다.'],
+  },
+  {
+    id: 'ledger',
+    if: { event: ['event_store_ledger_2026', 'asked'] },
+    done: { event: ['event_store_ledger_2026', 'completed'] },
+    levels: ['영수증과 장부를 나란히 놓고 보자.', '진열대의 가격표: 우유 2,000원, 빵 1,500원, 커피 1,000원.', '우유 하나 2,000 + 빵 둘 3,000 + 커피 하나 1,000 = 6,000원. 장부의 오후 합계를 6000으로 고쳐 적자.'],
+  },
   { id: 'bus', done: { flag: 'street:bus' }, levels: ['골목을 천천히 둘러봐도 괜찮다. 출근은 버스로 한다.', '버스정류장은 골목 오른쪽 끝, 큰길 쪽에 있다.', '오른쪽 끝 버스정류장 표지판까지 걸어가자.'] },
 ]

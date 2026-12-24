@@ -257,6 +257,53 @@ Object.assign(MAKERS, {
   },
 })
 
+// ---- DEV 0.0.4: the corner shop
+Object.assign(MAKERS, {
+  // the fridge: a low hum with a faint buzz over it
+  fridge: () =>
+    looped(6, (raw) => {
+      const r = noise(91)
+      let a = 0
+      for (let i = 0; i < raw.length; i++) {
+        const t = i / RATE
+        a += (r() - a) * 0.02
+        raw[i] = (Math.sin(TAU * 60 * t) * 0.18 + Math.sin(TAU * 120 * t) * 0.06 + a * 1.2) * (0.9 + 0.1 * Math.sin(TAU * 0.3 * t))
+      }
+    }),
+  // the little heater: a soft fan and now and then a tick
+  heater: () =>
+    looped(7, (raw) => {
+      const r = noise(93)
+      let a = 0
+      let b = 0
+      for (let i = 0; i < raw.length; i++) {
+        a += (r() - a) * 0.18
+        b += (a - b) * 0.18
+        raw[i] = b * 0.55
+      }
+      for (const at of [1.3, 4.6]) for (let i = 0; i < 300; i++) raw[Math.floor(at * RATE) + i] += Math.sin(i * 0.9) * Math.exp(-i / 40) * 0.25
+    }),
+  // the wall clock, heard a little more in the quiet shop
+  'clock-store': () => {
+    const out = new Float32Array(2 * RATE)
+    for (const at of [0, 1]) for (let i = 0; i < 500; i++) out[Math.floor(at * RATE) + i] = Math.sin(i * (at ? 1.3 : 1.1)) * Math.exp(-i / 60) * 0.35
+    return out
+  },
+  goods: () => rustle(0.4, 0.1, 97, 0.7), // a box set down, a can put in its row
+  // the radio between stations: hiss with a slow wobble (seamless)
+  'radio-static': () =>
+    looped(4, (raw, len) => {
+      const r = noise(101)
+      let a = 0
+      for (let i = 0; i < raw.length; i++) {
+        a += (r() - a) * 0.55
+        raw[i] = (r() * 0.5 + a * 0.5) * (0.75 + 0.25 * Math.sin((TAU * 3 * i) / len)) * 0.7
+      }
+    }),
+  // a voice on another station, too blurred to make out (no real broadcast)
+  'radio-talk': () => murmur(6, 103, 160, 1.2, 0.14),
+})
+
 export const TEMP_SOUNDS = Object.keys(MAKERS)
 
 export function tempBuffer(ac, name) {

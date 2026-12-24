@@ -17,9 +17,22 @@ export const ITEMS = Object.fromEntries(
     item('door-key', { name: '현관문 열쇠', desc: '매일 쓰는 열쇠. 오늘은 조금 반갑다.', usable: true, clues: ['missing-key'], inspect: 'door-key' }),
     item('childhood-drawing', { name: '어린 시절 그린 그림', desc: '해가 집보다 크다.', inspect: 'drawing' }),
     item('mother-letter', { name: '어머니의 오래된 편지', desc: '여러 번 접었다 편 자국이 있다.', inspect: 'letter' }),
+    // DEV 0.0.4: the shop's radio. Nothing here can be lost or thrown away:
+    // the shelf and the toolbox give each thing again if it is somehow missing.
+    item('aa-battery-1', { name: '새 AA 건전지', desc: '진열대에서 꺼낸 새 건전지. 포장에 ‘오래가는 별표 건전지’라고 적혀 있다.', combinable: true }),
+    item('aa-battery-2', { name: '새 AA 건전지 하나 더', desc: '같은 건전지가 하나 더. 라디오에는 두 개가 들어간다.', combinable: true }),
+    item('battery-set', { name: '새 건전지 두 개', desc: '라디오에 넣을 건전지 두 개를 한 손에 모아 쥐었다.', usable: true }),
+    item('dry-cloth', { name: '마른 천', desc: '난로 옆에 걸려 있던 깨끗한 행주.', combinable: true }),
+    item('cotton-swab', { name: '면봉', desc: '공구함 구석에 있던 면봉 몇 개.', combinable: true }),
+    item('cleaning-kit', { name: '접촉부 청소 도구', desc: '면봉 끝에 마른 천을 감았다. 좁은 곳까지 닦을 수 있다.', usable: true }),
+    item('screwdriver', { name: '작은 드라이버', desc: '사장님의 공구함에서 빌린 작은 십자 드라이버.', usable: true }),
   ].map((i) => [i.id, i]),
 )
 
-// { needs: [item ids], gives: item id, keep?: [ids that stay], say } - this
-// version's puzzles need none, so there is none yet (how to add one: README).
-export const RECIPES = []
+// What goes together: { needs: [item ids, any order], gives: item id,
+// keep?: [ids that stay], say }. A wrong pair takes nothing away; a pair made
+// once is not made again (systems/InventorySystem.js). Other puzzles can add theirs.
+export const RECIPES = [
+  { id: 'cleaning-kit', needs: ['dry-cloth', 'cotton-swab'], gives: 'cleaning-kit', say: '면봉 끝에 천을 감았다. 접촉부를 닦기에 딱 좋겠다.' },
+  { id: 'battery-set', needs: ['aa-battery-1', 'aa-battery-2'], gives: 'battery-set', say: '건전지 두 개를 한 손에 모아 쥐었다. 이제 넣기만 하면 된다.' },
+]

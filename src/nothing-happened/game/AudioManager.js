@@ -42,6 +42,7 @@ export default class AudioManager {
         return
       }
       this.setLoops(this.wanted)
+      if (this.radioWanted) this.radio(this.radioWanted)
     }
     if (!this.held && this.ac.state === 'suspended') this.ac.resume().catch(() => {})
   }
@@ -106,7 +107,7 @@ export default class AudioManager {
   }
 
   play(name, how) {
-    if (!this.ac || this.held || !SOUNDS[name]) return
+    if (!this.ac || this.held || !SOUNDS[name] || SOUNDS[name].radio) return
     if (how && !(how.gain > 0.01)) return // too far to hear
     this.buffer(name).then((b) => b && !this.dead && !this.held && this.start(b, SOUNDS[name], how))
   }
@@ -117,7 +118,7 @@ export default class AudioManager {
     if (!this.ac) return
     for (const name of [...this.loops.keys()]) if (!names.includes(name)) this.stopLoop(name)
     for (const name of names) {
-      if (this.loops.has(name) || !SOUNDS[name]) continue
+      if (this.loops.has(name) || !SOUNDS[name] || SOUNDS[name].radio) continue
       this.loops.set(name, null)
       this.buffer(name).then((b) => {
         if (b && !this.dead && this.loops.get(name) === null) this.loops.set(name, this.start(b, SOUNDS[name], {}, this.fadeIn))
@@ -139,6 +140,82 @@ export default class AudioManager {
     }
   }
 
+  // ---- the shop's radio: ONE channel, whatever calls it. state:
+  //   null (silent, all its nodes let go) or
+  //   { music: 0..1, talk: 0..1, hiss: 0..1, level: 0..1 (its volume and distance), muffle: 0..1 (a wall between), pan }
+  // The song plays on while the radio is on, so turning to it lands mid-song.
+  radio(state) {
+    this.radioWanted = state
+    if (!this.ac || this.dead) return
+    if (!state) return this.radioOff()
+    if (!this.radioNodes) this.radioOn()
+    const n = this.radioNodes
+    const t = this.ac.currentTime
+    const set = (param, v) => param.setTargetAtTime(v, t, 0.12)
+    const lv = state.level
+    set(n.music.gain, (state.music ** 1.4) * lv)
+    set(n.talk.gain, state.talk * lv * 0.8)
+    set(n.hiss.gain, state.hiss * lv)
+    set(n.band.frequency, 4200 - 3300 * (state.muffle || 0)) // a wall takes the top off
+    if (n.pan) set(n.pan.pan, Math.max(-1, Math.min(1, state.pan || 0)))
+  }
+
+  radioOn() {
+    const ac = this.ac
+    const n = (this.radioNodes = { sources: [] })
+    n.low = ac.createBiquadFilter() // a small speaker: no deep bass
+    n.low.type = 'highpass'
+    n.low.frequency.value = 240
+    n.band = ac.createBiquadFilter()
+    n.band.type = 'lowpass'
+    n.band.frequency.value = 4200
+    n.out = ac.createGain()
+    n.low.connect(n.band)
+    n.band.connect(n.out)
+    let out = n.out
+    if (ac.createStereoPanner) {
+      n.pan = ac.createStereoPanner()
+      n.out.connect(n.pan)
+      out = n.pan
+    }
+    out.connect(this.bus.bgm)
+    for (const [key, name] of [['music', 'theme_unknown_song'], ['talk', 'radio-talk'], ['hiss', 'radio-static']]) {
+      n[key] = ac.createGain()
+      n[key].gain.value = 0
+      n[key].connect(name === 'radio-static' ? this.bus.ambient : n.low)
+      this.buffer(name).then((b) => {
+        if (!b || this.dead || this.radioNodes !== n) return
+        const src = ac.createBufferSource()
+        src.buffer = b
+        src.loop = true
+        src.connect(n[key])
+        src.start()
+        n.sources.push(src)
+      })
+    }
+    this.radioCount = (this.radioCount || 0) + 1
+  }
+
+  radioOff() {
+    const n = this.radioNodes
+    if (!n) return
+    this.radioNodes = null
+    for (const s of n.sources) {
+      try {
+        s.stop()
+      } catch {
+        /* already stopped */
+      }
+      s.disconnect()
+    }
+    for (const k of ['music', 'talk', 'hiss', 'low', 'band', 'out', 'pan']) n[k]?.disconnect()
+  }
+
+  // how many radio sounds are going now (for the tests: never more than 3, from one radio)
+  get radioSources() {
+    return this.radioNodes ? this.radioNodes.sources.length : 0
+  }
+
   // paused: everything stops where it is
   hold(on) {
     this.held = on
@@ -147,6 +224,7 @@ export default class AudioManager {
   }
 
   destroy() {
+    this.radioOff()
     this.dead = true
     this.loops.clear()
     this.ac?.close().catch(() => {})

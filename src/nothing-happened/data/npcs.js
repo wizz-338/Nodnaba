@@ -16,6 +16,11 @@
 //            so they never vanish.
 //   memory   a memory their story can lead to (optional, never needed)
 //   flags    story switches their talk sets, listed here for whoever writes the next era
+//   at       { mapId: { ...what differs there } }: the same person in another place
+//            (the owner outside his shop and behind its counter). One scene is
+//            shown at a time, so they are never in two places at once.
+//   lane     a step nearer (+) or further (-) on the pavement, in pixels, so two
+//            people side by side are drawn one before the other, not into each other
 // States while playing: IDLE, WALK, WAIT, LOOK, TALK, INTERACT.
 const EVENT = 'event_grandmother_photo_2026'
 const talked = (npc, n = 1) => ({ talked: [npc, n] })
@@ -67,10 +72,31 @@ export const NPCS = {
     core: true,
     prompt: '말 걸기',
     promptY: 92,
+    // DEV 0.0.4: behind his own counter, fiddling with the radio
+    at: {
+      convenience_store: {
+        home: { x: 640, facing: 1 },
+        area: [618, 668],
+        speed: 18,
+        base: 'act',
+        routine: [{ act: [6, 10] }, { look: [1.5, 2.5] }, { wander: [624, 662] }, { act: [7, 12] }, { wait: [1.5, 3] }],
+        promptY: 174,
+        lane: -60, // behind the counter: further back, his legs hidden by it
+        talk: [
+          {
+            when: [
+              { if: { not: { flag: 'store:greeted' } }, do: [{ flag: 'store:greeted' }, { talk: 'owner-radio-first' }] },
+              { do: [{ talk: 'owner-store' }] },
+            ],
+          },
+        ],
+      },
+    },
     talk: [
       {
         when: [
           { if: { not: talked('owner') }, do: [{ talk: 'owner-first' }] },
+          { if: { all: [{ radio: 'fixed' }, { not: { flag: 'seen:owner-outside-radio' } }] }, do: [{ talk: 'owner-outside-radio' }] },
           { if: ev('completed'), do: [{ talk: 'owner-grandma-happy' }] },
           { if: { all: [ev(['not_started', 'declined']), { not: talked('owner', 3) }] }, do: [{ talk: 'owner-grandma' }] },
           { if: { not: talked('owner', 3) }, do: [{ talk: 'owner-again' }] },
@@ -90,9 +116,10 @@ export const NPCS = {
     area: [420, 2260],
     speed: 48,
     stride: 8.5,
+    lane: -5, // walks along the back of the pavement
     base: 'idle',
     // to the bus stop, a look at the watch, back to the shop for something warm, and again
-    routine: [{ walk: 2252 }, { act: [3, 5] }, { look: [2, 3] }, { act: [2, 4] }, { walk: 1240 }, { wait: [3, 5] }, { walk: 1700 }, { act: [1, 2] }, { walk: 2240 }, { act: [4, 6] }, { walk: 900 }, { wait: [1, 3] }],
+    routine: [{ walk: 2252 }, { act: [3, 5] }, { look: [2, 3] }, { act: [2, 4] }, { walk: 1395 }, { wait: [3, 5] }, { walk: 1700 }, { act: [1, 2] }, { walk: 2240 }, { act: [4, 6] }, { walk: 900 }, { wait: [1, 3] }],
     core: false,
     prompt: '말 걸기',
     promptY: 98,
@@ -109,6 +136,7 @@ export const NPCS = {
     area: [620, 1960],
     speed: 17,
     stride: 6,
+    lane: -3,
     base: 'look',
     routine: [{ wander: [640, 900] }, { look: [3, 6] }, { wander: [1450, 1650] }, { look: [4, 7] }, { wait: [2, 3] }, { wander: [700, 1000] }, { look: [2, 4] }],
     core: true,
