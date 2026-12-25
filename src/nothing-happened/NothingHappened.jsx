@@ -12,6 +12,7 @@ import MainMenu from './components/MainMenu.jsx'
 import MemoryNotebook from './components/MemoryNotebook.jsx'
 import Notice from './components/Notice.jsx'
 import PauseMenu from './components/PauseMenu.jsx'
+import RadioPanel from './components/RadioPanel.jsx'
 import Smartphone from './components/Smartphone.jsx'
 import TouchControls, { TurnNotice, useTouch } from './components/TouchControls.jsx'
 import { TITLE_KO } from './data/gameConfig.js'
@@ -22,7 +23,7 @@ import './styles/game.css'
 import './styles/panels.css'
 
 // the panel on top of the engine's stack; the ones under it wait, unseen
-const PANELS = { inventory: Inventory, notebook: MemoryNotebook, hint: HintPanel, inspect: InspectionView, lock: LockPanel, ending: EndingPanel, album: Album, notice: Notice }
+const PANELS = { inventory: Inventory, notebook: MemoryNotebook, hint: HintPanel, inspect: InspectionView, lock: LockPanel, ending: EndingPanel, album: Album, notice: Notice, radio: RadioPanel }
 const STORY_MODES = ['play', 'dialogue', 'gaze', 'cut']
 
 export default function NothingHappened({ exitHref = '#/' }) {
@@ -86,6 +87,7 @@ export default function NothingHappened({ exitHref = '#/' }) {
           <button type="button" className={`nh-prompt nh-prompt--${ui.prompt.kind || 'thing'}`} ref={prompt} tabIndex={-1} onClick={() => engine.press('interact')} data-target={ui.prompt.id}>
             {ui.prompt.name && <small>{ui.prompt.name}</small>}
             <kbd>E</kbd> {ui.prompt.label}
+            {ui.prompt.more && <em className="nh-prompt__more"><kbd>Q</kbd> 다른 대상</em>}
           </button>
         )}
         {hint && !top && !dialogue && (

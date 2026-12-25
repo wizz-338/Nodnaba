@@ -7,6 +7,7 @@ const ROWS = { idle: 0, walk: 1, look: 2, talk: 3, act: 4 }
 const FRAMES = { idle: 4, walk: 8, look: 2, talk: 2, act: 4 }
 const FW = 48
 const FH = 96
+const ROOM = 30 // the gap between two people standing still
 
 function seeded(seed) {
   let s = seed % 2147483647 || 1
@@ -122,7 +123,13 @@ export class Npc {
     return [Math.floor(this.t / speed) % FRAMES[pose], ROWS[pose]]
   }
 
-  draw(ctx, art, feetY) {
+  // nearer people (a higher lane) are drawn lower and later
+  get lane() {
+    return this.def.lane || 0
+  }
+
+  draw(ctx, art, floorY) {
+    const feetY = floorY + this.lane
     const [c, r] = this.frame
     ctx.save()
     ctx.fillStyle = 'rgba(74, 55, 102, 0.24)'
@@ -157,9 +164,35 @@ export default class NpcSystem {
     const steps = []
     for (const n of this.list) {
       const near = n.def.follows ? this.byId[n.def.follows] : null
+      const was = n.state
       if (n.update(dt, { player, near })) steps.push(n)
+      if (was === 'WALK' && n.state !== 'WALK') this.makeRoom(n)
     }
     return steps
+  }
+
+  // DEV 0.0.4: someone who has just stopped never stands in another's spot.
+  // A passer-by who stops right on top of someone (a core person above all)
+  // takes a few more steps on, so nobody is hidden for long; core people,
+  // who keep to their own small area, stay put.
+  makeRoom(n) {
+    if (n.def.core || n.talking) return
+    const other = this.list.find((o) => o !== n && o.state !== 'WALK' && Math.abs(o.x - n.x) < ROOM)
+    if (!other) return
+    const [a, b] = n.area
+    const side = n.x >= other.x ? 1 : -1
+    let to = other.x + side * ROOM
+    if (to < a || to > b) to = other.x - side * ROOM
+    to = n.clampX(to)
+    if (Math.abs(to - other.x) < ROOM - 1) return // no room in its area: it passes on with its routine
+    n.to = to
+    n.state = 'WALK'
+    n.step = (n.step - 1 + n.def.routine.length) % n.def.routine.length // then the stop it was making
+  }
+
+  // the gap kept between two people standing still
+  static get room() {
+    return ROOM
   }
 
   talkTo(id, on) {
@@ -175,7 +208,7 @@ export default class NpcSystem {
   }
 
   draw(ctx, art, feetY, camX, width) {
-    const shown = this.visible(camX, width)
+    const shown = this.visible(camX, width).sort((p, q) => p.lane - q.lane || (p.def.core ? 1 : 0) - (q.def.core ? 1 : 0))
     for (const n of shown) n.draw(ctx, art, feetY)
     return shown.length
   }

@@ -21,7 +21,7 @@ export default function NothingHappenedCard({ href }) {
         ))}
         <p className="nh-card__foot">
           <a className="nh-card__play" href={href}>PLAY</a>
-          <small>PC 키보드 권장</small>
+          <small>PC · 모바일 플레이 지원</small>
         </p>
       </div>
     </article>

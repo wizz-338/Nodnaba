@@ -1,5 +1,5 @@
 // NOTHING HAPPENED: the numbers and names everything else reads.
-export const VERSION = 'DEV 0.0.3'
+export const VERSION = 'DEV 0.0.4'
 export const TITLE_KO = '아무 일도 없었다'
 export const TITLE_EN = 'NOTHING HAPPENED'
 export const DESCRIPTION = [
@@ -46,6 +46,7 @@ export const START = {
 
 export const EPISODE = { no: 'EPISODE 01', title: '평범한 아침', subtitle: '어디에 두었더라.' }
 export const EPISODE_2 = { no: 'EPISODE 02', title: '잠깐이면 되는데', subtitle: '골목은 벌써 깨어 있었다.' }
+export const EPISODE_3 = { no: 'EPISODE 03', title: '고장 난 라디오', subtitle: 'THE BROKEN RADIO' }
 
 // Systems that later versions switch on. Nothing is behind them yet
 // except that a phone app naming one stays hidden while it is false.

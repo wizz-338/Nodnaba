@@ -4,3 +4,6 @@ dist
 .DS_Store
 .env
 __pycache__/
+
+# NOTHING HAPPENED automated check output (npm run test:nothing:all)
+nh-check/

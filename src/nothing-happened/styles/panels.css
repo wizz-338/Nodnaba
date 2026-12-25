@@ -227,3 +227,49 @@
 }
 /* over a busy street the episode's name gets a little haze of light behind it */
 .nh-caption { padding: 1.4cqw 0 1.8cqw; background: radial-gradient(34% 60% at 50% 50%, rgba(255, 244, 234, 0.72), rgba(255, 244, 234, 0) 100%); }
+
+/* ---- DEV 0.0.4: the shop's radio up close (components/RadioPanel.jsx) */
+.nh-radio { display: grid; gap: 0.9cqw; width: 66cqw; padding: 1.2cqw 1.8cqw 1.4cqw; background: rgba(42, 31, 73, 0.95); font-size: 1.25cqw; }
+.nh-radio h2 { font-size: 1.6cqw; }
+.nh-radio__modes { display: flex; gap: 0.5cqw; }
+.nh .nh-radio__modes [aria-pressed='true'] { background: var(--peach); color: var(--plum); }
+.nh-radio__body { display: grid; grid-template-columns: 30cqw minmax(0, 1fr); gap: 1.6cqw; align-items: start; }
+.nh-radio__pic { position: relative; aspect-ratio: 240 / 150; overflow: hidden; box-shadow: 0 0 4cqw rgba(255, 214, 206, 0.3); }
+.nh-radio__pic img { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
+.nh-radio__display { position: absolute; left: 53%; top: 29%; width: 38%; margin: 0; font-family: 'Galmuri11', monospace; font-size: 1.9cqw; color: #5a2f1f; text-align: center; text-shadow: 0 0 0.6cqw rgba(255, 240, 200, 0.9); }
+/* static, drawn as moving grain: it shows how much noise there is without sound */
+.nh-radio__static { position: absolute; inset: 0; background: repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.5) 0 1px, transparent 1px 3px), repeating-linear-gradient(90deg, rgba(42, 31, 73, 0.4) 0 2px, transparent 2px 5px); mix-blend-mode: soft-light; pointer-events: none; animation: nh-grain 0.22s steps(3) infinite; }
+@keyframes nh-grain { 0% { transform: translate(0, 0); } 33% { transform: translate(-1px, 1px); } 66% { transform: translate(1px, -1px); } }
+@media (prefers-reduced-motion: reduce) { .nh-radio__static { animation: none; } }
+.nh-radio__old { inset: auto !important; left: 27.5% !important; top: 25% !important; width: 45% !important; height: 43% !important; }
+.nh-radio__cell { inset: auto !important; left: 30% !important; width: 40% !important; height: 17% !important; }
+.nh-radio__cell--slot1 { top: 29% !important; }
+.nh-radio__cell--slot2 { top: 51% !important; }
+.nh-radio__dust { position: absolute; left: 24%; top: 24%; width: 52%; height: 50%; background: radial-gradient(circle at 10% 30%, rgba(160, 140, 110, 0.55) 0 4%, transparent 6%), radial-gradient(circle at 90% 70%, rgba(160, 140, 110, 0.55) 0 4%, transparent 6%), radial-gradient(circle at 92% 28%, rgba(160, 140, 110, 0.5) 0 3%, transparent 5%), radial-gradient(circle at 8% 72%, rgba(160, 140, 110, 0.5) 0 3%, transparent 5%); pointer-events: none; }
+.nh-radio__aerial { inset: auto !important; left: 42% !important; top: -6% !important; width: 50% !important; height: 60% !important; transform-origin: 20% 100%; transition: transform 0.3s; }
+.nh-radio__controls { display: grid; gap: 0.7cqw; align-content: start; }
+.nh-radio__freq { display: flex; align-items: baseline; gap: 0.6cqw; margin: 0; font-size: 1.3cqw; }
+.nh-radio__freq b { font-family: 'Galmuri11', monospace; font-size: 3cqw; font-weight: 400; color: #ffd98a; }
+.nh-radio__freq small { font-size: 1.15cqw; color: #d9c6ee; }
+.nh-radio__tune, .nh-radio__vol { display: flex; align-items: center; gap: 0.4cqw; }
+.nh-radio__tune input { flex: 1; min-width: 0; accent-color: var(--peach); }
+.nh .nh-radio__tune .nh-btn, .nh .nh-radio__vol .nh-btn { min-width: 3cqw; padding: 0.4cqw 0.6cqw; font-size: 1.4cqw; }
+.nh-radio__vol span { min-width: 9cqw; }
+.nh-radio__meter { display: flex; align-items: center; gap: 0.7cqw; margin: 0; }
+.nh-radio__bars { display: flex; align-items: flex-end; gap: 0.2cqw; height: 1.6cqw; }
+.nh-radio__bars i { width: 0.6cqw; background: rgba(253, 238, 240, 0.2); }
+.nh-radio__bars i:nth-child(1) { height: 25%; } .nh-radio__bars i:nth-child(2) { height: 50%; } .nh-radio__bars i:nth-child(3) { height: 75%; } .nh-radio__bars i:nth-child(4) { height: 100%; }
+.nh-radio__bars i.is-on { background: #ffd98a; }
+.nh-radio__state { display: grid; gap: 0.2cqw; margin: 0; font-size: 1.1cqw; color: #d9c6ee; }
+.nh-radio__slot { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4cqw; }
+.nh-radio__slot span { min-width: 12cqw; }
+.nh-radio__say { min-height: 2.6em; margin: 0; font-size: 1.35cqw; }
+.nh-lock__dials em { align-self: end; padding-left: 0.3cqw; color: var(--plum); font-style: normal; font-size: 1.6cqw; }
+.nh-prompt__more { margin-left: 0.8cqw; font-style: normal; font-size: 0.95cqw; color: #d9c6ee; }
+.nh .nh-touch [data-touch='next'] { min-width: max(44px, 5cqw); min-height: max(44px, 5cqw); border-radius: 50%; }
+/* phones: everything a finger needs, no smaller than 44 px (closing too) */
+.nh-stage[data-touch='on'] .nh-x { min-height: 44px; min-width: 44px; }
+.nh-stage[data-touch='on'] .nh-radio { width: 92cqw; font-size: max(12px, 1.5cqw); }
+.nh-stage[data-touch='on'] .nh-radio .nh-btn { min-height: 44px; min-width: 44px; font-size: max(13px, 1.6cqw); }
+.nh-stage[data-touch='on'] .nh-radio__tune input { height: 44px; }
+.nh-stage[data-touch='on'] .nh-radio__body { grid-template-columns: 34cqw minmax(0, 1fr); }

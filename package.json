@@ -14,6 +14,9 @@
     "sim:survivor": "node scripts/survivor-sims.mjs",
     "test:nothing": "node scripts/nothing-happened-test.mjs",
     "test:nothing:e2e": "node scripts/nothing-happened-e2e.mjs",
+    "test:nothing:stress": "node scripts/nothing-happened-stress.mjs",
+    "test:nothing:public": "node scripts/nothing-happened-public.mjs",
+    "test:nothing:all": "node scripts/nothing-happened-check.mjs",
     "typecheck:mordy": "tsc -p games/mordy/tsconfig.json"
   },
   "dependencies": {

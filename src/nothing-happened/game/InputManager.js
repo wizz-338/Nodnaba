@@ -11,6 +11,7 @@ export const KEYMAP = {
   KeyI: 'inventory',
   KeyN: 'notebook',
   KeyH: 'hint',
+  KeyQ: 'next', // the next thing in reach (DEV 0.0.4)
   Escape: 'pause',
 }
 

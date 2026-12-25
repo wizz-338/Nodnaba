@@ -33,4 +33,32 @@ export const EVENTS = {
       },
     },
   },
+  // DEV 0.0.4: the shop. As above: nothing in `later` is shown in this version.
+  event_radio_repair_2026: {
+    title: '고장 난 라디오',
+    npc: 'owner',
+    era: '2026',
+    place: 'convenience_store',
+    states: ['not_started', 'declined', 'accepted', 'repaired'],
+    // the record also keeps: the order things were done in (steps), whether the
+    // music was listened to together (listened), and the memories found
+    puzzle: 'puzzle_radio_repair_2026',
+    memory: 'memory_unknown_song',
+    later: {
+      2029: { note: '사장님은 라디오 대신 자동 재생 스피커를 쓴다.', if_repaired: '라디오는 계산대 옆 선반에 그대로 놓여 있다. "가끔은 이걸로 들어."', if_not_repaired: '라디오는 보이지 않는다.' },
+      2033: { note: '편의점의 관리와 정산이 자동화된다. 장부는 더 이상 손으로 쓰지 않는다.', if_ledger: '사장님이 마지막 손글씨 장부를 기념으로 남겨 두었다.' },
+      2037: { note: '사장님이 매일 나오지 않아도 가게가 정상적으로 돌아간다.', if_listened: '사장님은 그래도 아침마다 잠깐 들러 음악을 튼다.' },
+      2041: { note: '같은 자리에서 같은 노래가 흘러나온다. 사장님도 라디오도 없다.', if_repaired: '주인공의 독백: "이 노래, 그 라디오에서 나오던 거다."', if_not_repaired: '주인공의 독백: "어디서 들어 본 노래인데."' },
+    },
+  },
+  event_store_ledger_2026: {
+    title: '맞지 않는 장부',
+    npc: 'owner',
+    era: '2026',
+    place: 'convenience_store',
+    states: ['not_started', 'asked', 'completed'],
+    puzzle: 'puzzle_store_ledger_2026',
+    memory: 'memory_handwritten_ledger',
+    later: { 2033: { note: '정산이 자동화된 해. 장부를 고쳐 준 기록은 이 해의 사장님 대사로 이어진다.' } },
+  },
 }

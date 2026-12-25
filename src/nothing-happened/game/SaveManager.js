@@ -27,6 +27,10 @@ export const newProgress = () => ({
   npcs: {}, // person id -> { talked: times, last: script id }
   events: {}, // event id -> { state, history, choice, solved, declined, era, place, npc } (data/events.js)
   seen: {}, // close-up id -> times looked at
+  // DEV 0.0.4, still version 3 (only new fields, which older versions skip):
+  memoryInfo: {}, // memory id -> { era, place, npc, event, when }
+  // and in events, notes: { key: value } (e.g. listened: true, steps: [...])
+  // and in objects, radio and ledger (systems/RadioSystem.js)
 })
 
 // from version n to n + 1, when the format changes: { 1: (doc) => ({ ...doc, version: 2 }) }
@@ -74,7 +78,7 @@ function cleanProgress(p) {
     memories: table(p.memories, text),
     deductions: table(p.deductions, text),
     puzzles: table(p.puzzles, text),
-    objects: table(p.objects, isObj, (v) => ({ ...v })),
+    objects: table(p.objects, isObj, (v) => JSON.parse(JSON.stringify(v))),
     locks: table(p.locks, isObj, (v) => ({ open: v.open === true, tries: num(v.tries, 0) })),
     hints: table(p.hints, (v) => Number.isInteger(v) && v > 0),
     npcs: table(p.npcs, isObj, (v) => ({ talked: Number.isInteger(v.talked) && v.talked > 0 ? v.talked : 0, last: text(v.last) ? v.last : null })),
@@ -88,8 +92,10 @@ function cleanProgress(p) {
       place: text(v.place) ? v.place : null,
       npc: text(v.npc) ? v.npc : null,
       tries: num(v.tries, 0),
+      notes: isObj(v.notes) ? JSON.parse(JSON.stringify(v.notes)) : {},
     })),
     seen: table(p.seen, (v) => Number.isInteger(v) && v > 0),
+    memoryInfo: table(p.memoryInfo, isObj, (v) => ({ era: text(v.era) ? v.era : null, place: text(v.place) ? v.place : null, npc: text(v.npc) ? v.npc : null, event: text(v.event) ? v.event : null, when: text(v.when) ? v.when : '' })),
   }
 }
 

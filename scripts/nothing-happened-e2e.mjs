@@ -3,14 +3,20 @@
 //
 //   npm run build && npm run test:nothing:e2e [folder for screenshots]
 //
+// Against the public site instead of the local build (the same tests):
+//   NH_SITE=https://wizz-338.github.io/Nodnaba/ npm run test:nothing:e2e [folder]
+// With a folder, report.json is written there too: counts, failures, console
+// problems, performance numbers and the screenshots taken.
+//
 // Needs Playwright, which is not one of the site's packages:
 //   npm i --no-save playwright && npx playwright install chromium
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
 import { extname, join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { VERSION } from '../src/nothing-happened/data/gameConfig.js'
 
 let chromium
 try {
@@ -19,8 +25,9 @@ try {
   console.error('Playwright is not installed: npm i --no-save playwright && npx playwright install chromium')
   process.exit(2)
 }
+const REMOTE = process.env.NH_SITE ? process.env.NH_SITE.replace(/\/?$/, '/') : null
 const dist = fileURLToPath(new URL('../dist/', import.meta.url))
-if (!existsSync(join(dist, 'index.html'))) {
+if (!REMOTE && !existsSync(join(dist, 'index.html'))) {
   console.error('No build: run npm run build first')
   process.exit(2)
 }
@@ -35,8 +42,9 @@ const server = createServer((req, res) => {
   if (!file || !file.startsWith(dist) || !existsSync(file)) return res.writeHead(404).end()
   res.writeHead(200, { 'content-type': TYPES[extname(file)] || 'application/octet-stream' }).end(readFileSync(file))
 })
-await new Promise((r) => server.listen(0, '127.0.0.1', r))
-const SITE = `http://127.0.0.1:${server.address().port}/Nodnaba/`
+if (!REMOTE) await new Promise((r) => server.listen(0, '127.0.0.1', r))
+const SITE = REMOTE || `http://127.0.0.1:${server.address().port}/Nodnaba/`
+const perf = {} // filled by the performance test, written to report.json
 const GAME = '#/game/nothing-happened'
 const KEY = 'nodnaba:nothing-happened:save:v1'
 const OTHERS = { 'nodnaba:manorun:best': '4321', 'other-game': '{"keep":"me"}' }
@@ -74,7 +82,8 @@ async function open(size = { width: 1920, height: 1080 }, opts = {}) {
   page.on('response', (r) => r.status() >= 400 && problems.push(`${r.status()} ${r.url()}`))
   return page
 }
-const shot = (page, name) => shots && page.screenshot({ path: join(shots, `${name}.png`) })
+const taken = []
+const shot = (page, name) => shots && (taken.push(`${name}.png`), page.screenshot({ path: join(shots, `${name}.png`) }))
 const stage = (page) => page.locator('.nh-stage')
 const mode = (page, m, timeout = 15000) => page.waitForSelector(`.nh-stage[data-mode="${m}"]`, { timeout })
 const saved = (page) => page.evaluate((k) => JSON.parse(localStorage.getItem(k)), KEY)
@@ -82,7 +91,9 @@ const frame = (page) => page.evaluate(() => document.querySelector('.nh-canvas')
 const settled = (page) => page.waitForFunction(() => Number(document.querySelector('.nh-cover').style.opacity) === 0)
 async function walk(page, key, until, timeout = 20000) {
   await page.keyboard.down(key)
-  await page.waitForSelector(`.nh-prompt[data-target="${until}"]`, { timeout })
+  // polled: waitForSelector could miss a prompt shown for a fraction of a second
+  const at = () => page.evaluate(() => document.querySelector('.nh-prompt')?.dataset.target || null)
+  for (const t0 = Date.now(); (await at()) !== until; await page.waitForTimeout(25)) if (Date.now() - t0 > timeout) throw new Error(`walked past ${until}`)
   await page.keyboard.up(key)
   await page.waitForTimeout(350)
   // a slow machine may let go a moment late: a step or two back
@@ -131,7 +142,7 @@ await test('Tizzzz: the picture is kept, the card has all its parts; no other ar
   await page.click('.artist-tile--tizzzz button')
   assert.ok(await page.locator('.artist-view__img[alt^="Tizzzz"]').isVisible())
   const text = await page.locator('.nh-card').innerText()
-  for (const t of ['아무 일도 없었다', 'NOTHING HAPPENED', 'DEVELOPMENT', 'DEV 0.0.3', 'PLAY', '몽환적 심리 어드벤처 게임', '돌아보게 한다']) assert.ok(text.includes(t), t)
+  for (const t of ['아무 일도 없었다', 'NOTHING HAPPENED', 'DEVELOPMENT', VERSION, 'PLAY', '몽환적 심리 어드벤처 게임', '돌아보게 한다', 'PC · 모바일 플레이 지원']) assert.ok(text.includes(t), t)
   await page.waitForFunction(() => document.querySelector('.nh-card__img').naturalWidth > 0)
   await page.waitForTimeout(500)
   await shot(page, '02-tizzzz-card')
@@ -143,7 +154,7 @@ await test('PLAY opens the title; "continue" is off without a save', async () =>
   await settled(page)
   assert.deepEqual(await page.locator('.nh-menu button').allInnerTexts(), ['새로운 이야기', '이어하기', '설정', '홈페이지로 돌아가기'])
   assert.ok(await page.locator('.nh-menu button', { hasText: '이어하기' }).isDisabled())
-  assert.equal(await page.locator('.nh-title footer').innerText(), 'DEV 0.0.3')
+  assert.equal(await page.locator('.nh-title footer').innerText(), VERSION)
   assert.deepEqual(await page.locator('.nh-canvas').evaluate((c) => [c.width, c.height]), [1920, 1080])
   await page.waitForTimeout(2200)
   await shot(page, '03-title')
@@ -649,6 +660,308 @@ await test('a phone held sideways: touch to walk, nothing sticks, the photos by 
   assert.equal((await saved(p)).progress.events.event_grandmother_photo_2026.state, 'completed')
   await p.context().close()
 })
+// ---------------------------------------------------------------- DEV 0.0.4: the corner shop
+const SHOP_FLAGS = { 'street:intro': true, 'street:been': true, 'episode1:title': true, openedPhone: true }
+const shopProgress = (extra = {}) => ({ scene: 'neighborhood', era: '2026', player: { x: 1224, facing: -1 }, stage: 'free', flags: SHOP_FLAGS, time: { minutes: 430, light: 20 }, puzzles: { 'going-out': 'x' }, items: { 'door-key': { at: '', when: '', used: true } }, ...extra })
+// E on a thing; Q first if someone else is in reach of the same spot
+async function useAt(p, id) {
+  await p.waitForSelector('.nh-prompt', { timeout: 15000 })
+  for (let i = 0; i < 5 && (await p.locator('.nh-prompt').getAttribute('data-target')) !== id; i++) (await p.keyboard.press('q'), await p.waitForTimeout(120))
+  assert.equal(await p.locator('.nh-prompt').getAttribute('data-target'), id)
+  await p.keyboard.press('e')
+}
+const talkTill = async (p, sel) => {
+  for (let i = 0; i < 50 && !(await p.locator(sel).count()); i++) {
+    if (await p.locator('.nh-talk').count()) await p.keyboard.press('Space')
+    await p.waitForTimeout(300)
+  }
+  assert.ok(await p.locator(sel).count(), sel)
+  await p.waitForTimeout(500) // choices take a moment before they answer
+}
+const talkDone = async (p) => {
+  for (let i = 0; i < 60 && (await p.locator('.nh-talk').count()); i++) {
+    if (await p.locator('[data-choice]').count()) break
+    await p.keyboard.press('Space')
+    await p.waitForTimeout(300)
+  }
+}
+const spot = (p, id) => p.click(`.nh-spot[data-spot="${id}"]`)
+// small steps until a thing is in reach (a busy machine can let a held key run past a narrow spot)
+async function stepTo(p, key, id, steps = 140) {
+  for (let i = 0; i < steps; i++) {
+    if ((await p.locator(`.nh-prompt[data-target="${id}"]`).count()) || (await p.locator('.nh-prompt[data-target] em').count() && await reachable(p, id))) return
+    await p.keyboard.down(key)
+    await p.waitForTimeout(100)
+    await p.keyboard.up(key)
+    await p.waitForTimeout(90)
+  }
+  assert.fail(`never reached ${id}`)
+}
+// another one in reach of the same spot: Q until it is this one
+async function reachable(p, id) {
+  for (let i = 0; i < 4; i++) {
+    if ((await p.locator('.nh-prompt').getAttribute('data-target')) === id) return true
+    await p.keyboard.press('q')
+    await p.waitForTimeout(100)
+  }
+  return false
+}
+const radioState = async (p) => (await saved(p)).progress.objects.radio || {}
+await test('the shop: in from the street, his hello, the radio repaired by keyboard and mouse, the ledger, out again', async () => {
+  const p = await open({ width: 1920, height: 1080 })
+  try {
+  await p.goto(SITE)
+  await p.evaluate(([k, v]) => localStorage.setItem(k, JSON.stringify({ version: 3, progress: v })), [KEY, shopProgress()])
+  await p.goto(`${SITE}${GAME}`)
+  await mode(p, 'title')
+  await settled(p)
+  await p.click('text=이어하기')
+  await mode(p, 'play')
+  await settled(p)
+  await useAt(p, 'store-door')
+  await p.waitForFunction((k) => JSON.parse(localStorage.getItem(k)).progress.scene === 'convenience_store', KEY)
+  await p.waitForSelector('.nh-caption', { timeout: 8000 })
+  assert.equal(await p.locator('.nh-caption h2').innerText(), '고장 난 라디오')
+  await settled(p)
+  await shot(p, 'S01-store-overview')
+  await mode(p, 'dialogue', 8000)
+  await p.waitForTimeout(900)
+  await shot(p, 'S03-owner-talk')
+  await talkTill(p, '[data-choice="fix"]')
+  assert.equal(await p.locator('[data-choice]').count(), 3)
+  await p.click('[data-choice="fix"]')
+  await talkDone(p)
+  await mode(p, 'play')
+  // the batteries, by his leave
+  await stepTo(p, 'd', 'battery-rack')
+  await useAt(p, 'battery-rack')
+  await panel(p, 'inspect')
+  await spot(p, 'aa-1')
+  await spot(p, 'aa-2')
+  await p.keyboard.press('Escape')
+  await stepTo(p, 'd', 'radio')
+  await shot(p, 'S02-counter')
+  await useAt(p, 'radio')
+  await panel(p, 'inspect')
+  await spot(p, 'power')
+  assert.match(await say(p), /아무 반응이 없다/)
+  await p.waitForTimeout(400)
+  await shot(p, 'S04-radio-front')
+  await p.click('[data-turn="back"]')
+  await spot(p, 'memo')
+  await p.waitForTimeout(400)
+  await shot(p, 'S05-radio-back')
+  await p.keyboard.press('Escape')
+  await stepTo(p, 'd', 'toolbox')
+  await useAt(p, 'toolbox')
+  await panel(p, 'inspect')
+  await spot(p, 'screwdriver')
+  await spot(p, 'cotton-swab')
+  await p.keyboard.press('Escape')
+  await stepTo(p, 'd', 'coffee-corner')
+  await useAt(p, 'coffee-corner')
+  await panel(p, 'inspect')
+  await spot(p, 'cloth')
+  await p.keyboard.press('Escape')
+  // the bag: two recipes, one of them the wrong way first
+  await p.keyboard.press('i')
+  await panel(p, 'inventory')
+  await p.click('[data-item="screwdriver"]')
+  await p.click('[data-do="pick-mix"]')
+  await p.click('[data-item="dry-cloth"]')
+  await p.click('[data-do="mix"]')
+  assert.match(await p.locator('.nh-bag__say').innerText(), /맞는 물건은 아닌/)
+  await p.click('[data-item="cotton-swab"]')
+  await p.click('[data-do="pick-mix"]')
+  await p.click('[data-item="dry-cloth"]')
+  await shot(p, 'S07-combining')
+  await p.click('[data-do="mix"]')
+  assert.match(await p.locator('.nh-bag__say').innerText(), /면봉 끝에 천을/)
+  await p.click('[data-item="aa-battery-1"]')
+  await p.click('[data-do="pick-mix"]')
+  await p.click('[data-item="aa-battery-2"]')
+  await p.click('[data-do="mix"]')
+  const items = Object.keys((await saved(p)).progress.items)
+  for (const i of ['cleaning-kit', 'battery-set', 'screwdriver']) assert.ok(items.includes(i), i)
+  await p.keyboard.press('i')
+  // the back, the bay: old ones out, wiped, new ones in, one turned round
+  await stepTo(p, 'a', 'radio')
+  await useAt(p, 'radio')
+  await panel(p, 'inspect')
+  await p.click('[data-turn="back"]')
+  await spot(p, 'cover')
+  await spot(p, 'bay')
+  await panel(p, 'radio')
+  await p.click('[data-do="removeOld"]')
+  await p.click('[data-do="clean"]')
+  await p.click('[data-slot="slot1"] [data-do="insert"]')
+  await p.click('[data-slot="slot2"] [data-do="insert"]')
+  await p.click('[data-do="closeCover"]')
+  await p.click('[data-mode="front"]')
+  await p.click('[data-do="power"]')
+  assert.match(await p.locator('.nh-radio__say').innerText(), /방향/)
+  assert.equal((await radioState(p)).power, false)
+  await p.click('[data-mode="bay"]')
+  await p.click('[data-do="openCover"]')
+  await p.click('[data-slot="slot2"] [data-do="flip"]')
+  assert.equal(await p.locator('[data-slot="slot2"]').getAttribute('data-dir'), 'L')
+  await shot(p, 'S06-battery')
+  await p.click('[data-do="closeCover"]')
+  await p.click('[data-mode="antenna"]')
+  await p.click('[data-do="antenna"]')
+  await p.click('[data-mode="front"]')
+  await p.keyboard.press('p')
+  await p.waitForSelector('.nh-radio[data-playing="yes"]')
+  // by keys: Shift+← a whole MHz, ← a tenth
+  await p.keyboard.press('Shift+ArrowLeft')
+  await p.keyboard.press('Shift+ArrowLeft')
+  await p.waitForTimeout(300)
+  assert.equal(await p.locator('.nh-radio__freq b').innerText(), '99.2')
+  await shot(p, 'S08-tuning')
+  for (let k = 0; k < 5; k++) await p.keyboard.press('ArrowLeft')
+  assert.equal(await p.locator('.nh-radio__freq b').innerText(), '98.7')
+  assert.match(await p.locator('.nh-radio__freq small').innerText(), /아침의 음악/)
+  await mode(p, 'dialogue', 8000)
+  assert.equal(await p.locator('.nh-radio').count(), 0)
+  await p.waitForTimeout(1200)
+  await shot(p, 'S11-repair-complete')
+  await talkTill(p, '[data-choice="listen"]')
+  await p.click('[data-choice="listen"]')
+  await talkDone(p)
+  await mode(p, 'play', 15000)
+  let prog = (await saved(p)).progress
+  assert.equal(prog.events.event_radio_repair_2026.state, 'repaired')
+  for (const m of ['memory_unknown_song', 'memory_short_morning']) assert.ok(prog.memories[m], m)
+  await p.keyboard.press('n')
+  await panel(p, 'notebook')
+  await p.waitForTimeout(500)
+  for (const tab of await p.locator('[data-page]').all()) if ((await tab.innerText()).includes('기억')) await tab.click()
+  await p.waitForTimeout(400)
+  await shot(p, 'S10-notebook')
+  assert.ok((await p.locator('.nh-panel').innerText()).includes('이름 모를 노래'))
+  await p.keyboard.press('n')
+  // the ledger
+  await stepTo(p, 'a', 'npc:owner')
+  await useAt(p, 'npc:owner')
+  await talkTill(p, '[data-choice="ledger"]')
+  await p.click('[data-choice="ledger"]')
+  await talkDone(p)
+  await mode(p, 'play')
+  await stepTo(p, 'd', 'ledger')
+  await useAt(p, 'ledger')
+  await panel(p, 'inspect')
+  await p.click('[data-turn="receipts"]')
+  await p.click('[data-turn="page"]')
+  await spot(p, 'fix')
+  await panel(p, 'lock')
+  for (const k of '5500') await p.keyboard.press(`Digit${k}`)
+  await p.keyboard.press('Enter')
+  await p.waitForSelector('.nh-lock[data-state="wrong"]')
+  for (const k of '6000') await p.keyboard.press(`Digit${k}`)
+  await shot(p, 'S09-ledger')
+  await p.keyboard.press('Enter')
+  await mode(p, 'dialogue', 8000)
+  await talkDone(p)
+  await mode(p, 'play', 10000)
+  prog = (await saved(p)).progress
+  assert.equal(prog.events.event_store_ledger_2026.state, 'completed')
+  assert.ok(prog.memories.memory_handwritten_ledger)
+  // out: his goodbye, the street
+  await stepTo(p, 'a', 'store-door')
+  await useAt(p, 'store-door')
+  await mode(p, 'dialogue')
+  assert.equal(await p.locator('.nh-talk .nh-sr').innerText(), '고마워. 조심해서 가.')
+  await talkDone(p)
+  await p.waitForFunction((k) => JSON.parse(localStorage.getItem(k)).progress.scene === 'neighborhood', KEY, { timeout: 10000 })
+  await settled(p)
+  await p.keyboard.press('Escape')
+  await p.click('text=홈페이지로 돌아가기')
+  await p.waitForSelector('.header')
+  } finally {
+    // a failed step must not leave a game running under the tests after it
+    await p.context().close()
+  }
+})
+await test('the shop on a phone held sideways: the radio dial, the battery bay and the ledger by finger, nothing cut off', async () => {
+  const p = await open({ width: 844, height: 390 }, { isMobile: true, hasTouch: true, deviceScaleFactor: 2 })
+  try {
+  await p.goto(SITE)
+  const prog = shopProgress({
+    scene: 'convenience_store', player: { x: 690, facing: 1 },
+    flags: { ...SHOP_FLAGS, 'store:been': true, 'store:greeted': true, 'store:permission': true },
+    items: { 'door-key': { at: '', when: '', used: true }, 'battery-set': { at: 'x', when: 'x', used: false }, 'cleaning-kit': { at: 'x', when: 'x', used: false }, screwdriver: { at: 'x', when: 'x', used: false } },
+    events: { event_store_ledger_2026: { state: 'asked', history: [], choice: null, solved: false, declined: false, era: '2026', place: 'convenience_store', npc: 'owner', tries: 0 } },
+  })
+  await p.evaluate(([k, v]) => localStorage.setItem(k, JSON.stringify({ version: 3, progress: v })), [KEY, prog])
+  await p.goto(`${SITE}${GAME}`)
+  await mode(p, 'title')
+  await settled(p)
+  await p.tap('text=이어하기')
+  await mode(p, 'play')
+  await settled(p)
+  await p.waitForSelector('.nh-prompt[data-target="radio"]')
+  await p.tap('[data-touch="interact"]')
+  await panel(p, 'inspect')
+  await p.tap('[data-turn="back"]')
+  await p.tap('.nh-spot[data-spot="cover"]')
+  await p.tap('.nh-spot[data-spot="bay"]')
+  await panel(p, 'radio')
+  const fits = async () => {
+    const vw = 844
+    const vh = 390
+    for (const b of await p.locator('.nh-radio button, .nh-radio input').all()) {
+      const r = await b.boundingBox()
+      if (!r) continue
+      assert.ok(r.x >= 0 && r.y >= 0 && r.x + r.width <= vw + 1 && r.y + r.height <= vh + 1, `cut off: ${await b.innerText()} ${JSON.stringify(r)}`)
+      assert.ok(r.height >= 40 || (await b.getAttribute('type')) === 'range', `too small: ${await b.innerText()} ${r.height}`)
+    }
+  }
+  for (const sel of ['[data-do="removeOld"]', '[data-do="clean"]', '[data-slot="slot1"] [data-do="insert"]', '[data-slot="slot2"] [data-do="insert"]', '[data-slot="slot2"] [data-do="flip"]']) {
+    await fits()
+    await p.tap(sel)
+    await p.waitForTimeout(150)
+  }
+  await p.tap('[data-do="closeCover"]')
+  await p.tap('[data-mode="antenna"]')
+  await fits()
+  await p.tap('[data-do="antenna"]')
+  await p.tap('[data-mode="front"]')
+  await fits()
+  await p.tap('[data-do="power"]')
+  await p.waitForSelector('.nh-radio[data-playing="yes"]')
+  await p.tap('[data-tune="-10"]')
+  await p.tap('[data-tune="-10"]')
+  await p.waitForTimeout(300)
+  await shot(p, 'S12-mobile')
+  for (let k = 0; k < 5; k++) (await p.tap('[data-tune="-1"]'), await p.waitForTimeout(60))
+  await mode(p, 'dialogue', 8000)
+  assert.equal((await radioState(p)).freq, 987)
+  for (let i = 0; i < 40 && !(await p.locator('[data-choice]').count()); i++) (await p.tap('.nh-talk__text'), await p.waitForTimeout(350))
+  await p.waitForTimeout(600)
+  await p.tap('[data-choice="useful"]')
+  for (let i = 0; i < 20 && (await p.locator('.nh-talk').count()); i++) (await p.tap('.nh-talk__text'), await p.waitForTimeout(350))
+  await mode(p, 'play', 10000)
+  // the ledger by finger
+  for (let i = 0; i < 40 && !(await p.locator('.nh-prompt[data-target="ledger"]').count()); i++) {
+    const to = p.locator('[data-touch="right"]')
+    await to.dispatchEvent('pointerdown', { pointerId: 5, pointerType: 'touch' })
+    await p.waitForTimeout(90)
+    await to.dispatchEvent('pointerup', { pointerId: 5, pointerType: 'touch' })
+    await p.waitForTimeout(120)
+  }
+  await p.tap('[data-touch="interact"]')
+  await panel(p, 'inspect')
+  await p.tap('.nh-spot[data-spot="fix"]')
+  await panel(p, 'lock')
+  for (const k of '6000') (await p.tap(`.nh-lock__keys [data-key="${k}"]`), await p.waitForTimeout(80))
+  await p.tap('.nh-lock [data-key="enter"]')
+  await mode(p, 'dialogue', 8000)
+  assert.equal((await saved(p)).progress.events.event_store_ledger_2026.state, 'completed')
+  } finally {
+    // a failed step must not leave a game running under the tests after it
+    await p.context().close()
+  }
+})
 await test('a DEV 0.0.1 save in the browser goes on; a new story clears this game only', async () => {
   const p = await open({ width: 1280, height: 720 })
   await p.goto(SITE)
@@ -752,9 +1065,46 @@ await test('other screens: 16:9 is kept, and the card fits', async () => {
     await p.context().close()
   }
 })
+await test('performance: frames per second walking in the room, the street and the shop (measured, not judged)', async () => {
+  await page.goto('about:blank') // the home page's animated sky would share the CPU with the measurement
+  for (const [scene, x] of [['bedroom', 600], ['neighborhood', 1300], ['convenience_store', 300]]) {
+    for (const [w, h] of [[1920, 1080], [1280, 720]]) {
+      const p = await open({ width: w, height: h })
+      await p.goto(SITE)
+      const prog = { scene, era: '2026', player: { x, facing: 1 }, stage: 'free', flags: { 'street:intro': true, 'street:been': true, 'episode1:title': true, openedPhone: true, 'store:been': true, 'store:greeted': true }, time: { minutes: 430, light: 20 } }
+      // the shop with its radio playing (the heaviest it gets)
+      if (scene === 'convenience_store') prog.objects = { radio: { cover: 'closed', old: 'out', contacts: 'clean', slot1: 'R', slot2: 'L', power: true, antenna: 'up', freq: 987, fixed: true, volume: 6 } }
+      await p.evaluate(([k, v]) => localStorage.setItem(k, JSON.stringify({ version: 3, progress: v })), [KEY, prog])
+      await p.goto(`${SITE}?perf${GAME}`)
+      await mode(p, 'title', 60000)
+      await settled(p)
+      const t0 = Date.now()
+      await p.click('text=이어하기')
+      await mode(p, 'play')
+      await settled(p)
+      const enter = Date.now() - t0
+      await p.keyboard.down('d')
+      const ts = await p.evaluate(() => new Promise((done) => {
+        const t = []
+        const f = (now) => (t.push(now), t.length < 300 ? requestAnimationFrame(f) : done(t))
+        requestAnimationFrame(f)
+      }))
+      await p.keyboard.up('d')
+      const d = ts.slice(1).map((v, i) => v - ts[i]).sort((a, b) => a - b)
+      const r = { fps: +(d.length / ((ts.at(-1) - ts[0]) / 1000)).toFixed(1), medianMs: +d[d.length >> 1].toFixed(1), p95Ms: +d[Math.floor(d.length * 0.95)].toFixed(1), enterMs: enter }
+      perf[`${scene} ${w}x${h}`] = r
+      console.log(`       ${scene} ${w}x${h}: ${r.fps} fps, frame median ${r.medianMs} ms, p95 ${r.p95Ms} ms, shown ${r.enterMs} ms after "continue"`)
+      await p.context().close()
+    }
+  }
+})
 await test('no error, warning or missing file on the way', async () => assert.deepEqual([...new Set(problems)], []))
 
 await browser.close()
-server.close()
+if (!REMOTE) server.close()
 console.log(`\n${passed} passed, ${failed.length} failed`)
+if (shots) {
+  const report = { site: SITE, when: new Date().toISOString(), total: passed + failed.length, passed, failed, consoleProblems: [...new Set(problems)], performance: perf, screenshots: taken, note: 'performance is from headless Chromium without a GPU (software rendering): a floor, not a real device' }
+  writeFileSync(join(shots, 'report.json'), JSON.stringify(report, null, 2))
+}
 process.exit(failed.length ? 1 : 0)

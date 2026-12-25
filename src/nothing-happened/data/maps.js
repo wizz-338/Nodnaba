@@ -150,7 +150,7 @@ const NEIGHBORHOOD = {
   camera: { y: 120, top: -210, deadZone: 18, lookAhead: 40 },
   bounds: { min: 64, max: 2350 },
   spawn: { stand: 300 },
-  entries: { start: { x: 300, facing: 1 }, building: { x: 300, facing: 1 } },
+  entries: { start: { x: 300, facing: 1 }, building: { x: 300, facing: 1 }, store: { x: 1224, facing: -1 } },
   sounds: ['bgm-street', 'wind-winter', 'car'],
   emitters: [
     { sound: 'chime', x: 1222, range: 300, every: [13, 25] }, // the shop's door
@@ -165,7 +165,7 @@ const NEIGHBORHOOD = {
   exits: [
     { id: 'building', x: 298, to: 'hallway' },
     { id: 'alley', x: 556, to: null }, // the inner alley: a later version
-    { id: 'store', x: 1222, to: null }, // inside the shop: a later version
+    { id: 'store', x: 1222, to: 'convenience_store' }, // inside the shop (DEV 0.0.4)
     { id: 'bus', x: 2300, to: null }, // the bus: a later version
   ],
   layers: [
@@ -184,7 +184,7 @@ const NEIGHBORHOOD = {
     { id: 'alley', use: { at: 556, range: 22, label: '안쪽 골목', promptY: 350, do: [{ talk: 'alley' }] } },
     { id: 'pole-notice', use: { at: 610, range: 16, label: '전봇대 공고문', promptY: 316, do: look('pole-notice') } },
     { id: 'laundry-sign', use: { at: 730, range: 30, label: '세탁소 간판', promptY: 290, do: look('laundry-sign') } },
-    { id: 'store-door', use: { at: 1224, range: 18, label: '편의점', promptY: 342, do: [{ sound: 'chime' }, { talk: 'store-door' }] } },
+    { id: 'store-door', use: { at: 1224, range: 18, label: '편의점 들어가기', promptY: 342, do: [{ sound: 'chime' }, { travel: { scene: 'convenience_store', entry: 'door' } }] } },
     { id: 'boxes', use: { at: 1305, range: 18, label: '상자', promptY: 386, do: look('boxes') } },
     { id: 'bicycle', art: 'objects/bicycle', x: 1410, y: FLOOR - 46, use: { at: 1442, range: 22, label: '자전거', promptY: 386, do: look('bicycle') } },
     { id: 'pots', art: 'objects/pots', x: 1486, y: FLOOR - 42, use: { at: 1520, range: 20, label: '화분', promptY: 390, do: look('pots') } },
@@ -204,7 +204,76 @@ const NEIGHBORHOOD = {
   eras: { 2026: {} },
 }
 
-export const MAPS = { bedroom: BEDROOM, hallway: HALLWAY, neighborhood: NEIGHBORHOOD }
+// ---- DEV 0.0.4: inside the corner shop, the same winter morning (EPISODE 03)
+// A small shop that has been there for decades, not a chain. 960 x 360; the
+// street shows through the front window (the street's own pictures, so the
+// sky outside is the same sky). Pictures: assets/temp/backgrounds/store-2026.
+const S = 'backgrounds/store-2026/'
+const STORE_FLOOR = 322
+const RADIO_X = 690
+const LEAVE = [{ sound: 'chime' }, { travel: { scene: 'neighborhood', entry: 'store' } }]
+// the owner says goodbye once a visit; leaving is never kept back by anything
+const STORE_EXIT = [
+  {
+    when: [
+      { if: { is: ['store-door', 'now', 'bid'] }, do: LEAVE },
+      { if: { radio: 'fixed' }, do: [{ set: ['store-door', 'now', 'bid'] }, { talk: 'owner-bye-fixed', then: LEAVE }] },
+      { do: [{ set: ['store-door', 'now', 'bid'] }, { talk: 'owner-bye', then: LEAVE }] },
+    ],
+  },
+]
+const askFirst = (then) => [{ when: [{ if: { flag: 'store:permission' }, do: then }, { do: [{ talk: 'store-shelf-ask' }] }] }]
+
+const CONVENIENCE_STORE = {
+  id: 'convenience_store',
+  name: '모퉁이 편의점',
+  width: 960,
+  floorY: STORE_FLOOR,
+  bounds: { min: 70, max: 930 },
+  window: { x: 136, y: 46, w: 164, h: 150 },
+  spawn: { stand: 100 },
+  entries: { start: { x: 100, facing: 1 }, door: { x: 100, facing: 1 } },
+  sounds: ['fridge', 'heater', 'clock-store'],
+  radio: { x: RADIO_X, range: 760 }, // where its sound comes from
+  emitters: [
+    { sound: 'paper', x: 735, range: 260, every: [14, 26] }, // the owner, turning a page
+    { sound: 'goods', x: 400, range: 300, every: [19, 34] },
+    { sound: 'bag', x: 600, range: 260, every: [23, 40] },
+  ],
+  lights: [{ x: 136, w: 80 }, { x: 220, w: 80 }],
+  layers: [
+    { id: 'sky', depth: 1, art: `${N.replace('{era}', '2026')}sky`, y: -60, scroll: 0, window: true },
+    { id: 'outside', depth: 2, art: `${S}outside`, y: 30, scroll: 0.85, window: true },
+    { id: 'room', depth: 5, art: `${S}room`, y: 0, scroll: 1 },
+  ],
+  npcs: ['owner'],
+  objects: [
+    { id: 'store-door', use: { at: 100, range: 30, label: '밖으로 나가기', promptY: 150, do: STORE_EXIT } },
+    { id: 'store-window', use: { at: 220, range: 44, label: '창밖', promptY: 186, do: [{ talk: 'store-window' }] } },
+    { id: 'store-clock', use: { at: 318, range: 10, label: '벽시계', promptY: 70, do: [{ talk: 'store-clock' }] } },
+    { id: 'store-shelf', use: { at: 385, range: 30, label: '과자 진열대', promptY: 170, do: [{ inspect: 'store-shelf' }] } },
+    { id: 'store-photo', use: { at: 446, range: 12, label: '벽에 걸린 사진', promptY: 76, do: [{ inspect: 'store-photo' }] } },
+    { id: 'battery-rack', use: { at: 494, range: 18, label: '건전지 진열대', promptY: 150, do: [{ inspect: 'battery-rack' }] } },
+    { id: 'schedule', use: { at: 540, range: 14, label: '방송 안내표', promptY: 92, do: [{ inspect: 'schedule' }] } },
+    { id: 'register', use: { at: 590, range: 14, label: '금전등록기', promptY: 160, do: [{ talk: 'store-register' }] } },
+    {
+      id: 'radio', art: 'objects/radio', x: RADIO_X - 22, y: 199,
+      states: [{ if: { radio: 'playing' }, art: 'objects/radio-on' }],
+      use: { at: RADIO_X, range: 16, label: '라디오', promptY: 172, do: [{ inspect: 'radio' }] },
+    },
+    { id: 'ledger', use: { at: 736, range: 16, label: '장부와 영수증', promptY: 186, do: [{ inspect: 'ledger' }] } },
+    { id: 'toolbox', use: { at: 778, range: 12, label: '계산대 아래 공구함', promptY: 252, do: askFirst([{ inspect: 'toolbox' }]) } },
+    // the counter's front: before the owner (who is behind it), behind the player
+    { id: 'counter', art: `${S}counter`, x: 548, y: 228, front: true },
+    { id: 'fridge', use: { at: 828, range: 24, label: '음료 냉장고', promptY: 120, do: [{ talk: 'store-fridge' }] } },
+    { id: 'calendar', use: { at: 868, range: 10, label: '달력', promptY: 96, do: [{ talk: 'store-calendar' }] } },
+    { id: 'heater', use: { at: 892, range: 10, label: '전기난로', promptY: 236, do: [{ talk: 'store-heater' }] } },
+    { id: 'coffee-corner', use: { at: 916, range: 14, label: '난로 옆 탁자', promptY: 210, do: [{ inspect: 'coffee-corner' }] } },
+  ],
+  eras: { 2026: {} },
+}
+
+export const MAPS = { bedroom: BEDROOM, hallway: HALLWAY, neighborhood: NEIGHBORHOOD, convenience_store: CONVENIENCE_STORE }
 export const ERAS = ['2026', '2029', '2033', '2037', '2041'] // planned; only 2026 has a map yet
 
 const override = (list, by = {}) =>

@@ -8,4 +8,7 @@ export const PUZZLES = {
   'going-out': { episode: 1, title: '외출', text: '열쇠를 찾아 집을 나섰다.' },
   // DEV 0.0.3 (optional: the street goes on without it)
   'yellow-umbrella': { episode: 2, title: '노란 우산', text: '할머니의 사진첩에서 비 오는 날 놀이터의 노란 우산을 찾았다.' },
+  // DEV 0.0.4 (both optional)
+  puzzle_radio_repair_2026: { episode: 3, title: '고장 난 라디오', text: '건전지를 갈고, 접촉부를 닦고, 98.7 MHz를 찾았다. 노래가 다시 나왔다.' },
+  puzzle_store_ledger_2026: { episode: 3, title: '맞지 않는 장부', text: '빵 두 개를 2,500원으로 적은 실수였다. 합계는 6,000원.' },
 }

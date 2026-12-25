@@ -283,4 +283,191 @@ export const INSPECTIONS = {
       },
     },
   },
+  // ---- DEV 0.0.4: the corner shop. The radio's own controls are in its panel
+  // (components/RadioPanel.jsx); here it is looked at, side by side.
+  radio: {
+    title: '오래된 라디오',
+    start: 'front',
+    // what its controls panel (components/RadioPanel.jsx) shows over these views
+    panelArt: ['inspect/radio-bay-open', 'inspect/radio-bay-closed', 'inspect/battery', 'inspect/radio-front-on'],
+    views: {
+      front: {
+        art: 'inspect/radio-front',
+        say: '오래된 라디오. 앞면의 은색 글씨가 반쯤 지워졌다.',
+        layers: [{ art: 'inspect/radio-display-on', x: 128, y: 32, w: 92, h: 28, if: { radio: 'playing' } }],
+        spots: [
+          { id: 'power', label: '전원 버튼', x: 126, y: 112, w: 40, h: 20, do: [{ radio: 'power' }] },
+          { id: 'speaker', label: '스피커', x: 22, y: 36, w: 96, h: 86, do: [{ say: '스피커 망 사이에 먼지가 조금 앉았다. 오래 틀어 놓았던 자국이다.' }] },
+          { id: 'display', label: '주파수 표시창', x: 126, y: 30, w: 96, h: 32, do: [{ radio: 'panel', mode: 'front' }] },
+          { id: 'tuning', label: '주파수 다이얼', x: 176, y: 70, w: 42, h: 42, do: [{ radio: 'panel', mode: 'front' }] },
+          { id: 'volume', label: '볼륨 다이얼', x: 132, y: 74, w: 34, h: 34, do: [{ radio: 'panel', mode: 'front' }] },
+        ],
+        turn: [{ label: '뒤로 돌려 보기', to: 'back' }, { label: '위에서 보기', to: 'top' }],
+      },
+      back: {
+        art: 'inspect/radio-back',
+        say: '뒷면. 건전지 덮개가 작은 나사로 고정되어 있다.',
+        layers: [
+          { art: 'inspect/radio-bay', x: 58, y: 38, w: 124, h: 84, if: { is: ['radio', 'cover', 'open'] } },
+          { art: 'inspect/radio-old-batteries', x: 66, y: 48, w: 108, h: 64, if: { all: [{ is: ['radio', 'cover', 'open'] }, { is: ['radio', 'old', 'in'] }] } },
+        ],
+        texts: [{ text: '아침마다 듣던 그 방송.\n뉴스가 끝나면\n나오는 노래.', x: 186, y: 34, w: 46, size: 7, tilt: 2 }],
+        spots: [
+          { id: 'cover', label: '건전지 덮개', x: 58, y: 38, w: 124, h: 84, if: { not: { is: ['radio', 'cover', 'open'] } }, do: [{ radio: 'openCover' }] },
+          { id: 'bay', label: '건전지 칸', x: 58, y: 38, w: 124, h: 84, if: { is: ['radio', 'cover', 'open'] }, do: [{ radio: 'panel', mode: 'bay' }] },
+          { id: 'sticker', label: '제품 스티커', x: 18, y: 28, w: 40, h: 44, do: [{ say: ['‘별빛전자 SR-7’. 1989년 제조.', '사장님보다 나이가 많다는 말이 맞는 것 같다.'] }] },
+          { id: 'memo', label: '손글씨 메모', x: 182, y: 26, w: 52, h: 66, do: [{ clue: 'radio-note' }, { say: ['테이프로 붙여 둔 메모. 글씨가 많이 바랬다.', '아침마다 듣던 그 방송. 뉴스가 끝나면 나오는 노래.'] }] },
+        ],
+        turn: [{ label: '앞으로 돌려 보기', to: 'front' }, { label: '위에서 보기', to: 'top' }],
+      },
+      top: {
+        art: 'inspect/radio-top',
+        say: '위쪽. 손잡이와 접힌 안테나가 있다.',
+        layers: [{ art: 'inspect/radio-antenna-up', x: 120, y: 0, w: 120, h: 80, if: { is: ['radio', 'antenna', 'up'] } }],
+        spots: [
+          { id: 'antenna', label: '안테나', x: 128, y: 20, w: 100, h: 60, do: [{ radio: 'panel', mode: 'antenna' }] },
+          { id: 'handle', label: '손잡이', x: 30, y: 70, w: 90, h: 40, do: [{ say: '손잡이 가죽이 닳아 반들반들하다. 많이 들고 다녔나 보다.' }] },
+        ],
+        turn: [{ label: '앞으로 돌려 보기', to: 'front' }, { label: '뒤로 돌려 보기', to: 'back' }],
+      },
+    },
+  },
+  'battery-rack': {
+    title: '건전지 진열대',
+    start: 'front',
+    views: {
+      front: {
+        art: 'inspect/battery-rack',
+        say: '건전지, 테이프, 전구 같은 것들이 걸려 있다.',
+        texts: [
+          { text: 'AA 2개\n1,500', x: 30, y: 104, w: 40, size: 7 },
+          { text: 'AAA\n1,500', x: 98, y: 104, w: 36, size: 7 },
+        ],
+        layers: [
+          { art: 'items/aa-battery-1', x: 30, y: 46, w: 32, h: 32, if: { not: { any: [{ item: 'aa-battery-1' }, { item: 'battery-set' }] } } },
+          { art: 'items/aa-battery-2', x: 62, y: 46, w: 32, h: 32, if: { not: { any: [{ item: 'aa-battery-2' }, { item: 'battery-set' }] } } },
+        ],
+        spots: [
+          { id: 'aa-1', label: 'AA 건전지', x: 28, y: 40, w: 34, h: 50, if: { not: { any: [{ item: 'aa-battery-1' }, { item: 'battery-set' }] } }, do: [{ when: [{ if: { flag: 'store:permission' }, do: [{ give: 'aa-battery-1' }, { say: '새 AA 건전지를 하나 집었다.' }] }, { do: [{ say: '가게 물건이다. 사장님께 먼저 여쭤보자.' }] }] }] },
+          { id: 'aa-2', label: 'AA 건전지', x: 62, y: 40, w: 34, h: 50, if: { not: { any: [{ item: 'aa-battery-2' }, { item: 'battery-set' }] } }, do: [{ when: [{ if: { flag: 'store:permission' }, do: [{ give: 'aa-battery-2' }, { say: '하나 더. 라디오에는 두 개가 들어간다.' }] }, { do: [{ say: '가게 물건이다. 사장님께 먼저 여쭤보자.' }] }] }] },
+          { id: 'aaa', label: 'AAA 건전지', x: 96, y: 40, w: 40, h: 50, do: [{ say: '이건 더 가는 건전지다. 라디오에는 안 맞을 것 같다.' }] },
+          { id: 'bulbs', label: '전구와 테이프', x: 150, y: 30, w: 80, h: 90, do: [{ say: '전구, 절연 테이프, 고무줄. 동네 가게에는 별게 다 있다.' }] },
+        ],
+      },
+    },
+  },
+  toolbox: {
+    title: '작은 공구함',
+    start: [{ if: { flag: 'store:permission' }, view: 'open' }, { view: 'closed' }],
+    views: {
+      closed: { art: 'inspect/toolbox-closed', say: '계산대 아래의 공구함. 사장님 물건이다. 먼저 여쭤보자.' },
+      open: {
+        art: 'inspect/toolbox-open',
+        say: '나사, 테이프, 고무줄. 정리는 안 되어 있지만 필요한 건 다 있다.',
+        layers: [
+          { art: 'items/screwdriver', x: 40, y: 54, w: 64, h: 40, if: { not: { item: 'screwdriver' } } },
+          { art: 'items/cotton-swab', x: 136, y: 60, w: 52, h: 34, if: { not: { any: [{ item: 'cotton-swab' }, { item: 'cleaning-kit' }] } } },
+        ],
+        spots: [
+          { id: 'screwdriver', label: '작은 드라이버', x: 38, y: 50, w: 70, h: 46, if: { not: { item: 'screwdriver' } }, do: [{ give: 'screwdriver' }, { say: '작은 십자 드라이버. 라디오 뒤 나사에 맞을 것 같다.' }] },
+          { id: 'cotton-swab', label: '면봉', x: 132, y: 56, w: 60, h: 40, if: { not: { any: [{ item: 'cotton-swab' }, { item: 'cleaning-kit' }] } }, do: [{ give: 'cotton-swab' }, { say: '면봉 몇 개. 좁은 곳을 닦기 좋겠다.' }] },
+          { id: 'junk', label: '나사와 테이프', x: 20, y: 100, w: 200, h: 36, do: [{ say: '나사 몇 개가 굴러다닌다. 어디서 빠진 건지는 사장님도 모를 것 같다.' }] },
+        ],
+      },
+    },
+  },
+  'coffee-corner': {
+    title: '난로 옆 작은 탁자',
+    start: 'front',
+    views: {
+      front: {
+        art: 'inspect/coffee-corner',
+        say: '종이컵, 믹스커피, 보온병. 사장님의 아침이다.',
+        layers: [{ art: 'items/dry-cloth', x: 168, y: 26, w: 54, h: 54, if: { not: { any: [{ item: 'dry-cloth' }, { item: 'cleaning-kit' }] } } }],
+        spots: [
+          { id: 'cloth', label: '마른 행주', x: 164, y: 22, w: 62, h: 62, if: { not: { any: [{ item: 'dry-cloth' }, { item: 'cleaning-kit' }] } }, do: [{ when: [{ if: { flag: 'store:permission' }, do: [{ give: 'dry-cloth' }, { say: '난로 옆에서 바짝 마른 행주. 깨끗하다.' }] }, { do: [{ say: '사장님 행주다. 함부로 가져가면 안 되겠지.' }] }] }] },
+          { id: 'cups', label: '종이컵', x: 20, y: 50, w: 60, h: 70, do: [{ say: '종이컵이 탑처럼 쌓여 있다. 맨 위 하나에 커피 자국이 있다.' }] },
+          { id: 'thermos', label: '보온병', x: 90, y: 30, w: 50, h: 90, do: [{ say: '보온병에서 아직 김이 난다.' }] },
+        ],
+      },
+    },
+  },
+  ledger: {
+    title: '손글씨 장부',
+    start: 'page',
+    views: {
+      page: {
+        art: 'inspect/ledger',
+        say: '사장님의 장부. 글씨가 조금 삐뚤다.',
+        texts: [
+          { text: '12월 17일 (수)', x: 20, y: 14, w: 100, size: 9 },
+          { text: '오전 ……… 23,400\n오후 ……… 5,500\n  우유 1 · 빵 2 · 커피 1', x: 20, y: 34, w: 120, size: 8 },
+          { text: '빵 2 → 2,500 ?', x: 24, y: 96, w: 110, size: 8, tilt: -2, if: { not: { event: ['event_store_ledger_2026', 'completed'] } } },
+          { text: '5,500 → 6,000', x: 132, y: 54, w: 96, size: 9, tilt: -3, if: { event: ['event_store_ledger_2026', 'completed'] } },
+        ],
+        spots: [
+          { id: 'fix', label: '고쳐 적기', x: 128, y: 30, w: 104, h: 50, if: { event: ['event_store_ledger_2026', 'asked'] }, do: [{ lock: 'ledger' }] },
+          { id: 'look', label: '오후 합계', x: 128, y: 30, w: 104, h: 50, if: { event: ['event_store_ledger_2026', 'not_started'] }, do: [{ say: ['오후 합계 5,500원.', '사장님 장부다. 함부로 고치면 안 되겠지.'] }] },
+          { id: 'done', label: '고친 합계', x: 128, y: 30, w: 104, h: 50, if: { event: ['event_store_ledger_2026', 'completed'] }, do: [{ say: '6,000원. 사장님 글씨 옆에 내 글씨가 조금 어색하게 붙어 있다.' }] },
+        ],
+        turn: [{ label: '영수증 보기', to: 'receipts' }],
+      },
+      receipts: {
+        art: 'inspect/receipts',
+        say: '어제 오후 영수증 세 장.',
+        texts: [
+          { text: '우유 ×1\n2,000', x: 18, y: 40, w: 54, size: 8 },
+          { text: '빵 ×2\n3,000', x: 92, y: 40, w: 54, size: 8 },
+          { text: '커피 ×1\n1,000', x: 166, y: 40, w: 54, size: 8 },
+        ],
+        spots: [{ id: 'sum', label: '영수증', x: 10, y: 20, w: 220, h: 110, do: [{ say: ['2,000 더하기 3,000 더하기 1,000.', '영수증으로는 6,000원이다.'] }] }],
+        turn: [{ label: '장부 보기', to: 'page' }],
+      },
+    },
+  },
+  'store-shelf': {
+    title: '과자 진열대',
+    start: 'front',
+    views: {
+      front: {
+        art: 'inspect/store-shelf',
+        say: '손글씨 가격표가 상품마다 붙어 있다.',
+        texts: [
+          { text: '우유\n2,000', x: 14, y: 22, w: 48, size: 8, tilt: -2 },
+          { text: '빵\n1,500', x: 74, y: 22, w: 48, size: 8, tilt: 1 },
+          { text: '커피\n1,000', x: 134, y: 22, w: 48, size: 8, tilt: -1 },
+          { text: '달빛 쿠키\n1,200', x: 190, y: 86, w: 46, size: 7, tilt: 2 },
+        ],
+        spots: [{ id: 'tags', label: '가격표', x: 10, y: 14, w: 180, h: 50, do: [{ say: ['우유 2,000원, 빵 1,500원, 커피 1,000원.', '매직으로 쓰고 또 고쳐 쓴 자국이 있다.'] }] }],
+      },
+    },
+  },
+  schedule: {
+    title: '방송 안내표',
+    start: 'front',
+    views: {
+      front: {
+        art: 'inspect/schedule',
+        say: '오래된 방송 안내표. 모서리가 누렇게 바랬다.',
+        enter: [{ clue: 'broadcast-schedule' }],
+        texts: [
+          { text: '아침 방송 안내', x: 60, y: 12, w: 120, size: 10 },
+          { text: '07:00  91.5 MHz  아침 뉴스\n07:30  94.3 MHz  생활 정보\n07:40  98.7 MHz  아침의 음악 (뉴스 다음)\n08:00  103.1 MHz  교통 안내', x: 18, y: 40, w: 206, size: 8 },
+          { text: '새벽별 방송', x: 150, y: 124, w: 76, size: 7 },
+        ],
+      },
+    },
+  },
+  'store-photo': {
+    title: '벽에 걸린 사진',
+    start: 'front',
+    views: {
+      front: {
+        art: 'inspect/store-photo',
+        say: ['가게 앞에서 찍은 오래된 사진.', '지금의 사장님을 닮은 사람이 라디오를 들고 웃고 있다.'],
+        enter: [{ flag: 'store:photo-seen' }],
+        texts: [{ text: '1989. 3. 모퉁이 개업', x: 140, y: 126, w: 96, size: 7 }],
+      },
+    },
+  },
 }

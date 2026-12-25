@@ -3,6 +3,7 @@ import { ALBUMS } from '../data/albums.js'
 import { AUTOSAVE_SECONDS, START, VIEW } from '../data/gameConfig.js'
 import { MAPS } from '../data/maps.js'
 import BedroomScene from '../scenes/BedroomScene.js'
+import ConvenienceStoreScene from '../scenes/ConvenienceStoreScene.js'
 import HallwayScene from '../scenes/HallwayScene.js'
 import NeighborhoodScene from '../scenes/NeighborhoodScene.js'
 import TitleScene from '../scenes/TitleScene.js'
@@ -14,7 +15,7 @@ import SaveManager from './SaveManager.js'
 import SceneManager from './SceneManager.js'
 import Story, { STORY_DATA } from './Story.js'
 
-export const SCENES = { title: TitleScene, bedroom: BedroomScene, hallway: HallwayScene, neighborhood: NeighborhoodScene }
+export const SCENES = { title: TitleScene, bedroom: BedroomScene, hallway: HallwayScene, neighborhood: NeighborhoodScene, convenience_store: ConvenienceStoreScene }
 
 const EMPTY_UI = {
   mode: 'loading', // loading | title | intro | alarm | play | dialogue | cut (a moment without input) | gaze (at the sky)
@@ -33,6 +34,8 @@ const EMPTY_UI = {
   hint: null,
   skip: false, // a moment that any key skips (the first look at the street)
 }
+
+const RADIO_ACTIONS = ['power', 'openCover', 'closeCover', 'removeOld', 'clean', 'insert', 'flip', 'take', 'antenna', 'tune', 'setFreq', 'volume']
 
 // panels one opens from anywhere: they take each other's place
 const TOOLS = ['phone', 'inventory', 'notebook', 'hint']
@@ -357,7 +360,7 @@ export default class GameEngine {
     p.player = { ...(MAPS[scene].entries[entry] || MAPS[scene].entries.start) }
     this.input.clear()
     this.setUI({ light, prompt: null })
-    this.scenes.go(scene, {}, light ? 2 : dark ? 1.6 : 1)
+    this.scenes.go(scene, { entry }, light ? 2 : dark ? 1.6 : 1)
     if (dark) for (const at of [0.3, 0.62, 0.94, 1.26]) this.after(at, () => this.audio.play('footstep', { gain: 0.8 }))
     this.commit()
   }
@@ -401,6 +404,47 @@ export default class GameEngine {
 
   gaze() {
     this.scenes.current?.gaze?.()
+  }
+
+  // ---- the shop's radio (systems/RadioSystem.js, components/RadioPanel.jsx)
+  // From the story: { radio: 'panel', mode } opens its controls; any other action is done.
+  radio(action, opts = {}) {
+    if (action === 'panel') return this.openRadio(opts.mode)
+    this.radioDo(action, opts.arg)
+  }
+
+  openRadio(mode = 'front') {
+    if (!this.story) return
+    const p = this.top
+    this.audio.play('tap')
+    if (p?.type === 'radio') return this.replaceTop({ ...p, mode, say: [] })
+    this.push({ type: 'radio', mode, say: [] })
+  }
+
+  // what the panel's buttons call; arg: a slot, a direction, a step
+  radioDo(action, arg) {
+    const r = this.story?.radio
+    if (!r || !RADIO_ACTIONS.includes(action)) return
+    const before = r.playing
+    const lines = [].concat(r[action](arg) || []).filter(Boolean)
+    this.audio.play(action === 'tune' || action === 'volume' ? 'tap' : action === 'openCover' || action === 'closeCover' || action === 'removeOld' ? 'drawer' : action === 'clean' ? 'paper' : 'tap')
+    if (!before && r.playing) this.save.progress.flags['radio:on'] = true
+    if (lines.length) {
+      const p = this.top
+      if (p?.type === 'radio') this.replaceTop({ ...p, say: lines })
+      else if (p?.type === 'inspect') this.story.inspection.say(lines)
+    }
+    this.changed()
+  }
+
+  // the music has come through: the repair is done, once
+  finishRadio() {
+    const r = this.story?.radio
+    if (!r?.tunedIn || r.s.fixed || this.scenes.id !== 'convenience_store' || this.scenes.busy) return
+    r.finish()
+    const ev = 'event_radio_repair_2026'
+    // the memory comes with the music (before his words, so a refresh during them keeps it)
+    this.story.run([{ close: true }, { solve: 'puzzle_radio_repair_2026' }, { event: [ev, 'repaired'] }, { record: [ev, 'steps', [...r.s.steps]] }, { memory: 'memory_unknown_song' }, { talk: 'owner-radio-fixed' }])
   }
 
   // ---- the bag, the notebook, the locks

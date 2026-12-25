@@ -25,8 +25,9 @@ export default class RoomScene {
     this.talkingTo = null // the person being talked to, while a talk with them lasts
   }
 
-  enter() {
+  enter(params = {}) {
     const { engine } = this
+    this.params = params // e.g. { entry: 'store' }: which way one came in
     const p = (this.progress = engine.save.progress)
     this.story = engine.story
     this.map = resolveMap(MAPS[this.constructor.map], p.era)
@@ -40,7 +41,10 @@ export default class RoomScene {
       ? new OutdoorAir({ minutes: this.time.lightMinutes, makeCanvas: engine.doc?.createElement ? () => engine.doc.createElement('canvas') : null })
       : new AtmosphereSystem({ width: this.map.width, window: this.map.window, panes: this.map.lights, minutes: this.time.lightMinutes })
     this.reach = new InteractionSystem(this.map.objects)
-    const defs = this.map.npcs.map((id) => NPCS[id]).filter((d) => d && (d.era === p.era || !d.era) && this.story.check(d.if))
+    // the same person may be somewhere else here (data/npcs.js: at)
+    const defs = this.map.npcs
+      .map((id) => NPCS[id] && { ...NPCS[id], ...(NPCS[id].at?.[this.map.id] || {}) })
+      .filter((d) => d && (d.era === p.era || !d.era) && this.story.check(d.if))
     this.npcs = new NpcSystem(defs)
     this.talk = new DialogueSystem(DIALOGUE, { check: this.story.check, era: p.era, onLine: (l) => this.onLine(l) })
     let seed = 9
@@ -87,7 +91,23 @@ export default class RoomScene {
       return true
     }
     if (name === 'interact' && !repeat) this.use()
+    if (name === 'next' && !repeat) this.nextTarget()
     return true
+  }
+
+  // Q: the next thing or person in reach
+  nextTarget() {
+    if (!this.free) return
+    const o = this.reach.cycle()
+    if (o) {
+      this.engine.audio.play('tap')
+      this.showPrompt(o)
+    }
+  }
+
+  showPrompt(o) {
+    const more = this.reach.near.length > 1
+    this.engine.setUI({ prompt: o && { id: o.id, label: o.use.label, kind: o.kind || 'thing', name: o.use.name || null, more } })
   }
 
   // things, and the people about, that can be reached from here
@@ -234,7 +254,8 @@ export default class RoomScene {
       if (come) this.story.run(come.do)
       else {
         const o = this.reach.update(this.player.x, this.targets)
-        if ((o?.id || null) !== (engine.ui.prompt?.id || null)) engine.setUI({ prompt: o && { id: o.id, label: o.use.label, kind: o.kind || 'thing', name: o.use.name || null } })
+        const more = this.reach.near.length > 1
+        if ((o?.id || null) !== (engine.ui.prompt?.id || null) || more !== !!engine.ui.prompt?.more) this.showPrompt(o)
       }
     }
     this.placePrompt()
@@ -299,8 +320,10 @@ export default class RoomScene {
 
     ctx.save()
     ctx.translate(-cam, -camY)
-    for (const o of map.objects) if (o.art && this.story.check(o.if)) this.drawObject(ctx, o)
+    for (const o of map.objects) if (o.art && !o.front && this.story.check(o.if)) this.drawObject(ctx, o)
     this.drawn = this.npcs.draw(ctx, art, map.floorY ?? this.player.feetY, cam, VIEW.w)
+    // things someone stands behind (the shop's counter): after them, before the player
+    for (const o of map.objects) if (o.art && o.front && this.story.check(o.if)) this.drawObject(ctx, o)
     this.player.draw(ctx, art)
     for (const o of map.objects) if (this.glow[o.id]) this.drawGlow(ctx, o.glow, this.glow[o.id])
     ctx.restore()

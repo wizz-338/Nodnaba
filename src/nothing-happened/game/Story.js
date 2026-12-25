@@ -15,6 +15,7 @@ import InspectionSystem from '../systems/InspectionSystem.js'
 import InventorySystem from '../systems/InventorySystem.js'
 import MemorySystem, { EventMemory } from '../systems/MemorySystem.js'
 import PuzzleSystem from '../systems/PuzzleSystem.js'
+import RadioSystem from '../systems/RadioSystem.js'
 
 export const STORY_DATA = { ITEMS, RECIPES, CLUES, MEMORIES, DEDUCTIONS, PUZZLES, LOCKS, HINTS, INSPECTIONS, EVENTS, ALBUMS }
 
@@ -24,6 +25,7 @@ export const STORY_DATA = { ITEMS, RECIPES, CLUES, MEMORIES, DEDUCTIONS, PUZZLES
 //   { any: [] } { not: c } { item } { clue } { memory } { deduction } { puzzle }
 //   { flag } { lock } { is: [thing, key, value] }
 //   { event: [id, state or [states]] } { talked: [npc, at least n times] } { era }
+//   { radio: 'playing' | 'works' | 'fixed' } (the shop's radio, systems/RadioSystem.js)
 // Effects (`do`, `then`, `enter`, `onOpen`): a list, run in order:
 //   { give: item } { used: item } { clue } { memory } { solve: puzzle }
 //   { set: [thing, key, value] } { flag } { sound } { say: line(s) in the close-up }
@@ -32,6 +34,9 @@ export const STORY_DATA = { ITEMS, RECIPES, CLUES, MEMORIES, DEDUCTIONS, PUZZLES
 //   { travel: { scene, entry, light?, dark? } } { when: [{ if, do }, ...] } = the first that fits
 //   { event: [id, state] } { album: owner } (their photos) { gaze: true } (look up at the sky)
 //   { notice: id } (a note from the developers, apart from the story) { caption: episode }
+//   { radio: action, mode? } (the shop's radio; 'panel' opens its controls)
+//   { record: [event, key, value] } (a detail kept with an event, for later eras)
+//   { close: true } (every panel shuts)
 //
 // host: what the effects act on (GameEngine).
 export default class Story {
@@ -46,6 +51,7 @@ export default class Story {
     this.hints = new HintSystem(progress.hints, data.HINTS, this.check)
     this.inspection = new InspectionSystem(host, this, data.INSPECTIONS)
     this.events = new EventMemory(progress.events, data.EVENTS || {})
+    this.radio = new RadioSystem(progress, this.bag)
   }
 
   check(c) {
@@ -65,6 +71,7 @@ export default class Story {
     if (c.event) return this.events.is(...c.event)
     if (c.talked) return (this.progress.npcs[c.talked[0]]?.talked || 0) >= (c.talked[1] ?? 1)
     if (c.era) return this.progress.era === String(c.era)
+    if (c.radio) return c.radio === 'fixed' ? !!this.progress.objects.radio?.fixed : !!this.radio[c.radio]
     throw new Error(`unknown condition: ${JSON.stringify(c)}`)
   }
 
@@ -85,7 +92,12 @@ export default class Story {
     else if (e.clue) {
       if (this.clues.add(e.clue, when)) host.toast('clue', this.data.CLUES[e.clue].title)
     } else if (e.memory) {
-      if (this.memories.add(e.memory, when)) host.remember(this.data.MEMORIES[e.memory].title)
+      if (this.memories.add(e.memory, when)) {
+        const m = this.data.MEMORIES[e.memory]
+        // where and with whom it happened, for the eras that will remember it
+        if (m.era) (this.progress.memoryInfo ||= {})[e.memory] = { era: m.era, place: m.place || null, npc: m.npc || null, event: m.event || null, when }
+        host.remember(m.title)
+      }
     } else if (e.solve) this.puzzles.solve(e.solve, when)
     else if (e.set) this.puzzles.set(...e.set)
     else if (e.flag) this.progress.flags[e.flag] = true
@@ -107,6 +119,11 @@ export default class Story {
     else if (e.gaze) host.gaze()
     else if (e.notice) host.push({ type: 'notice', id: e.notice })
     else if (e.caption) host.caption(e.caption)
+    else if (e.radio) host.radio(e.radio, e)
+    else if (e.record) {
+      const r = this.progress.events[e.record[0]]
+      if (r) r.notes = { ...r.notes, [e.record[1]]: e.record[2] }
+    } else if (e.close) host.setStack([])
     else if (e.when) {
       const hit = e.when.find((w) => this.check(w.if))
       for (const x of hit?.do || []) this.effect(x)
