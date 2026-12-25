@@ -31,6 +31,8 @@ export const THREADS = [
   },
   { id: 'minseok', name: '친구 민석', messages: ['야 오늘 시간되냐ㅋㅋ', '어제 네가 그 작은 열쇠 책상에 올려놨잖아ㅋㅋ'], onRead: [{ clue: 'friend-message' }] },
   { id: 'work', name: '회사 단체 채팅', group: true, messages: ['오늘 오전 회의 예정입니다.'] },
+  // DEV 0.0.5: where the company is (a made-up company and address)
+  { id: 'office', name: '온결테크 총무팀', group: true, messages: ['[안내] 오늘 오전 회의는 본관 3층 회의실에서 진행됩니다.', '본관 위치: 한빛산업단지 3로 12', '정류장: 한빛산업단지 하차 후 도보 2분'], after: 'stop:been', onRead: [{ clue: 'company-address' }] },
 ]
 
 export const PHOTOS = [
@@ -42,5 +44,8 @@ export const PHOTOS = [
 
 export const EVENTS = [{ day: 18, time: '오전', text: '회의' }]
 
-export const unreadCount = (progress) => THREADS.filter((t) => !progress?.messages?.read?.[t.id]).length
+// a thread with `after` comes in only once that flag is set (DEV 0.0.5: the company
+// writes when one reaches the bus stop, so the morning phone is as it was)
+export const shownThreads = (progress) => THREADS.filter((t) => !t.after || progress?.flags?.[t.after])
+export const unreadCount = (progress) => shownThreads(progress).filter((t) => !progress?.messages?.read?.[t.id]).length
 export const replyTo = (progress, thread) => (thread.reply && progress?.choices?.[thread.reply.id]) || null

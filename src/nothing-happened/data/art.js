@@ -4,6 +4,9 @@
 const s = (w, h) => ({ w, h })
 const STREET_OBJECTS = ['objects/bench', 'objects/bicycle', 'objects/pots', 'objects/umbrella', 'objects/car']
 const STORE_OBJECTS = ['objects/radio', 'objects/radio-on']
+const BUS_OBJECTS = ['objects/bus-17', 'objects/bus-17-open', 'objects/bus-23', 'objects/bus-23-open', 'objects/bus-41', 'objects/bus-41-open', 'objects/car-blue', 'objects/wallet']
+const STREET_PEOPLE = ['grandma', 'owner', 'worker', 'walker', 'child', 'guardian'].map((k) => `characters/${k}`)
+const char = (...k) => k.map((x) => `characters/${x}`)
 
 export const ART = {
   'backgrounds/title/sky': s(640, 360),
@@ -66,6 +69,40 @@ export const ART = {
   'backgrounds/store-2026/counter': s(256, 80),
   'objects/radio': s(44, 34),
   'objects/radio-on': s(44, 34),
+  // DEV 0.0.5: the bus stop, the 23, the company's stop
+  'backgrounds/busstop-2026/apartments': s(1000, 170),
+  'backgrounds/busstop-2026/across': s(1420, 230),
+  'backgrounds/busstop-2026/road': s(1600, 480),
+  'backgrounds/busstop-2026/stop': s(1600, 480),
+  'backgrounds/busstop-2026/front': s(1900, 80),
+  'backgrounds/citybus-2026/room': s(760, 360),
+  'backgrounds/citybus-2026/hills': s(900, 100),
+  'backgrounds/citybus-2026/city': s(1300, 140),
+  'backgrounds/citybus-2026/shops': s(1700, 120),
+  'backgrounds/citybus-2026/poles': s(1150, 160),
+  'backgrounds/citybus-2026/near': s(1500, 40),
+  'backgrounds/industrial-2026/far': s(1000, 170),
+  'backgrounds/industrial-2026/buildings': s(1400, 480),
+  'backgrounds/industrial-2026/street': s(1400, 480),
+  'objects/bus-17': s(330, 120),
+  'objects/bus-17-open': s(330, 120),
+  'objects/bus-23': s(330, 120),
+  'objects/bus-23-open': s(330, 120),
+  'objects/bus-41': s(330, 120),
+  'objects/bus-41-open': s(330, 120),
+  'objects/car-blue': s(150, 62),
+  'objects/wallet': s(16, 9),
+  'characters/grandpa': s(384, 480),
+  'characters/uni-student': s(384, 480),
+  'characters/commuter-woman': s(384, 480),
+  'characters/commuter-man': s(384, 480),
+  'characters/schoolkid': s(384, 480),
+  'characters/driver': s(384, 480),
+  'characters/sleeper': s(384, 480),
+  'characters/phone-rider': s(384, 480),
+  'characters/window-rider': s(384, 480),
+  'characters/seat-lady': s(384, 480),
+  'characters/seat-lady-sit': s(384, 480),
 }
 
 // what each place needs drawn, so only that is loaded before going there
@@ -73,8 +110,12 @@ export const ART = {
 const prefix = (...p) => Object.keys(ART).filter((k) => p.some((x) => k.startsWith(x)))
 export const ART_FOR = {
   title: prefix('backgrounds/title/', 'objects/title-'),
-  bedroom: prefix('backgrounds/bedroom-2026/', 'objects/', 'characters/protagonist').filter((k) => !STREET_OBJECTS.includes(k) && !STORE_OBJECTS.includes(k)),
+  bedroom: prefix('backgrounds/bedroom-2026/', 'objects/', 'characters/protagonist').filter((k) => !STREET_OBJECTS.includes(k) && !STORE_OBJECTS.includes(k) && !BUS_OBJECTS.includes(k)),
   hallway: prefix('backgrounds/bedroom-2026/', 'backgrounds/hallway-2026/', 'objects/door', 'characters/protagonist'),
-  neighborhood: [...prefix('backgrounds/neighborhood-2026/', 'characters/'), ...STREET_OBJECTS],
+  neighborhood: [...prefix('backgrounds/neighborhood-2026/', 'characters/protagonist'), ...STREET_PEOPLE, ...STREET_OBJECTS],
   convenience_store: [...prefix('backgrounds/store-2026/', 'objects/radio', 'characters/owner', 'characters/protagonist'), 'backgrounds/neighborhood-2026/sky'],
+  // DEV 0.0.5 (the street's sky and clouds over all three)
+  bus_stop: [...prefix('backgrounds/busstop-2026/', 'objects/bus-', 'characters/protagonist'), 'objects/car', 'objects/car-blue', 'objects/wallet', ...char('grandpa', 'uni-student', 'commuter-woman', 'commuter-man', 'schoolkid'), ...['sky', 'clouds-far', 'clouds-near', 'mountains'].map((k) => `backgrounds/neighborhood-2026/${k}`)],
+  city_bus: [...prefix('backgrounds/citybus-2026/', 'characters/protagonist'), ...char('driver', 'sleeper', 'phone-rider', 'window-rider', 'seat-lady', 'seat-lady-sit', 'commuter-woman', 'commuter-man'), ...['sky', 'clouds-far'].map((k) => `backgrounds/neighborhood-2026/${k}`)],
+  industrial_district_stop: [...prefix('backgrounds/industrial-2026/', 'objects/bus-23', 'characters/protagonist'), 'objects/car', 'objects/car-blue', ...char('commuter-woman', 'commuter-man', 'worker', 'guardian'), ...['sky', 'clouds-far', 'clouds-near'].map((k) => `backgrounds/neighborhood-2026/${k}`)],
 }

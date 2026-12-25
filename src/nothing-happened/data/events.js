@@ -61,4 +61,51 @@ export const EVENTS = {
     memory: 'memory_handwritten_ledger',
     later: { 2033: { note: '정산이 자동화된 해. 장부를 고쳐 준 기록은 이 해의 사장님 대사로 이어진다.' } },
   },
+  // DEV 0.0.5: the bus stop and the bus. Nothing in `later` is shown in this version.
+  // The record (notes) keeps: clues in the order seen (clueOrder), what was done
+  // while waiting (waiting: ['talk', 'bench', 'sky', ...]), the route boarded,
+  // whether the song was remembered (song), and the memories found.
+  event_bus_route_2026: {
+    title: '몇 번 버스였더라',
+    npc: null,
+    era: '2026',
+    place: 'bus_stop',
+    states: ['not_started', 'solved', 'boarded', 'arrived'],
+    puzzle: 'puzzle_bus_route_2026',
+    later: {
+      2026: { note: '버스가 늦고 사람들이 기다린다. 그 사이 우연한 대화가 생긴다.' },
+      2029: { note: 'AI가 정확한 도착 시간을 알려 준다. 기다리는 시간이 줄어든다.', if_talked: '“예전엔 여기서 한참 기다렸는데.”' },
+      2033: { note: '출발 시간이 자동으로 맞춰진다. 정류장에서 다른 사람과 마주치는 시간이 줄어든다.', if_sky: '같은 자리에서 하늘을 올려다보는 사람은 없다.' },
+      2037: { note: '개인 맞춤 이동 수단이 배정된다. 정류장을 쓰는 사람이 줄어든다.', if_bench: '벤치만 그대로 남아 있다.' },
+      2041: { note: '이동이 완벽하게 최적화된다. 기다릴 이유가 거의 없다.', if_waited: '주인공의 독백: "여기서 버스를 기다리던 아침이 있었는데."', if_song: '창밖을 보며 그 노래를 떠올린다.' },
+    },
+  },
+  event_lost_wallet_2026: {
+    title: '누군가의 지갑',
+    npc: 'commuter-man',
+    era: '2026',
+    place: 'bus_stop',
+    states: ['not_started', 'left', 'found', 'returned'],
+    puzzle: 'puzzle_lost_wallet_2026',
+    memory: 'memory_someones_wallet',
+    later: { 2033: { note: '잃어버린 물건은 위치 추적으로 곧바로 주인에게 돌아간다.', if_returned: '그 아저씨의 고양이 이야기를 떠올린다.' } },
+  },
+  event_waiting_together_2026: {
+    title: '버스가 참 안 오네',
+    npc: 'grandpa',
+    era: '2026',
+    place: 'bus_stop',
+    states: ['not_started', 'declined', 'sat', 'talked'],
+    memory: 'memory_waiting_together',
+    later: { 2037: { note: '정류장 벤치에 앉아 이야기하는 사람이 없다.', if_talked: '“옛날에는 시간표도 없었어.” 그 말이 떠오른다.' } },
+  },
+  event_bus_seat_2026: {
+    title: '빈자리',
+    npc: 'seat-lady',
+    era: '2026',
+    place: 'city_bus',
+    states: ['not_started', 'sat', 'yielded', 'kept', 'moved'],
+    memory: 'memory_empty_seat',
+    later: { 2037: { note: '좌석은 미리 배정되고, 양보할 일이 생기지 않는다.' } },
+  },
 }

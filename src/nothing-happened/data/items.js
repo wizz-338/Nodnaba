@@ -26,6 +26,8 @@ export const ITEMS = Object.fromEntries(
     item('cotton-swab', { name: '면봉', desc: '공구함 구석에 있던 면봉 몇 개.', combinable: true }),
     item('cleaning-kit', { name: '접촉부 청소 도구', desc: '면봉 끝에 마른 천을 감았다. 좁은 곳까지 닦을 수 있다.', usable: true }),
     item('screwdriver', { name: '작은 드라이버', desc: '사장님의 공구함에서 빌린 작은 십자 드라이버.', usable: true }),
+    // DEV 0.0.5: found under the bus stop's bench (never opened further than it needs)
+    item('wallet', { name: '갈색 지갑', desc: '정류장 벤치 아래에 떨어져 있던 오래된 갈색 가죽 지갑. 누구 걸까.', inspect: 'wallet' }),
   ].map((i) => [i.id, i]),
 )
 

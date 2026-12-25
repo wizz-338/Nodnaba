@@ -1171,3 +1171,8 @@ if __name__ == '__main__':
     _m = importlib.util.module_from_spec(_s)
     _s.loader.exec_module(_m)
     _m.main()
+    # DEV 0.0.5: the bus stop, the 23 and the industrial estate
+    _s = importlib.util.spec_from_file_location('nh_bus', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'nothing-happened-bus.py'))
+    _m = importlib.util.module_from_spec(_s)
+    _s.loader.exec_module(_m)
+    _m.main()

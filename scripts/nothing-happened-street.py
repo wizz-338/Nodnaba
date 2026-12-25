@@ -826,7 +826,8 @@ def figure(sp, pose, p):
     gait = sp.get('gait', 1.0)
     bob = (abs(math.sin(p)) * -1.4 + 0.7) * gait if walk else 0
     br = 0.6 * (0.5 - 0.5 * math.cos(p)) if pose in ('idle', 'act', 'look', 'talk') else 0
-    hip = GND - 33.5 * h
+    sits = sp.get('sits') and pose != 'walk'               # DEV 0.0.5: on a bench or a bus seat
+    hip = GND - (20.5 if sits else 33.5) * h
     hx, hy = 23, hip + bob
     legL = 16.8 * h
     if pose == 'act' and sp['act'] == 'work':                # bending down to the boxes
@@ -843,6 +844,9 @@ def figure(sp, pose, p):
             kn = max(0.0, math.cos(ph)) * 0.8 + 0.08
             knee = (hx + ox * 0.5 + math.sin(th) * legL, hy + math.cos(th) * legL)
             foot = (knee[0] + math.sin(th - kn) * legL, min(GND, knee[1] + math.cos(th - kn) * legL))
+        elif sits:
+            knee = (hx + legL * 0.92 + ox * 0.3, hy + 0.8)
+            foot = (knee[0] + 1.2, GND)
         else:
             bend = 2.5 * hunch
             knee = (hx + ox * 1.6 + 0.6 + bend, hy + legL)
@@ -903,8 +907,12 @@ def figure(sp, pose, p):
     if sp.get('bag'):                                        # a shoulder bag
         poly([(hx - tw - 3, hy - 4), (hx - tw + 5, hy - 4), (hx - tw + 5, hy + 6), (hx - tw - 3, hy + 6)], 'extra')
         d.line(((hx - tw) * S, (hy - 4) * S, (sx + 3) * S, (sy - 1) * S), fill=K['extra'], width=S)
+    if sp.get('backpack'):                                   # DEV 0.0.5: a school bag, a small keyring on it
+        poly([(sx - tw - 4, sy + 1), (sx - tw + 2, sy - 1), (hx - tw + 2, hy + 1), (hx - tw - 5, hy + 2)], 'extra')
     # neck, scarf, head
     up = 3.5 if pose == 'look' else (-2.5 if (pose == 'act' and sp['act'] in ('phone', 'watch')) else 0)
+    if pose == 'act' and sp['act'] == 'doze':                # nodding off, a little at a time
+        up = -2.5 - 1.8 * (0.5 - 0.5 * math.cos(p))
     hr = sp.get('head', 9.6) * (0.92 + 0.08 * h)
     nx, ny = sx + 1.5 + hunch * 5, sy - hr * 1.45 - br * 0.3 + hunch * 3
     limb(sx + 1, sy - 1, nx, ny + hr * 0.6, 2.8, 2.8, 'skinb')
@@ -966,6 +974,13 @@ def figure(sp, pose, p):
         q.rectangle((mouth[0] - 1, mouth[1], mouth[0], mouth[1] + 1), fill=rgb('#a8506a'))
     else:
         q.point(mouth, fill=rgb('#b5708a'))
+    if sp.get('earphones'):                                  # DEV 0.0.5
+        q.point((int(round(nx - 2)), int(round(ny + 2))), fill=rgb('#ffffff'))
+        q.line((int(round(nx - 2)), int(round(ny + 3)), int(round(sx)), int(round(sy + 6))), fill=rgb('#f0f0f8'))
+    if sp.get('backpack'):
+        kx, ky = int(round(hx - tw - 3)), int(round(hy + 3))
+        q.line((kx, ky, kx, ky + 2), fill=rgb('#d8d0c0'))
+        q.rectangle((kx - 1, ky + 3, kx + 1, ky + 5), fill=rgb('#ffd36b'), outline=LINE)  # a little star charm
     if sp.get('blush'):
         q.point((ex - 2, ey + 2), fill=rgb('#ff9fae'))
     act = sp['act']

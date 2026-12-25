@@ -2,6 +2,11 @@
 // on a slow CPU, slow pictures, rapid panels, keys right after the drawer,
 // refresh + continue, and by touch. Records what E actually opened each time,
 // so a flaky failure can be told apart from a real one.
+// DEV 0.0.5: the runs marked `bus` do the bus stop, the 23 and the company:
+// in and out of the stop many times, the route map again and again, keys hammered
+// in talks, refresh while a bus comes in and right after getting on, pause over and
+// over on the bus, the bell and the board pressed again and again, focus lost, a
+// phone turned round.
 // DEV 0.0.4: the runs marked `shop` do the corner shop instead: in and out of
 // it many times, the radio repaired with its panel opened and shut over and
 // over, fast tuning, combine pressed again and again, focus lost on the way,
@@ -55,6 +60,10 @@ const RUNS = JSON.parse(process.env.RUNS || 'null') || [
   { name: 'shop-plain', shop: true }, { name: 'shop-trips', shop: true, trips: 32 }, { name: 'shop-cpu4', shop: true, cpu: 4 },
   { name: 'shop-slow-pictures', shop: true, slow: 1500 }, { name: 'shop-refresh', shop: true, reload: true },
   { name: 'shop-everything', shop: true, cpu: 4, slow: 800, rapid: true, reload: true }, { name: 'shop-touch', shop: true, touch: true },
+  // DEV 0.0.5: the bus stop, the 23, the company
+  { name: 'bus-plain', bus: true }, { name: 'bus-trips', bus: true, trips: 30 }, { name: 'bus-cpu4', bus: true, cpu: 4 },
+  { name: 'bus-slow-pictures', bus: true, slow: 1500 }, { name: 'bus-refresh', bus: true, reload: true },
+  { name: 'bus-everything', bus: true, cpu: 4, slow: 800, rapid: true, reload: true }, { name: 'bus-touch', bus: true, touch: true, rotate: true },
 ]
 const results = []
 for (const run of RUNS) {
@@ -112,6 +121,152 @@ for (const run of RUNS) {
     const opened = await p.evaluate(() => document.querySelector('[data-inspect]')?.dataset.inspect || document.querySelector('.nh-stage').dataset.mode)
     if (before !== id) log.wrongOpen.push({ wanted: id, promptAtE: before, opened })
     return opened
+  }
+
+
+  // ---- DEV 0.0.5: the bus stop, the 23, the company
+  const progressOf = async () => (await p.evaluate((k) => JSON.parse(localStorage.getItem(k)), KEY)).progress
+  // -> the stop's bus as the page left it (it saves on the way out)
+  const reloadContinue = async () => {
+    await p.reload()
+    await p.waitForSelector('.nh-stage[data-mode="title"]', { timeout: 60000 })
+    const left = await p.evaluate((k) => JSON.parse(localStorage.getItem(k)).progress.objects?.['bus-stop']?.bus || null, KEY)
+    await tap('text=이어하기')
+    await playing()
+    await p.waitForFunction(() => Number(document.querySelector('.nh-cover').style.opacity) === 0)
+    return left
+  }
+  // stand at a thing and press E there; E landing on something else is a failure
+  const standAt = async (id, dir) => {
+    const n = log.wrongOpen.length
+    await stand(id, dir)
+    if (log.wrongOpen.length > n) throw new Error(`E at ${id} opened ${JSON.stringify(log.wrongOpen.at(-1))}`)
+  }
+  async function busRun() {
+    const prog = { scene: 'neighborhood', era: '2026', player: { x: 2324, facing: 1 }, stage: 'free', flags: { 'street:intro': true, 'street:been': true, 'street:bus': true, 'episode1:title': true, openedPhone: true }, time: { minutes: 430, light: 20 }, puzzles: { 'going-out': 'x' }, items: { 'door-key': { at: '', when: '', used: true } } }
+    await p.goto(`${SITE}?r=${run.name}#/game/nothing-happened`)
+    await p.waitForSelector('.nh-stage[data-mode="title"]', { timeout: 60000 })
+    await p.evaluate(([k, v]) => localStorage.setItem(k, JSON.stringify({ version: 3, progress: v })), [KEY, prog])
+    await p.reload()
+    await p.waitForSelector('.nh-stage[data-mode="title"]', { timeout: 60000 })
+    await tap('text=이어하기')
+    await playing()
+    const toStop = async () => {
+      await standAt('to-bus-stop', 'right')
+      await p.waitForFunction((k) => JSON.parse(localStorage.getItem(k)).progress.scene === 'bus_stop', KEY, { timeout: 30000 })
+      await p.waitForFunction(() => Number(document.querySelector('.nh-cover').style.opacity) === 0)
+    }
+    await toStop()
+    await p.waitForSelector('.nh-stage[data-mode="dialogue"]', { timeout: 20000 })
+    await talkThrough()
+    await playing()
+    // in and out of the stop again and again
+    for (let t = 0; t < (run.trips || 0); t++) {
+      if ((await scene()) === 'bus_stop') {
+        await standAt('to-street', 'left')
+        await p.waitForFunction((k) => JSON.parse(localStorage.getItem(k)).progress.scene === 'neighborhood', KEY, { timeout: 30000 })
+        await p.waitForFunction(() => Number(document.querySelector('.nh-cover').style.opacity) === 0)
+        await talkThrough()
+      } else await toStop()
+      await playing()
+    }
+    if ((await scene()) !== 'bus_stop') await toStop()
+    // the route map, open and shut again and again
+    await standAt('route-map', 'right')
+    for (let k = 0; k < (run.rapid ? 12 : 5); k++) {
+      await closeAll()
+      await press('e', '[data-touch="interact"]')
+      await p.waitForSelector('.nh-stage[data-panel="inspect"]', { timeout: 5000 })
+    }
+    await closeAll()
+    // keys hammered through a talk on the bench
+    await standAt('stop-bench', 'right')
+    await p.waitForSelector('[data-choice="sit"]', { timeout: 8000 })
+    await p.waitForTimeout(500)
+    await tap('[data-choice="sit"]')
+    for (let k = 0; k < 20; k++) await press('Space', '.nh-talk__text').catch(() => {})
+    await talkThrough('up')
+    await playing()
+    // a bus on its way in when the page goes: it is there after
+    await standAt('stop-sign', 'right')
+    await talkThrough('wait')
+    await playing()
+    if (run.reload) {
+      // a bus on its way in, or standing there, when the page goes: standing there after, the same one
+      await p.waitForTimeout(run.cpu ? 9000 : 6000) // the one standing there has gone; the next is on its way in
+      const left = await reloadContinue()
+      await p.waitForTimeout(5600) // the autosave has it
+      const b = (await progressOf()).objects['bus-stop'].bus
+      if (left && ['APPROACHING', 'ARRIVING', 'STOPPED'].includes(left.state) && !(b?.state === 'STOPPED' && b.route === left.route)) throw new Error(`a ${left.state} ${left.route} came back as ${JSON.stringify(b)}`)
+      log.refreshBus = { left: left && `${left.route} ${left.state}`, after: b && `${b.route} ${b.state}` }
+    }
+    // the 23: "a little longer" until it stands there
+    for (let i = 0; i < 10; i++) {
+      for (let k = 0; k < 40; k++) {
+        const b = (await progressOf()).objects?.['bus-stop']?.bus
+        if (b?.state === 'STOPPED') break
+        await p.waitForTimeout(300)
+      }
+      await p.waitForTimeout(5600)
+      const b = (await progressOf()).objects?.['bus-stop']?.bus
+      if (process.env.DBG) console.log('bus', i, new Date().toISOString(), await p.evaluate((k) => JSON.parse(localStorage.getItem(k)).savedAt, KEY), await p.evaluate(() => document.querySelector('.nh-stage').dataset.mode), JSON.stringify((await progressOf()).objects?.['bus-stop']), await prompt(), (await progressOf()).player)
+      if (b?.state === 'STOPPED' && b.route === '23') break
+      // the open bus door is right by the pole: Q to the pole
+      for (let k = 0; k < 4 && (await prompt()) !== 'stop-sign'; k++) (await press('q', '[data-touch="next"]'), await p.waitForTimeout(150))
+      if ((await prompt()) !== 'stop-sign') throw new Error(`not at the pole: ${await prompt()}`)
+      await press('e', '[data-touch="interact"]')
+      await talkThrough('wait')
+      await playing()
+    }
+    await standAt('bus-door', 'left')
+    for (let k = 0; k < 20 && !(await p.locator('[data-choice="board"]').count()); k++) (await press('Space', '.nh-talk__text').catch(() => {}), await p.waitForTimeout(350))
+    await p.waitForTimeout(500)
+    await tap('[data-choice="board"]')
+    for (let k = 0; k < 10; k++) await press('e', '[data-touch="interact"]').catch(() => {}) // board pressed again and again
+    await p.waitForFunction((k) => JSON.parse(localStorage.getItem(k)).progress.scene === 'city_bus', KEY, { timeout: 30000 })
+    await p.waitForFunction(() => Number(document.querySelector('.nh-cover').style.opacity) === 0)
+    if (run.reload) await reloadContinue() // right after getting on
+    await talkThrough()
+    await playing()
+    // pause again and again on the way
+    for (let k = 0; k < (run.rapid ? 20 : 8); k++) (await p.keyboard.press('Escape'), await p.waitForTimeout(60))
+    if (await p.locator('.nh-pause').count()) await p.keyboard.press('Escape')
+    await p.evaluate(() => dispatchEvent(new Event('blur')))
+    if (run.rotate) {
+      await p.setViewportSize({ width: 390, height: 844 })
+      await p.waitForTimeout(600)
+      await p.setViewportSize({ width: 844, height: 390 })
+      await p.waitForTimeout(600)
+    }
+    // "go to my stop", the announcement, the bell again and again, the back door
+    await standAt('route-board', 'left')
+    await tap('[data-spot="skip"]')
+    await talkThrough('go')
+    for (let k = 0; k < 10; k++) {
+      await talkThrough()
+      if ((await progressOf()).objects?.['city-bus']?.stage === 'announced') break
+      await p.waitForTimeout(600)
+    }
+    await playing()
+    await standAt('bus-bell', 'left')
+    for (let k = 0; k < 8; k++) (await press('e', '[data-touch="interact"]').catch(() => {}), await p.waitForTimeout(80))
+    await p.waitForFunction((k) => JSON.parse(localStorage.getItem(k)).progress.objects['city-bus'].stage === 'arrived', KEY, { timeout: 30000 }).catch(async () => {
+      await talkThrough()
+      await p.waitForFunction((k) => JSON.parse(localStorage.getItem(k)).progress.objects['city-bus'].stage === 'arrived', KEY, { timeout: 20000 })
+    })
+    await talkThrough()
+    await playing()
+    await standAt('back-door', 'left')
+    await p.waitForFunction((k) => JSON.parse(localStorage.getItem(k)).progress.scene === 'industrial_district_stop', KEY, { timeout: 30000 })
+    await p.waitForFunction(() => Number(document.querySelector('.nh-cover').style.opacity) === 0)
+    await p.waitForTimeout(2500)
+    await talkThrough()
+    await playing()
+    await standAt('company-door', 'right')
+    await talkThrough()
+    await p.waitForSelector('.nh-notice', { timeout: 10000 })
+    await closeAll()
+    log.done = true
   }
 
   // ---- DEV 0.0.4: the corner shop
@@ -198,7 +353,7 @@ for (const run of RUNS) {
       await tap('text=이어하기')
       await playing()
     }
-    if ((await stand('radio', 'left')) !== 'radio') throw new Error('E at the radio')
+    await standAt('radio', 'left')
     await tap('[data-turn="back"]')
     await tap('[data-spot="cover"]')
     await tap('[data-spot="bay"]')
@@ -217,7 +372,7 @@ for (const run of RUNS) {
       await p.waitForSelector('.nh-stage[data-mode="title"]', { timeout: 60000 })
       await tap('text=이어하기')
       await playing()
-      if ((await stand('radio', 'left')) !== 'radio') throw new Error('E at the radio after the refresh')
+      await standAt('radio', 'left')
       await tap('[data-spot="tuning"]')
       await p.waitForSelector('.nh-radio')
     }
@@ -256,6 +411,10 @@ for (const run of RUNS) {
       await shop()
       throw null // done: the escape room is not this run's
     }
+    if (run.bus) {
+      await busRun()
+      throw null
+    }
     await p.goto(`${SITE}?r=${run.name}#/game/nothing-happened`)
     await p.waitForSelector('.nh-stage[data-mode="title"]', { timeout: 60000 })
     await p.evaluate((k) => localStorage.removeItem(k), KEY)
@@ -273,7 +432,7 @@ for (const run of RUNS) {
     await closeAll()
     if ((await p.locator('.nh-phone').count()) && !run.touch) await p.keyboard.press('Tab')
     // the desk: the book, the small key
-    if ((await stand('desk', 'right')) !== 'desk') throw new Error('E at the desk did not open the desk')
+    await standAt('desk', 'right')
     await tap('[data-spot="book"]')
     await tap('[data-spot="brass-key"]')
     await closeAll()
@@ -307,7 +466,7 @@ for (const run of RUNS) {
     await closeTop()
     await tap('[data-spot="notebook"]')
     await closeAll()
-    if ((await stand('sketchbook', 'right')) !== 'sketchbook') throw new Error('sketchbook')
+    await standAt('sketchbook', 'right')
     await tap('[data-turn="page"]')
     await tap('[data-turn="last"]')
     await closeAll()
@@ -317,7 +476,7 @@ for (const run of RUNS) {
     await tap('[data-do="connect"]')
     await p.waitForSelector('.nh-board .is-ok')
     await closeAll()
-    if ((await stand('box', 'left')) !== 'box') throw new Error('box')
+    await standAt('box', 'left')
     await tap('[data-spot="dial"]')
     for (const k of ['0', '9', '0', '5', 'enter']) await tap(`[data-key="${k}"]`)
     await p.waitForSelector('[data-view="inside"]', { timeout: 15000 })
@@ -343,7 +502,7 @@ for (const run of RUNS) {
   await ctx.close()
 }
 console.log(`${results.filter((r) => r.done).length} passed, ${results.filter((r) => !r.done).length} failed`)
-console.log(`done ${results.filter((r) => r.done).length}/${results.length}, drawer shown ${results.filter((r) => r.drawerShown).length}/${RUNS.filter((r) => !r.shop).length} escape-room runs, shop runs done ${results.filter((r, i) => RUNS[i].shop && r.done).length}/${RUNS.filter((r) => r.shop).length}, E opened something else ${results.reduce((n, r) => n + r.wrongOpen.length, 0)} times, page errors ${results.reduce((n, r) => n + r.errors.length, 0)}`)
+console.log(`done ${results.filter((r) => r.done).length}/${results.length}, drawer shown ${results.filter((r) => r.drawerShown).length}/${RUNS.filter((r) => !r.shop && !r.bus).length} escape-room runs, shop runs done ${results.filter((r, i) => RUNS[i].shop && r.done).length}/${RUNS.filter((r) => r.shop).length}, bus runs done ${results.filter((r, i) => RUNS[i].bus && r.done).length}/${RUNS.filter((r) => r.bus).length}, E opened something else ${results.reduce((n, r) => n + r.wrongOpen.length, 0)} times, page errors ${results.reduce((n, r) => n + r.errors.length, 0)}`)
 await browser.close()
 server.close()
 process.exit(results.every((r) => r.done) ? 0 : 1)

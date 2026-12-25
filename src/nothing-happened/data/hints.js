@@ -46,5 +46,18 @@ export const HINTS = [
     done: { event: ['event_store_ledger_2026', 'completed'] },
     levels: ['영수증과 장부를 나란히 놓고 보자.', '진열대의 가격표: 우유 2,000원, 빵 1,500원, 커피 1,000원.', '우유 하나 2,000 + 빵 둘 3,000 + 커피 하나 1,000 = 6,000원. 장부의 오후 합계를 6000으로 고쳐 적자.'],
   },
+  // DEV 0.0.5: which bus (the wallet and the rest are never hinted at: they are only there to be found)
+  {
+    id: 'bus-route',
+    if: { flag: 'stop:been' },
+    done: { any: [{ event: ['event_bus_route_2026', ['boarded', 'arrived']] }] },
+    levels: ['회사가 어디 있는지부터 떠올려 보자.', '휴대폰의 총무팀 메시지에 회사 주소가 있다. 정류장의 노선 안내도와 비교해 보자.', '회사는 한빛산업단지에 있다. 한빛산업단지를 지나는 건 23번. 23번이 오면 앞문으로 타자. 안 오면 벤치나 표지판에서 조금 더 기다리면 된다.'],
+  },
+  {
+    id: 'bus-off',
+    if: { flag: 'bus:in' },
+    done: { event: ['event_bus_route_2026', 'arrived'] },
+    levels: ['창밖을 보거나, 자리에 앉거나, 그냥 가만히 있어도 된다.', '서둘러 내리고 싶으면 문 옆 노선 안내판에서 ‘목적지까지 이동한다’를 고르자.', '한빛산업단지 안내 방송이 나오면 하차 벨(빨간 버튼)을 누르고, 버스가 서면 가운데 뒷문으로 내리자.'],
+  },
   { id: 'bus', done: { flag: 'street:bus' }, levels: ['골목을 천천히 둘러봐도 괜찮다. 출근은 버스로 한다.', '버스정류장은 골목 오른쪽 끝, 큰길 쪽에 있다.', '오른쪽 끝 버스정류장 표지판까지 걸어가자.'] },
 ]

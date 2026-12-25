@@ -24,7 +24,14 @@ export default function PauseMenu({ engine, menu, volumes, onExit }) {
         <section className="nh-pane" key="settings">
           <h2>설정</h2>
           <VolumeSettings volumes={volumes} onChange={(k, v) => engine.setVolume(k, v)} />
-          <MenuList label="설정" items={[{ text: '돌아가기', onClick: () => engine.back() }]} />
+          <MenuList
+            label="설정"
+            items={[
+              // DEV 0.0.5: for anyone the bus's sway bothers
+              { text: `버스 흔들림: ${engine.save.motion === 'calm' ? '끔' : '켬'}`, onClick: () => engine.setMotion(engine.save.motion === 'calm' ? 'normal' : 'calm'), data: 'motion' },
+              { text: '돌아가기', onClick: () => engine.back() },
+            ]}
+          />
         </section>
       )}
     </div>

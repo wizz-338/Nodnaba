@@ -42,6 +42,17 @@ export const SOUNDS = {
   // (scripts/nothing-happened-music.py renders it, assets/temp/audio/). The radio's
   // sound (narrow band, static) is made live, so the clean recording stays apart.
   theme_unknown_song: { bus: 'bgm', loop: true, gain: 0.8, radio: true },
+  // DEV 0.0.5: the bus stop and the bus
+  'bus-approach': { bus: 'ambient', gain: 0.55 },
+  'bus-brake': { bus: 'sfx', gain: 0.4 },
+  'bus-door': { bus: 'sfx', gain: 0.45 },
+  'card-beep': { bus: 'sfx', gain: 0.4 },
+  'bus-bell': { bus: 'sfx', gain: 0.45 },
+  indicator: { bus: 'ambient', gain: 0.3 },
+  'bus-engine': { bus: 'ambient', loop: true, gain: 0.3 },
+  'bus-road': { bus: 'ambient', loop: true, gain: 0.26 },
+  // the song's opening phrase alone, on a soft piano (scripts/nothing-happened-music.py)
+  theme_unknown_song_motif: { bus: 'bgm', gain: 0.55 },
 }
 
 // Every sound used now is TEMPORARY: made in game/tempSounds.js, or (the song)

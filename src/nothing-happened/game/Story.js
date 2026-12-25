@@ -17,6 +17,9 @@ import MemorySystem, { EventMemory } from '../systems/MemorySystem.js'
 import PuzzleSystem from '../systems/PuzzleSystem.js'
 import RadioSystem from '../systems/RadioSystem.js'
 
+// DEV 0.0.5: the bus route's clues, in the order they were found (for the later eras)
+const BUS_CLUES = ['company-address', 'route-map', 'woman-hint', 'bus-timetable']
+
 export const STORY_DATA = { ITEMS, RECIPES, CLUES, MEMORIES, DEDUCTIONS, PUZZLES, LOCKS, HINTS, INSPECTIONS, EVENTS, ALBUMS }
 
 // The story's state, and the small language its data is written in.
@@ -37,6 +40,9 @@ export const STORY_DATA = { ITEMS, RECIPES, CLUES, MEMORIES, DEDUCTIONS, PUZZLES
 //   { radio: action, mode? } (the shop's radio; 'panel' opens its controls)
 //   { record: [event, key, value] } (a detail kept with an event, for later eras)
 //   { close: true } (every panel shuts)
+//   DEV 0.0.5: { pass: minutes } (time goes by at the bus stop) { append: [event, key, value] }
+//   { sit: spot } { stand: true } { bus: 'next' | 'door' | 'board' | 'bell' | 'seat' | 'window' | 'getoff' }
+//   { seat: 'lady' } (she sits down) { ride: n } (the ride goes on by n, of 100)
 //
 // host: what the effects act on (GameEngine).
 export default class Story {
@@ -89,7 +95,10 @@ export default class Story {
         host.toast('item', this.data.ITEMS[e.give].name)
       }
     } else if (e.used) bag.markUsed(e.used)
-    else if (e.clue) {
+    else if (e.clue && !e.again && BUS_CLUES.includes(e.clue) && !this.clues.has(e.clue)) {
+      this.effect({ append: ['event_bus_route_2026', 'clueOrder', e.clue, 'once'] })
+      this.effect({ ...e, again: true })
+    } else if (e.clue) {
       if (this.clues.add(e.clue, when)) host.toast('clue', this.data.CLUES[e.clue].title)
     } else if (e.memory) {
       if (this.memories.add(e.memory, when)) {
@@ -116,14 +125,28 @@ export default class Story {
     else if (e.travel) host.travel(e.travel)
     else if (e.event) this.events.set(e.event[0], e.event[1], host.when)
     else if (e.album) host.openAlbum(e.album)
-    else if (e.gaze) host.gaze()
+    else if (e.gaze) host.gaze(e.gaze)
     else if (e.notice) host.push({ type: 'notice', id: e.notice })
     else if (e.caption) host.caption(e.caption)
     else if (e.radio) host.radio(e.radio, e)
     else if (e.record) {
-      const r = this.progress.events[e.record[0]]
+      const r = this.events.ensure(e.record[0])
       if (r) r.notes = { ...r.notes, [e.record[1]]: e.record[2] }
     } else if (e.close) host.setStack([])
+    // DEV 0.0.5: the bus stop and the bus
+    else if (e.append) {
+      // one more entry in a list kept with an event (what was done while waiting...)
+      // ('once': only if it is not in the list yet, e.g. the order clues were first seen in)
+      const [id, key, value, once] = e.append
+      const r = this.events.ensure(id)
+      const list = Array.isArray(r?.notes?.[key]) ? r.notes[key] : []
+      if (r && !(once && list.includes(value))) r.notes = { ...r.notes, [key]: [...list, value].slice(-40) }
+    } else if (e.pass !== undefined) host.pass?.(e.pass)
+    else if (e.sit) host.sit?.(e.sit)
+    else if (e.stand) host.stand?.()
+    else if (e.bus) host.bus?.(e.bus)
+    else if (e.seat) host.seat?.(e.seat)
+    else if (e.ride !== undefined) host.ride?.(e.ride)
     else if (e.when) {
       const hit = e.when.find((w) => this.check(w.if))
       for (const x of hit?.do || []) this.effect(x)

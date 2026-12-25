@@ -11,4 +11,7 @@ export const PUZZLES = {
   // DEV 0.0.4 (both optional)
   puzzle_radio_repair_2026: { episode: 3, title: '고장 난 라디오', text: '건전지를 갈고, 접촉부를 닦고, 98.7 MHz를 찾았다. 노래가 다시 나왔다.' },
   puzzle_store_ledger_2026: { episode: 3, title: '맞지 않는 장부', text: '빵 두 개를 2,500원으로 적은 실수였다. 합계는 6,000원.' },
+  // DEV 0.0.5 (the route is the way on; the wallet is optional)
+  puzzle_bus_route_2026: { episode: 4, title: '몇 번 버스였더라', text: '회사 주소와 노선 안내도를 맞춰 보니 23번이었다.' },
+  puzzle_lost_wallet_2026: { episode: 4, title: '누군가의 지갑', text: '갈색 지갑, 흠집, 고양이 사진. 정류장의 아저씨 지갑이었다.' },
 }

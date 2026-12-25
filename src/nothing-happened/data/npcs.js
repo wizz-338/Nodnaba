@@ -203,4 +203,96 @@ export const NPCS = {
       },
     ],
   },
+
+  // ---- DEV 0.0.5: at the bus stop (each one goes on with their own morning)
+  grandpa: {
+    id: 'grandpa', name: 'grandpa', display: '할아버지', era: '2026', map: 'bus_stop',
+    art: 'characters/grandpa', // drawn sitting: he never gets up from the bench
+    home: { x: 762, facing: 1 }, area: [760, 764], speed: 6, stride: 3, base: 'idle',
+    routine: [{ wait: [5, 9] }, { look: [2, 4] }, { act: [4, 7] }, { wait: [4, 8] }],
+    core: true, lane: -2, memory: 'memory_waiting_together', flags: ['event_waiting_together_2026'],
+    prompt: '말 걸기', promptY: 74,
+    talk: [{ when: [{ if: { not: { talked: ['grandpa', 1] } }, do: [{ pass: 1 }, { append: ['event_bus_route_2026', 'waiting', 'talk:grandpa'] }, { talk: 'grandpa-first' }] }, { do: [{ pass: 0.5 }, { talk: 'grandpa-again' }] }] }],
+  },
+  'uni-student': {
+    id: 'uni-student', name: 'uni-student', display: '대학생', era: '2026', map: 'bus_stop',
+    art: 'characters/uni-student', home: { x: 930, facing: -1 }, area: [905, 960], speed: 34, stride: 7, base: 'act',
+    // earphones in: the phone, the timetable, the phone again
+    routine: [{ act: [5, 8] }, { walk: 905 }, { look: [1.5, 2.5] }, { act: [3, 5] }, { wander: [920, 960] }, { act: [6, 9] }],
+    lane: -4, prompt: '말 걸기', promptY: 86,
+    talk: [{ pass: 0.5 }, { append: ['event_bus_route_2026', 'waiting', 'talk:uni'] }, { talk: 'uni-first' }],
+  },
+  'commuter-woman': {
+    id: 'commuter-woman', name: 'commuter-woman', display: '출근하는 사람', era: '2026', map: 'bus_stop',
+    art: 'characters/commuter-woman', home: { x: 1060, facing: -1 }, area: [1035, 1110], speed: 46, stride: 8, base: 'act',
+    routine: [{ act: [3, 5] }, { look: [1.5, 2.5] }, { wander: [1040, 1105] }, { act: [4, 6] }, { wait: [1, 2] }],
+    core: true, lane: 2, prompt: '말 걸기', promptY: 92,
+    talk: [{ pass: 0.5 }, { append: ['event_bus_route_2026', 'waiting', 'talk:woman'] }, { talk: 'woman-first' }],
+    at: {
+      city_bus: { home: { x: 585, facing: 1 }, area: [578, 592], speed: 10, base: 'idle', routine: [{ wait: [6, 10] }, { act: [3, 5] }, { look: [2, 3] }], lane: 1, promptY: 92, talk: [{ ride: 5 }, { talk: 'woman-bus' }] },
+      industrial_district_stop: { home: { x: 470, facing: 1 }, area: [470, 1060], speed: 46, base: 'idle', routine: [{ wait: [1, 2] }, { walk: 1060 }, { wait: [999, 999] }], core: false, lane: 2, talk: [{ talk: 'woman-industrial' }] },
+    },
+  },
+  'commuter-man': {
+    id: 'commuter-man', name: 'commuter-man', display: '중년 아저씨', era: '2026', map: 'bus_stop',
+    art: 'characters/commuter-man', home: { x: 592, facing: 1 }, area: [575, 612], speed: 24, stride: 6, base: 'act',
+    // going through his bag again and again
+    routine: [{ act: [5, 8] }, { look: [1, 2] }, { wander: [590, 675] }, { act: [6, 9] }, { look: [1.5, 2.5] }],
+    core: true, lane: 0, memory: 'memory_someones_wallet', flags: ['event_lost_wallet_2026'], prompt: '말 걸기', promptY: 90,
+    talk: [{ when: [{ if: { event: ['event_lost_wallet_2026', 'returned'] }, do: [{ talk: 'man-again' }] }, { do: [{ pass: 0.5 }, { append: ['event_bus_route_2026', 'waiting', 'talk:man'] }, { talk: 'man-first' }] }] }],
+    at: {
+      city_bus: { home: { x: 340, facing: -1 }, area: [330, 352], speed: 10, base: 'idle', routine: [{ wait: [5, 9] }, { look: [2, 3] }, { act: [2, 4] }], lane: 0, promptY: 90, talk: [{ when: [{ if: { event: ['event_lost_wallet_2026', 'returned'] }, do: [{ talk: 'man-bus-done' }] }, { do: [{ ride: 5 }, { talk: 'man-bus' }] }] }] },
+      industrial_district_stop: { home: { x: 470, facing: 1 }, area: [470, 1300], speed: 30, base: 'idle', routine: [{ wait: [2.5, 3.5] }, { walk: 1300 }, { wait: [999, 999] }], core: false, lane: -2, talk: [{ talk: 'man-industrial' }] },
+    },
+  },
+  schoolkid: {
+    id: 'schoolkid', name: 'schoolkid', display: '학생', era: '2026', map: 'bus_stop',
+    art: 'characters/schoolkid', home: { x: 1140, facing: -1 }, area: [1120, 1180], speed: 40, stride: 7, base: 'look',
+    // watching everyone: a glance here, a glance there
+    routine: [{ look: [3, 5] }, { wander: [1120, 1180] }, { act: [2, 3] }, { look: [2, 4] }, { wait: [1, 2] }],
+    lane: 4, prompt: '말 걸기', promptY: 74,
+    talk: [{ pass: 0.5 }, { append: ['event_bus_route_2026', 'waiting', 'talk:kid'] }, { talk: 'kid-first' }],
+  },
+  // ---- inside the 23 (only seen there)
+  driver: {
+    id: 'driver', name: 'driver', display: '버스 기사', era: '2026', map: 'city_bus',
+    art: 'characters/driver', home: { x: 706, facing: 1 }, area: [706, 706], speed: 1, base: 'idle',
+    routine: [{ wait: [6, 10] }, { look: [1, 2] }, { act: [2, 3] }], lane: -6, prompt: '기사님', promptY: 80,
+    talk: [{ when: [{ if: { is: ['city-bus', 'stage', 'arrived'] }, do: [{ talk: 'driver-arrived' }] }, { do: [{ talk: 'driver-busy' }] }] }],
+  },
+  sleeper: {
+    id: 'sleeper', name: 'sleeper', display: '조는 승객', era: '2026', map: 'city_bus',
+    art: 'characters/sleeper', home: { x: 110, facing: 1 }, area: [110, 110], speed: 1, base: 'act',
+    routine: [{ act: [8, 14] }, { wait: [2, 3] }], lane: -4, prompt: '바라보기', promptY: 74,
+    talk: [{ ride: 5 }, { talk: 'sleeper' }],
+  },
+  'phone-rider': {
+    id: 'phone-rider', name: 'phone-rider', display: '승객', era: '2026', map: 'city_bus',
+    art: 'characters/phone-rider', home: { x: 210, facing: 1 }, area: [210, 210], speed: 1, base: 'act',
+    routine: [{ act: [6, 9] }, { look: [1, 2] }, { act: [5, 8] }], lane: -4, prompt: '바라보기', promptY: 74,
+    talk: [{ ride: 5 }, { talk: 'phone-rider' }],
+  },
+  'window-rider': {
+    id: 'window-rider', name: 'window-rider', display: '승객', era: '2026', map: 'city_bus',
+    art: 'characters/window-rider', home: { x: 515, facing: -1 }, area: [510, 520], speed: 8, base: 'look',
+    routine: [{ look: [6, 10] }, { wait: [2, 3] }, { look: [5, 8] }], lane: 2, prompt: '바라보기', promptY: 90,
+    talk: [{ ride: 5 }, { talk: 'window-rider' }],
+  },
+  'seat-lady': {
+    id: 'seat-lady', name: 'seat-lady', display: '승객', era: '2026', map: 'city_bus',
+    art: 'characters/seat-lady', home: { x: 625, facing: -1 }, area: [612, 640], speed: 14, stride: 4.6, base: 'idle',
+    routine: [{ wait: [4, 7] }, { look: [2, 3] }, { wander: [614, 638] }], lane: 3, prompt: '말 걸기', promptY: 80,
+    talk: [{ talk: 'seat-kept' }],
+  },
+  // ---- at the company's stop: people on their way in (the street's pictures, other people)
+  'commuter-a': {
+    id: 'commuter-a', name: 'commuter-a', display: '출근하는 사람', era: '2026', map: 'industrial_district_stop',
+    art: 'characters/worker', home: { x: 640, facing: 1 }, area: [600, 1330], speed: 52, stride: 8.5, base: 'idle',
+    routine: [{ walk: 1060 }, { wait: [1, 2] }, { walk: 1330 }, { wait: [2, 4] }, { walk: 620 }, { wait: [1, 3] }], lane: -6, prompt: null,
+  },
+  'commuter-b': {
+    id: 'commuter-b', name: 'commuter-b', display: '출근하는 사람', era: '2026', map: 'industrial_district_stop',
+    art: 'characters/guardian', home: { x: 1260, facing: -1 }, area: [700, 1300], speed: 40, stride: 7, base: 'idle',
+    routine: [{ walk: 1070 }, { act: [2, 3] }, { walk: 720 }, { wait: [2, 3] }, { walk: 1290 }, { wait: [1, 2] }], lane: -3, prompt: null,
+  },
 }

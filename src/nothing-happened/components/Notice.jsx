@@ -4,6 +4,13 @@ import MenuList from './MenuList.jsx'
 // A word from the people making the game, never from the story: it looks and
 // reads like a note on the work, apart from everything the person thinks or hears.
 const NOTICES = {
+  // DEV 0.0.5: the company's door, as far as this version goes
+  'ep5-dev': {
+    title: 'EPISODE 05 — 오늘도 출근',
+    text: ['개발 중입니다. 회사 안은 다음 버전에서 이어집니다.', '회사 앞은 그대로 열려 있으니, 더 둘러보셔도 좋습니다.'],
+    stay: '회사 앞 둘러보기',
+  },
+  // (no longer shown: the street goes on to the bus stop since DEV 0.0.5)
   'dev-end': {
     title: '여기까지가 DEV 0.0.3입니다',
     text: ['버스와 회사, 편의점 안은 다음 버전에서 이어집니다.', '골목은 그대로 열려 있으니, 더 둘러보셔도 좋습니다.'],
@@ -22,7 +29,7 @@ export default function Notice({ engine, panel }) {
       <MenuList
         label="개발 안내"
         items={[
-          { text: '골목 더 둘러보기', onClick: () => engine.pop() },
+          { text: n.stay || '골목 더 둘러보기', onClick: () => engine.pop() },
           { text: '타이틀로 돌아가기', onClick: () => engine.toTitle() },
         ]}
       />

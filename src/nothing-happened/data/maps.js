@@ -150,7 +150,7 @@ const NEIGHBORHOOD = {
   camera: { y: 120, top: -210, deadZone: 18, lookAhead: 40 },
   bounds: { min: 64, max: 2350 },
   spawn: { stand: 300 },
-  entries: { start: { x: 300, facing: 1 }, building: { x: 300, facing: 1 }, store: { x: 1224, facing: -1 } },
+  entries: { start: { x: 300, facing: 1 }, building: { x: 300, facing: 1 }, store: { x: 1224, facing: -1 }, 'bus-stop': { x: 2310, facing: -1 } },
   sounds: ['bgm-street', 'wind-winter', 'car'],
   emitters: [
     { sound: 'chime', x: 1222, range: 300, every: [13, 25] }, // the shop's door
@@ -166,7 +166,7 @@ const NEIGHBORHOOD = {
     { id: 'building', x: 298, to: 'hallway' },
     { id: 'alley', x: 556, to: null }, // the inner alley: a later version
     { id: 'store', x: 1222, to: 'convenience_store' }, // inside the shop (DEV 0.0.4)
-    { id: 'bus', x: 2300, to: null }, // the bus: a later version
+    { id: 'bus', x: 2300, to: 'bus_stop' }, // the bus stop (DEV 0.0.5)
   ],
   layers: [
     { id: 'sky', depth: 1, art: `${N}sky`, y: 0, scroll: 0 },
@@ -193,10 +193,12 @@ const NEIGHBORHOOD = {
     { id: 'sky', use: { at: 1690, range: 22, label: '하늘 보기', promptY: 330, do: [{ gaze: true }] } },
     { id: 'swing', use: { at: 1900, range: 24, label: '그네', promptY: 360, do: look('swing') } },
     { id: 'car', art: 'objects/car', x: 2016, y: FLOOR - 64, use: { at: 2090, range: 30, label: '주차된 차', promptY: 370, do: [{ talk: 'car' }] } },
-    { id: 'bus-sign', use: { at: 2300, range: 26, label: '버스정류장 표지판', promptY: 316, do: look('bus-sign') } },
+    { id: 'bus-sign', use: { at: 2280, range: 16, label: '버스정류장 표지판', promptY: 316, do: look('bus-sign') } },
+    { id: 'to-bus-stop', use: { at: 2334, range: 18, label: '버스정류장으로', promptY: 340, do: [{ travel: { scene: 'bus_stop', entry: 'street' } }] } },
   ],
-  // toward the bus stop: the end of what this version has, never a forced stop
-  arrive: [{ x: 2262, if: { not: { flag: 'street:bus' } }, do: [{ flag: 'street:bus' }, { talk: 'bus-stop', then: [{ notice: 'dev-end' }] }] }],
+  // toward the bus stop: a thought once, then on round the corner (DEV 0.0.5:
+  // the makers' note that ended DEV 0.0.3 and 0.0.4 here is gone)
+  arrive: [{ x: 2262, if: { not: { flag: 'street:bus' } }, do: [{ flag: 'street:bus' }, { talk: 'bus-stop' }] }],
   // Only 2026 exists. 2029, 2033, 2037 and 2041 will be added here as
   // { layers: {...}, objects: {...}, add: [...], npcs: [...] } with their own
   // pictures (backgrounds/neighborhood-2033/...); data/events.js says what the
@@ -273,7 +275,158 @@ const CONVENIENCE_STORE = {
   eras: { 2026: {} },
 }
 
-export const MAPS = { bedroom: BEDROOM, hallway: HALLWAY, neighborhood: NEIGHBORHOOD, convenience_store: CONVENIENCE_STORE }
+// ---- DEV 0.0.5: the bus stop on the big road, the 23, the company's stop (EPISODE 04)
+// The bus stop: 1600 x 480, wider and more open than the street; the same sky
+// and clouds (the street's pictures) over a road the buses really stop on. The
+// road and what is across it are drawn before the buses, the pavement and the
+// shelter after (the `hook` layer: scenes/BusStopScene.js draws the buses and cars).
+const B = 'backgrounds/busstop-2026/'
+const STOP_FLOOR = 446
+const passOn = (n, what) => [{ pass: n }, { append: ['event_bus_route_2026', 'waiting', what] }]
+const BUS_STOP = {
+  id: 'bus_stop',
+  name: '꽃잎빌라 앞 정류장',
+  width: 1600,
+  height: 480,
+  floorY: STOP_FLOOR,
+  outdoor: true,
+  camera: { y: 120, top: -230, deadZone: 18, lookAhead: 40 },
+  bounds: { min: 40, max: 1560 },
+  spawn: { stand: 90 },
+  entries: { start: { x: 90, facing: 1 }, street: { x: 90, facing: 1 } },
+  sounds: ['bgm-street', 'wind-winter', 'car'],
+  emitters: [
+    { sound: 'traffic', x: 800, range: 1400, every: [7, 13] },
+    { sound: 'voices', x: 900, range: 520, every: [10, 19] },
+    { sound: 'bird', x: 300, range: 600, every: [11, 20] }, // the street tree
+    { sound: 'footstep', x: 1100, range: 400, every: [6, 12] },
+  ],
+  // where a bus stops (its front door is by the pole); see systems/BusSystem.js
+  bus: { stop: 1020, door: 990, back: 842, length: 330, from: -420, to: 2100, roadY: 404 },
+  npcs: ['grandpa', 'uni-student', 'commuter-woman', 'commuter-man', 'schoolkid'],
+  exits: [{ id: 'street', x: 40, to: 'neighborhood' }],
+  layers: [
+    { id: 'sky', depth: 1, art: `${N}sky`, y: 0, scroll: 0 },
+    { id: 'clouds-far', depth: 2, art: `${N}clouds-far`, y: 16, scroll: 0.03, drift: -1.1, tile: true },
+    { id: 'clouds-near', depth: 3, art: `${N}clouds-near`, y: -40, scroll: 0.1, drift: -2.6, tile: true },
+    { id: 'mountains', depth: 4, art: `${N}mountains`, y: 176, scroll: 0.15, tile: true },
+    { id: 'far', depth: 5, art: `${B}apartments`, y: 196, scroll: 0.3, tile: true },
+    { id: 'across', depth: 6, art: `${B}across`, y: 150, scroll: 0.7 },
+    { id: 'road', depth: 7, art: `${B}road`, y: 0, scroll: 1 },
+    { id: 'buses', depth: 8, hook: 'buses' },
+    { id: 'stop', depth: 9, art: `${B}stop`, y: 0, scroll: 1 },
+    { id: 'glare', depth: 9.5, hook: 'glare' },
+    { id: 'foreground', depth: 10, art: `${B}front`, y: 400, scroll: 1.15, front: true },
+  ],
+  objects: [
+    { id: 'to-street', use: { at: 54, range: 22, label: '골목으로', promptY: 340, do: [{ travel: { scene: 'neighborhood', entry: 'bus-stop' } }] } },
+    { id: 'stop-tree', use: { at: 300, range: 26, label: '가로수', promptY: 380, do: [...passOn(0.5, 'look:tree'), { talk: 'stop-tree' }] } },
+    { id: 'stop-ad', use: { at: 520, range: 30, label: '광고판', promptY: 330, do: [...passOn(0.5, 'look:ad'), { inspect: 'stop-ad' }] } },
+    { id: 'route-map', use: { at: 662, range: 20, label: '노선 안내도', promptY: 330, do: [...passOn(0.5, 'look:route-map'), { inspect: 'route-map' }] } },
+    { id: 'wallet-spot', if: { all: [{ not: { item: 'wallet' } }, { not: { event: ['event_lost_wallet_2026', 'returned'] } }] }, art: 'objects/wallet', x: 724, y: STOP_FLOOR - 9,
+      use: { at: 730, range: 10, label: '벤치 아래', promptY: 372, do: [{ when: [{ if: { event: ['event_lost_wallet_2026', 'left'] }, do: [{ talk: 'wallet-again' }] }, { do: [{ talk: 'wallet-found' }] }] }] } },
+    { id: 'stop-bench', use: { at: 800, range: 18, label: '벤치', promptY: 382, do: [{ when: [{ if: { event: ['event_waiting_together_2026', ['not_started', 'declined']] }, do: [{ talk: 'bench-ask' }] }, { do: [{ talk: 'bench-later' }] }] }] } },
+    { id: 'stop-display', use: { at: 850, range: 14, label: '도착 안내 전광판', promptY: 300, do: [...passOn(0.5, 'look:display'), { inspect: 'stop-display' }] } },
+    { id: 'timetable', use: { at: 880, range: 14, label: '종이 버스 시간표', promptY: 340, do: [...passOn(0.5, 'look:timetable'), { inspect: 'timetable' }] } },
+    // the bus at the stop: its front door (scenes/BusStopScene.js turns it on and off)
+    { id: 'bus-door', use: { at: 990, range: 22, label: '버스 타기', promptY: 336, do: [{ bus: 'door' }] } },
+    { id: 'stop-sign', use: { at: 1012, range: 12, label: '정류장 표지판', promptY: 316, do: [{ talk: 'stop-wait' }] } },
+    { id: 'stop-bin', use: { at: 1046, range: 10, label: '쓰레기통', promptY: 384, do: [{ talk: 'stop-bin' }] } },
+    { id: 'stop-sky', use: { at: 1230, range: 24, label: '하늘 보기', promptY: 330, do: [{ gaze: { line: 'sky-stop', memory: 'memory_winter_sky', flag: 'stop:sky', pass: 2, what: 'sky' } }] } },
+    { id: 'crosswalk', use: { at: 1380, range: 40, label: '횡단보도', promptY: 380, do: [{ talk: 'crosswalk' }] } },
+    { id: 'stop-lamp', use: { at: 1500, range: 16, label: '가로등', promptY: 330, do: [{ talk: 'stop-lamp' }] } },
+  ],
+  eras: { 2026: {} },
+}
+
+// Inside the 23: 760 x 360, a small walk from the front door to the back. The
+// windows are one long cut-out; behind it, six layers of the city go by at their
+// own speeds (`drift`, px a second: the sky slowest, the poles fastest), each of
+// its own width so they never line up the same way twice.
+const C = 'backgrounds/citybus-2026/'
+const BUS_FLOOR = 326
+const CITY_BUS = {
+  id: 'city_bus',
+  name: '23번 버스',
+  width: 760,
+  floorY: BUS_FLOOR,
+  moving: true, // a gentle sway (switched off in the settings or by the system's "reduce motion")
+  bounds: { min: 90, max: 682 }, // up to the driver, never past him
+  spawn: { stand: 640 },
+  entries: { start: { x: 640, facing: -1 }, door: { x: 640, facing: -1 } },
+  window: { x: 40, y: 62, w: 720, h: 128 },
+  lights: [{ x: 40, w: 240 }, { x: 330, w: 150 }, { x: 488, w: 150 }], // the low sun through the panes
+  sounds: ['bus-engine', 'bus-road'],
+  emitters: [
+    { sound: 'indicator', x: 700, range: 900, every: [16, 30] },
+    { sound: 'bag', x: 600, range: 300, every: [20, 35] },
+  ],
+  npcs: ['driver', 'sleeper', 'phone-rider', 'window-rider', 'seat-lady', 'commuter-woman', 'commuter-man'],
+  layers: [
+    { id: 'sky', depth: 1, art: `${N}sky`, y: -40, scroll: 0, window: true },
+    { id: 'clouds', depth: 2, art: `${N}clouds-far`, y: 10, scroll: 0, drift: -6, tile: true, window: true },
+    { id: 'hills', depth: 3, art: `${C}hills`, y: 70, scroll: 0, drift: -12, tile: true, window: true },
+    { id: 'city', depth: 4, art: `${C}city`, y: 54, scroll: 0, drift: -38, tile: true, window: true },
+    { id: 'shops', depth: 5, art: `${C}shops`, y: 74, scroll: 0, drift: -110, tile: true, window: true },
+    { id: 'poles', depth: 6, art: `${C}poles`, y: 40, scroll: 0, drift: -260, tile: true, window: true },
+    { id: 'near', depth: 7, art: `${C}near`, y: 150, scroll: 0, drift: -420, tile: true, window: true },
+    { id: 'room', depth: 9, art: `${C}room`, y: 0, scroll: 1 },
+  ],
+  objects: [
+    { id: 'back-door', use: { at: 306, range: 20, label: '뒷문', promptY: 150, do: [{ when: [{ if: { is: ['city-bus', 'stage', 'arrived'] }, do: [{ bus: 'getoff' }] }, { if: { is: ['city-bus', 'stage', 'announced'] }, do: [{ bus: 'bell' }] }, { do: [{ talk: 'door-moving' }] }] }] } },
+    { id: 'bus-bell', use: { at: 360, range: 12, label: '하차 벨', promptY: 140, do: [{ bus: 'bell' }] } },
+    { id: 'bus-seat', use: { at: 440, range: 14, label: '빈자리', promptY: 150, do: [{ bus: 'seat' }] } },
+    { id: 'bus-window', use: { at: 480, range: 18, label: '창밖 보기', promptY: 120, do: [{ bus: 'window' }] } },
+    { id: 'bus-window-back', use: { at: 200, range: 30, label: '창밖 보기', promptY: 120, do: [{ bus: 'window' }] } },
+    { id: 'route-board', use: { at: 540, range: 16, label: '노선 안내판', promptY: 100, do: [{ ride: 5 }, { inspect: 'bus-route-board' }] } },
+    { id: 'bus-strap', use: { at: 600, range: 14, label: '손잡이', promptY: 90, do: [{ talk: 'strap' }] } },
+    { id: 'card-reader', use: { at: 638, range: 8, label: '교통카드 단말기', promptY: 150, do: [{ talk: 'card-reader' }] } },
+    { id: 'front-door', use: { at: 656, range: 8, label: '앞문', promptY: 150, do: [{ talk: 'front-door' }] } },
+  ],
+  eras: { 2026: {} },
+}
+
+// The company's stop: 1400 x 480, the industrial estate in the morning. The 23
+// pulls away at the start; the company's door is the end of this version.
+const D = 'backgrounds/industrial-2026/'
+const INDUSTRIAL = {
+  id: 'industrial_district_stop',
+  name: '한빛산업단지 정류장',
+  width: 1400,
+  height: 480,
+  floorY: STOP_FLOOR,
+  outdoor: true,
+  camera: { y: 120, top: -230, deadZone: 18, lookAhead: 40 },
+  bounds: { min: 60, max: 1340 },
+  spawn: { stand: 420 },
+  entries: { start: { x: 420, facing: 1 }, bus: { x: 420, facing: 1 } },
+  sounds: ['wind-winter', 'car'],
+  emitters: [
+    { sound: 'traffic', x: 700, range: 1300, every: [8, 15] },
+    { sound: 'footstep', x: 900, range: 500, every: [3, 6] },
+    { sound: 'voices', x: 1000, range: 500, every: [12, 22] },
+  ],
+  bus: { stop: 450, door: 420, back: 272, length: 330, from: -420, to: 1900, roadY: 404, leaving: true },
+  npcs: ['commuter-woman', 'commuter-man', 'commuter-a', 'commuter-b'],
+  layers: [
+    { id: 'sky', depth: 1, art: `${N}sky`, y: 0, scroll: 0 },
+    { id: 'clouds-far', depth: 2, art: `${N}clouds-far`, y: 30, scroll: 0.03, drift: -1.1, tile: true },
+    { id: 'clouds-near', depth: 3, art: `${N}clouds-near`, y: -20, scroll: 0.1, drift: -2.6, tile: true },
+    { id: 'far', depth: 4, art: `${D}far`, y: 196, scroll: 0.3, tile: true },
+    { id: 'buildings', depth: 5, art: `${D}buildings`, y: 0, scroll: 1 },
+    { id: 'buses', depth: 6, hook: 'buses' },
+    { id: 'street', depth: 7, art: `${D}street`, y: 0, scroll: 1 },
+  ],
+  objects: [
+    { id: 'industrial-sign', use: { at: 340, range: 14, label: '정류장 표지판', promptY: 316, do: [{ talk: 'industrial-sign' }] } },
+    { id: 'company-door', use: { at: 1060, range: 26, label: '온결테크 본관 입구', promptY: 330, do: [{ talk: 'company-door', then: [{ flag: 'company:arrived' }, { notice: 'ep5-dev' }] }] } },
+    { id: 'estate-map', use: { at: 760, range: 16, label: '단지 안내도', promptY: 330, do: [{ inspect: 'estate-map' }] } },
+    { id: 'estate-sky', use: { at: 600, range: 22, label: '하늘 보기', promptY: 330, do: [{ gaze: true }] } },
+  ],
+  eras: { 2026: {} },
+}
+
+export const MAPS = { bedroom: BEDROOM, hallway: HALLWAY, neighborhood: NEIGHBORHOOD, convenience_store: CONVENIENCE_STORE, bus_stop: BUS_STOP, city_bus: CITY_BUS, industrial_district_stop: INDUSTRIAL }
 export const ERAS = ['2026', '2029', '2033', '2037', '2041'] // planned; only 2026 has a map yet
 
 const override = (list, by = {}) =>

@@ -273,3 +273,7 @@
 .nh-stage[data-touch='on'] .nh-radio .nh-btn { min-height: 44px; min-width: 44px; font-size: max(13px, 1.6cqw); }
 .nh-stage[data-touch='on'] .nh-radio__tune input { height: 44px; }
 .nh-stage[data-touch='on'] .nh-radio__body { grid-template-columns: 34cqw minmax(0, 1fr); }
+
+/* DEV 0.0.5: a thought up in the sky (the bus stop) */
+.nh-gaze-line { position: absolute; left: 50%; top: 40%; margin: 0; padding: 0.5cqw 1.4cqw; background: rgba(42, 31, 73, 0.38); border-radius: 0.6cqw; font-size: 1.6cqw; color: #fdeef0; transform: translateX(-50%); animation: nh-in 1.4s both; }
+.nh-stage[data-touch='on'] .nh-gaze-line { font-size: max(15px, 1.8cqw); }
