@@ -5,7 +5,7 @@ import { ART } from '../src/nothing-happened/data/art.js'
 import { DIALOGUE, INTRO } from '../src/nothing-happened/data/dialogue.js'
 import { AUDIO_DEFAULTS, CAMERA, PLAYER, SAVE_KEY, START, VIEW } from '../src/nothing-happened/data/gameConfig.js'
 import { MAPS, resolveMap } from '../src/nothing-happened/data/maps.js'
-import { PHOTOS, THREADS, unreadCount, visibleApps } from '../src/nothing-happened/data/phone.js'
+import { PHOTOS, THREADS, shownThreads, unreadCount, visibleApps } from '../src/nothing-happened/data/phone.js'
 import { SOUNDS } from '../src/nothing-happened/data/sounds.js'
 import ArtStore from '../src/nothing-happened/game/ArtStore.js'
 import AudioManager from '../src/nothing-happened/game/AudioManager.js'
@@ -25,10 +25,13 @@ import { EVENTS } from '../src/nothing-happened/data/events.js'
 import { ART_FOR } from '../src/nothing-happened/data/art.js'
 import { backupKey, MIGRATIONS } from '../src/nothing-happened/game/SaveManager.js'
 import TimeSystem, { clockLabel } from '../src/nothing-happened/systems/TimeSystem.js'
+import { INSPECTIONS } from '../src/nothing-happened/data/inspections.js'
 
 let passed = 0
 const failed = []
 async function test(name, fn) {
+  // ONLY=<part of a name>: just those (for working on one; the full run has none)
+  if (process.env.ONLY && !name.includes(process.env.ONLY)) return
   try {
     await fn()
     passed++
@@ -410,7 +413,7 @@ await test('phone: stops walking; messages read; "later" can become an answer, a
   g.run(0.6)
   g.key('KeyD', 'keyup')
   assert.equal(g.game.scenes.current.player.x, x)
-  THREADS.forEach((t) => g.game.readThread(t.id))
+  shownThreads(g.game.save.progress).forEach((t) => g.game.readThread(t.id))
   assert.ok(g.game.story.clues.has('friend-message'))
   g.game.reply('mom', 'nonsense')
   g.game.reply('mom', 'later')
@@ -418,6 +421,7 @@ await test('phone: stops walking; messages read; "later" can become an answer, a
   g.game.reply('mom', 'awake')
   assert.deepEqual(g.saved().progress.choices['mom-morning'], { id: 'warm-too', first: 'later' })
   assert.deepEqual(g.saved().progress.messages.read, { mom: true, minseok: true, work: true })
+  assert.ok(!g.game.story.clues.has('company-address')) // DEV 0.0.5: the company writes only once one is at the stop
   g.tap('Tab')
   assert.equal(g.game.ui.phone, false)
   walkTo(g, 340)
@@ -1000,14 +1004,21 @@ const talkTo = (g, id) => {
   const n = scene(g).npcs.get(id)
   // after them, step by step, until they can be spoken to (someone in a hurry too)
   for (let i = 0; i < 3000 && g.game.ui.prompt?.id !== `npc:${id}`; i++) {
+    // close enough, but someone or something else is first: Q (DEV 0.0.5)
+    if (g.game.ui.prompt?.more && Math.abs(n.x - scene(g).player.x) < 24) {
+      g.tap('KeyQ')
+      g.run(0.02)
+      continue
+    }
     const code = n.x > scene(g).player.x ? 'KeyD' : 'KeyA'
     g.key(code)
     g.run(1 / 60)
     g.key(code, 'keyup')
-    if (process.env.DBG && i % 200 === 0) console.log('chase', id, Math.round(n.x), n.state, Math.round(scene(g).player.x), g.game.ui.prompt?.id, g.game.ui.mode)
+    if (process.env.DBG && (i % 200 === 0 || i > 2990)) console.log('chase', id, Math.round(n.x), n.state, Math.round(scene(g).player.x), g.game.ui.prompt?.id, g.game.ui.prompt?.more, g.game.ui.mode)
   }
   g.run(0.3)
   if (g.game.ui.prompt?.id !== `npc:${id}`) walkToX(g, n.x)
+  for (let i = 0; i < 4 && g.game.ui.prompt?.more && g.game.ui.prompt?.id !== `npc:${id}`; i++) (g.tap('KeyQ'), g.run(0.02))
   assert.equal(g.game.ui.prompt?.id, `npc:${id}`)
   g.tap('KeyE')
   g.run(0.05)
@@ -1109,7 +1120,9 @@ await test('E. camera and layers: the parallax order, clouds drift, the street n
   g.game.destroy()
 })
 await test('F, G. people: each one moves, stays in their area, stops for a talk and goes on after', () => {
-  const defs = Object.values(NPCS)
+  // the street's people (DEV 0.0.5 has people elsewhere too: their own test is with the bus stop)
+  const defs = Object.values(NPCS).filter((d) => d.map === 'neighborhood')
+  assert.equal(defs.length, 6)
   assert.ok(defs.every((d) => d.area[0] <= d.home.x && d.home.x <= d.area[1]))
   const sys = new NpcSystem(defs)
   const player = { x: 0, auto: null }
@@ -1267,13 +1280,13 @@ await test('K. everything optional left alone: straight to the bus stop, and the
   assert.equal(g.game.ui.dialogue?.text, '이제 슬슬 가야겠다.')
   readOn(g)
   g.run(0.2)
-  assert.deepEqual([g.game.top.type, g.game.top.id], ['notice', 'dev-end'])
-  g.tap('Escape')
-  g.run(0.3)
+  // DEV 0.0.5: no makers' note any more; the stop is round the corner, by E
   assert.deepEqual([g.game.ui.stack.length, g.game.ui.mode, g.game.scenes.id], [0, 'play', 'neighborhood'])
   walkTo(g, 2100)
   walkTo(g, 2340) // once only
   assert.equal(g.game.ui.stack.length, 0)
+  assert.equal(g.game.ui.mode, 'play')
+  assert.equal(g.game.ui.prompt?.id, 'to-bus-stop')
   assert.equal(g.game.story.events.state(EV), 'not_started')
   assert.equal(g.game.story.hints.current, null)
   g.game.destroy()
@@ -1873,7 +1886,10 @@ await test('20, K. the future is written down, not shown; everything in the shop
   walkTo(g, 2340)
   readOn(g)
   assert.ok(g.game.story.check({ flag: 'street:bus' }))
-  assert.equal(g.game.top?.id, 'dev-end') // the makers' note, as before; no bus to board
+  // DEV 0.0.5: on from there to the bus stop (the makers' note that was here is gone)
+  goTo(g, 'to-bus-stop')
+  g.run(3)
+  assert.equal(g.game.scenes.id, 'bus_stop')
   g.game.destroy()
 })
 
@@ -2077,6 +2093,758 @@ await test('random play in the shop: 120 people who do anything there, in any or
     // and the radio can still be put right from wherever it was left
     const s = radio(g).s
     assert.ok(['closed', 'open'].includes(s.cover) && s.freq >= 880 && s.freq <= 1080)
+    game.destroy()
+  }
+})
+
+console.log('the people who wait: the bus stop, the 23, the company (DEV 0.0.5)')
+const BUS = 'event_bus_route_2026'
+const WALLET = 'event_lost_wallet_2026'
+const BENCH = 'event_waiting_together_2026'
+const SEAT = 'event_bus_seat_2026'
+const stopFlags = { 'episode1:title': true, openedPhone: true, 'street:been': true, 'street:intro': true, 'street:bus': true }
+const stopSave = (extra = {}) => streetSave({ scene: 'bus_stop', player: { x: 600, facing: 1 }, flags: { ...stopFlags, 'stop:been': true }, ...extra })
+async function bootAt(progress, store) {
+  const g = await boot(store || storage({ [SAVE_KEY]: JSON.stringify({ version: 3, progress }) }))
+  g.game.continueGame()
+  g.run(2)
+  return g
+}
+const stopOf = (g) => scene(g).buses
+// let time go by until a bus of this route stands at the stop, doors open
+function busFor(g, route, tries = 8) {
+  for (let i = 0; i < tries; i++) {
+    for (let k = 0; k < 40 && !stopOf(g).open; k++) {
+      if (!stopOf(g).bus && g.game.ui.mode === 'play' && !g.game.ui.stack.length) (scene(g).bus('next'), g.run(0.05))
+      g.run(0.5)
+    }
+    const b = stopOf(g).open
+    if (b && Number(b.route) === route) return b
+    scene(g).bus('next')
+    g.run(0.1)
+  }
+  assert.fail(`no ${route} came`)
+}
+// everything said to its end (announcements come by themselves on the bus)
+function settle(g) {
+  for (let i = 0; i < 12; i++) {
+    g.run(0.6)
+    if (g.game.ui.mode !== 'dialogue') continue
+    const ch = g.game.ui.dialogue?.choices
+    if (ch && g.game.ui.dialogue.complete) return
+    readOn(g)
+  }
+}
+// on the seat until the lady with the bag comes (the market's announcement may come first)
+function untilLady(g) {
+  for (let i = 0; i < 60; i++) {
+    g.run(0.5)
+    if (g.game.ui.mode === 'dialogue') {
+      const said = lines(g)
+      if (said.includes('아이고, 오늘 사람이 많네.')) return said
+      readOn(g)
+    }
+  }
+  assert.fail('she never came')
+}
+async function onBus(extra = {}) {
+  const g = await bootAt(stopSave(extra))
+  busFor(g, 23)
+  goTo(g, 'bus-door')
+  lines(g)
+  choose(g, 'board')
+  g.run(4)
+  assert.equal(g.game.scenes.id, 'city_bus')
+  return g
+}
+
+await test('"wait a little longer" with a bus standing there: it goes, and the next stands there in a few seconds, wherever one stands', async () => {
+  for (const x of [1008, 120, 1560]) {
+    const g = await bootAt(stopSave({ player: { x, facing: 1 } }))
+    busFor(g, 17)
+    const first = stopOf(g).s.next
+    scene(g).bus('next')
+    let t = 0
+    for (; t < 30 && !(stopOf(g).open && stopOf(g).s.next > first); t += 0.1) (g.run(0.1), process.env.DBG && Math.round(t * 10) % 10 === 0 && console.log(t.toFixed(1), JSON.stringify(stopOf(g).bus), g.game.ui.mode, g.game.ui.stack.length))
+    assert.ok(t < 12, `x ${x}: the next took ${t.toFixed(1)} s`)
+    assert.equal(stopOf(g).open.route, '41')
+    g.game.destroy()
+  }
+})
+await test('A. from the street to the stop and back: the caption once, the people, the way home always open', async () => {
+  const g = await toStreet({ flags: { ...stopFlags }, scene: 'neighborhood', player: { x: 2320, facing: 1 } })
+  goTo(g, 'to-bus-stop')
+  g.run(2.4)
+  assert.equal(g.game.scenes.id, 'bus_stop')
+  assert.equal(g.game.ui.caption?.no, 'EPISODE 04')
+  assert.equal(g.game.ui.caption?.title, '기다리는 사람들')
+  g.run(1)
+  assert.equal(g.game.ui.mode, 'dialogue')
+  assert.ok(lines(g).includes('정류장에는 벌써 몇 사람이 버스를 기다리고 있다.'))
+  readOn(g)
+  assert.deepEqual(scene(g).npcs.list.map((n) => n.id).sort(), ['commuter-man', 'commuter-woman', 'grandpa', 'schoolkid', 'uni-student'])
+  goTo(g, 'to-street')
+  g.run(3)
+  assert.equal(g.game.scenes.id, 'neighborhood')
+  assert.ok(Math.abs(scene(g).player.x - MAPS.neighborhood.entries['bus-stop'].x) < 1)
+  goTo(g, 'to-bus-stop')
+  g.run(3.5)
+  assert.deepEqual([g.game.scenes.id, g.game.ui.caption, g.game.ui.mode], ['bus_stop', null, 'play'])
+  assert.equal(g.saved().progress.flags['stop:visits'], 2)
+  g.game.destroy()
+})
+
+await test('B, 06. the five at the stop: each goes on by themselves, apart, the old man on his bench; none needs you', async () => {
+  const defs = MAPS.bus_stop.npcs.map((id) => NPCS[id])
+  const people = new NpcSystem(defs, { seed: 5 })
+  const moved = Object.fromEntries(people.list.map((n) => [n.id, new Set()]))
+  const close = {}
+  let worst = 0
+  for (let i = 0; i < 60 * 300; i++) {
+    people.update(1 / 60, null)
+    for (const n of people.list) {
+      moved[n.id].add(Math.round(n.x / 6))
+      assert.ok(n.x >= n.def.area[0] - 0.01 && n.x <= n.def.area[1] + 0.01, `${n.id} at ${n.x}`)
+    }
+    const still = people.list.filter((n) => n.state !== 'WALK')
+    for (const p of still) for (const q of still) {
+      if (p.id >= q.id) continue
+      const k = `${p.id}/${q.id}`
+      close[k] = Math.abs(p.x - q.x) < 16 ? (close[k] || 0) + 1 / 60 : 0
+      worst = Math.max(worst, close[k])
+    }
+  }
+  for (const id of ['uni-student', 'commuter-woman', 'commuter-man', 'schoolkid']) assert.ok(moved[id].size > 1, `${id} never moved`)
+  assert.equal(moved.grandpa.size, 1) // he stays on the bench (his picture is drawn sitting)
+  assert.ok(worst < 4, `stood in each other ${worst.toFixed(1)} s`)
+  // each one looks different: their own picture, height, way of walking
+  assert.equal(new Set(defs.map((d) => d.art)).size, 5)
+  assert.equal(new Set(defs.map((d) => `${d.speed}/${d.stride}`)).size, 5)
+})
+
+await test('07. time at the stop: it goes by only as one does things; never in a pause, never while reading', async () => {
+  const g = await bootAt(stopSave())
+  const s = stopOf(g).s
+  g.run(30)
+  assert.equal(s.wait, 0) // standing about: nothing comes, nothing is missed
+  assert.equal(stopOf(g).bus, null)
+  talkTo(g, 'grandpa')
+  lines(g)
+  assert.ok(s.wait >= 1) // a talk is a minute or so
+  readOn(g)
+  for (let i = 0; i < 3 && g.game.ui.mode === 'dialogue'; i++) (lines(g), scene(g).choose('bye'), readOn(g))
+  g.run(1)
+  // the first bus comes once two minutes have gone; a pause holds it all
+  goTo(g, 'route-map')
+  const at = s.wait
+  g.run(20) // reading the route map: the bus does not come in the middle of it
+  assert.equal(stopOf(g).bus, null)
+  closeAll(g)
+  assert.ok(at >= 1.5)
+  g.tap('Escape')
+  assert.equal(g.game.ui.menu, 'pause')
+  const before = JSON.stringify(s)
+  g.run(30)
+  assert.equal(JSON.stringify(s), before)
+  g.tap('Escape')
+  scene(g).bus('next')
+  for (let i = 0; i < 30 && !stopOf(g).open; i++) g.run(0.5)
+  assert.ok(stopOf(g).open)
+  // stopped: it waits while one reads, and goes once time has gone on
+  goTo(g, 'timetable')
+  g.run(20)
+  assert.ok(stopOf(g).open)
+  closeAll(g)
+  talkTo(g, 'grandpa')
+  lines(g)
+  readOn(g)
+  for (let i = 0; i < 3 && g.game.ui.mode === 'dialogue'; i++) (lines(g), scene(g).choose('bye'), readOn(g))
+  g.run(0.2)
+  goTo(g, 'stop-display')
+  closeAll(g)
+  g.run(12)
+  assert.ok(!stopOf(g).open || stopOf(g).s.wait - stopOf(g).bus.at < 1.5)
+  g.game.destroy()
+})
+
+await test('08, 09, D. which bus: the address on the phone, the route map, what she said, the timetable; 23', async () => {
+  const g = await bootAt(stopSave())
+  g.game.readThread('office')
+  assert.ok(g.game.story.clues.has('company-address'))
+  goTo(g, 'stop-display')
+  assert.ok(JSON.stringify(g.game.story.inspection.shown()).includes('운행 정보를 불러올 수 없습니다.'))
+  closeAll(g)
+  goTo(g, 'route-map')
+  const t = JSON.stringify(g.game.story.inspection.shown())
+  for (const w of ['17번', '23번', '41번', '한빛산업단지', '시민공원', '중앙역', '(오른쪽)']) assert.ok(t.includes(w), w) // in words, not colour alone
+  closeAll(g)
+  assert.ok(g.game.story.clues.has('route-map'))
+  talkTo(g, 'commuter-woman')
+  lines(g)
+  choose(g, 'route')
+  assert.ok(lines(g).includes('오른쪽으로 가는 버스였던 것 같은데요.'))
+  readOn(g)
+  assert.ok(g.game.story.clues.has('woman-hint'))
+  goTo(g, 'timetable')
+  closeAll(g)
+  // wrong pair: nothing; right pair: 23
+  assert.equal(g.game.story.connect(['woman-hint', 'bus-timetable']).ok, false)
+  assert.equal(g.game.story.connect(['route-map', 'company-address']).ok, true)
+  const p = g.saved().progress
+  assert.ok(p.puzzles.puzzle_bus_route_2026)
+  assert.equal(p.events[BUS].state, 'solved')
+  assert.deepEqual(p.events[BUS].notes.clueOrder, ['company-address', 'route-map', 'woman-hint', 'bus-timetable'])
+  g.game.destroy()
+})
+
+await test('10, E. buses come and go: their number shown, the wrong one asks back, never boards; the 23 can be let go and comes again', async () => {
+  const g = await bootAt(stopSave())
+  const seen = []
+  scene(g).bus('next')
+  for (let i = 0; i < 400 && stopOf(g).bus?.state !== 'STOPPED'; i++) {
+    g.run(0.05)
+    const st = stopOf(g).bus?.state
+    if (st && seen.at(-1) !== st) seen.push(st)
+  }
+  assert.deepEqual(seen, ['APPROACHING', 'ARRIVING', 'STOPPED'])
+  assert.equal(stopOf(g).open.route, '17')
+  assert.equal(scene(g).busInfo.to, '시청 방면')
+  goTo(g, 'bus-door')
+  assert.ok(lines(g).includes('이 버스가 맞았던가?'))
+  choose(g, 'map')
+  g.run(0.2)
+  assert.equal(g.game.top?.id, 'route-map')
+  closeAll(g)
+  goTo(g, 'bus-door')
+  lines(g)
+  choose(g, 'no')
+  readOn(g)
+  assert.equal(g.game.scenes.id, 'bus_stop')
+  scene(g).bus('next')
+  for (let i = 0; i < 200 && stopOf(g).bus; i++) g.run(0.05)
+  assert.equal(stopOf(g).bus, null) // gone; the next is on its way
+  busFor(g, 23)
+  goTo(g, 'bus-door')
+  assert.ok(lines(g).includes('이 버스를 타고 출근할까?'))
+  choose(g, 'wait')
+  readOn(g)
+  g.run(15)
+  assert.notEqual(stopOf(g).open?.route, '23')
+  busFor(g, 23)
+  // tapping E again and again on the door: one boarding, one trip
+  goTo(g, 'bus-door')
+  lines(g)
+  choose(g, 'board')
+  for (let i = 0; i < 10; i++) (g.tap('KeyE'), g.run(0.05))
+  g.run(4)
+  assert.equal(g.game.scenes.id, 'city_bus')
+  const p = g.saved().progress
+  assert.equal(p.events[BUS].state, 'boarded')
+  assert.equal(p.events[BUS].notes.route, 23)
+  assert.deepEqual(p.events[BUS].notes.tried.slice(0, 1), [17])
+  // the two going to the estate came too, the same people, not left behind at the stop
+  const ids = scene(g).npcs.list.map((n) => n.id)
+  assert.ok(ids.includes('commuter-woman') && ids.includes('commuter-man'))
+  assert.equal(ids.filter((x) => x === 'commuter-woman').length, 1)
+  g.game.destroy()
+})
+
+await test('F, 11-13. the wallet: found, asked about, the wrong people lose it nothing, its owner by what he says; back once', async () => {
+  const g = await bootAt(stopSave())
+  goTo(g, 'wallet-spot')
+  assert.ok(lines(g).includes('갈색 지갑이다.'))
+  assert.deepEqual(g.game.ui.dialogue.choices.map((c) => c.id), ['pick', 'leave', 'ask'])
+  choose(g, 'leave')
+  readOn(g)
+  assert.ok(g.game.story.events.is(WALLET, 'left'))
+  goTo(g, 'wallet-spot')
+  lines(g)
+  choose(g, 'pick')
+  readOn(g)
+  assert.ok(g.game.story.bag.has('wallet'))
+  // looking at it: what it is, nothing private
+  g.game.story.run([{ inspect: 'wallet' }])
+  g.run(0.1)
+  for (const s of ['scratch']) g.game.story.inspection.click(s)
+  g.game.story.inspection.go('inside')
+  for (const s of ['card', 'cat', 'receipt']) g.game.story.inspection.click(s)
+  const all = JSON.stringify(INSPECTIONS.wallet)
+  assert.ok(!/\d{3,}-\d|주민|원\b|현금 \d/.test(all) && all.includes('현금이나 신분증은 보지 않기로 했다.'))
+  closeAll(g)
+  assert.ok(g.game.story.clues.has('wallet-look'))
+  for (const [who, line] of [['uni-student', '저는 검은색 카드지갑 쓰는데요.'], ['schoolkid', '빵을 꺼내고 있었어요. 그때 뭐가 떨어진 것 같았는데.'], ['grandpa', '뭘 떨어뜨린 것 같던데.'], ['commuter-woman', '제 건 아니에요.']]) {
+    talkTo(g, who)
+    lines(g)
+    choose(g, 'wallet')
+    assert.ok(lines(g).some((t) => t.includes(line)), who)
+    readOn(g)
+    for (let i = 0; i < 3 && g.game.ui.mode === 'dialogue'; i++) (lines(g), scene(g).choose('bye'), readOn(g))
+    assert.ok(g.game.story.bag.has('wallet'), `still mine after ${who}`)
+  }
+  talkTo(g, 'commuter-man')
+  assert.ok(lines(g).includes('어? 지갑이 어디 갔지?'))
+  assert.ok(!g.game.ui.dialogue.choices.some((c) => c.id === 'return')) // not before he says what it is like
+  choose(g, 'describe')
+  const desc = lines(g)
+  assert.ok(desc.includes('네. 갈색이고, 모서리가 좀 까졌어요.') && desc.includes('안에 고양이 사진도 하나 있는데.'))
+  readOn(g)
+  talkTo(g, 'commuter-man')
+  lines(g)
+  choose(g, 'return')
+  const back = lines(g)
+  for (const t of ['아, 이거 맞아요.', '어디서 떨어뜨렸는지도 몰랐네.', '고맙습니다.', '키우시는 고양이예요?', '네. 집에 가면 밥부터 달라고 난리예요.', '아침에 나올 때도 한참 울더라고.']) assert.ok(back.includes(t), t)
+  readOn(g)
+  const p = g.saved().progress
+  assert.equal(p.events[WALLET].state, 'returned')
+  assert.ok(p.memories.memory_someones_wallet && p.puzzles.puzzle_lost_wallet_2026)
+  assert.ok(p.items.wallet.used)
+  assert.equal(p.events[WALLET].notes.choice, 'pick-later') // left it first, then came back for it
+  talkTo(g, 'commuter-man')
+  lines(g)
+  assert.ok(!(g.game.ui.dialogue?.choices || []).some((c) => c.id === 'return'))
+  readOn(g)
+  assert.equal(scene(g).map.objects.find((o) => o.id === 'wallet-spot') && g.game.story.check(MAPS.bus_stop.objects.find((o) => o.id === 'wallet-spot').if), false)
+  // no money, no points, no score
+  assert.ok(!JSON.stringify(p).match(/karma|moral|score|exp\b/i))
+  g.game.destroy()
+})
+
+await test('14. the bench: sitting by him, his old days, getting up whenever; then waiting there for the next bus', async () => {
+  const g = await bootAt(stopSave())
+  goTo(g, 'stop-bench')
+  lines(g)
+  assert.deepEqual(g.game.ui.dialogue.choices.map((c) => c.id), ['sit', 'stand', 'look'])
+  choose(g, 'sit')
+  assert.equal(scene(g).player.pose, 'sit')
+  const said = lines(g)
+  for (const t of ['버스가 참 안 오네.', '그러게요.', '옛날에는 시간표도 없었어.', '그냥 나와서 기다리는 거였지.', '그래도 어떻게 다들 잘 다녔어.']) assert.ok(said.includes(t), t)
+  assert.ok(g.game.story.memories.has('memory_waiting_together'))
+  choose(g, 'more')
+  assert.ok(lines(g).includes('겨울이면 거기 물 대 놓고 애들이 썰매를 탔지.'))
+  choose(g, 'up')
+  readOn(g)
+  assert.equal(scene(g).player.pose, null)
+  assert.ok(g.game.story.events.is(BENCH, 'talked'))
+  goTo(g, 'stop-bench')
+  lines(g)
+  choose(g, 'wait')
+  readOn(g)
+  for (let i = 0; i < 30 && !stopOf(g).open; i++) g.run(0.5)
+  assert.ok(stopOf(g).open) // "a little longer" brings the next bus
+  assert.ok(g.saved().progress.events[BUS].notes.waiting.includes('bench'))
+  g.game.destroy()
+})
+
+await test('15. the winter sky: the camera up, "구름이 참 크네.", the memory, back down whenever', async () => {
+  const g = await bootAt(stopSave())
+  const before = stopOf(g).s.wait
+  goTo(g, 'stop-sky')
+  assert.equal(g.game.ui.mode, 'gaze')
+  g.run(4.5)
+  assert.equal(g.game.ui.gazeLine, '구름이 참 크네.')
+  assert.ok(g.game.story.memories.has('memory_winter_sky'))
+  g.tap('KeyE')
+  g.run(2.2)
+  assert.equal(g.game.ui.mode, 'play')
+  assert.equal(g.game.ui.gazeLine, null)
+  assert.equal(stopOf(g).s.wait, before + 2)
+  g.game.destroy()
+})
+
+await test('H, I, J, 17-20. inside the 23: the seat, the lady, the windows going by, the song only for who heard it', async () => {
+  const g = await onBus({ objects: { box: { state: 'open' }, door: { state: 'open' }, radio: { cover: 'closed', old: 'out', contacts: 'clean', slot1: 'R', slot2: 'L', power: true, antenna: 'up', freq: 987, fixed: true } } })
+  g.run(1.5)
+  assert.ok(lines(g).includes('출발합니다. 손잡이 꼭 잡으세요.'))
+  readOn(g)
+  // six layers, each its own speed, each its own width (no two repeat together)
+  const win = MAPS.city_bus.layers.filter((l) => l.window && l.drift)
+  assert.equal(win.length, 6)
+  assert.equal(new Set(win.map((l) => l.drift)).size, 6)
+  assert.equal(new Set(win.map((l) => ART[l.art.replace('{era}', '2026')].w)).size, win.length)
+  const w0 = scene(g).windowT
+  g.run(1)
+  assert.ok(scene(g).windowT > w0)
+  // moving: no driver talk, no doors
+  talkTo(g, 'driver')
+  assert.ok(lines(g).includes('운전 중에는 말을 걸지 않는 게 좋겠다.'))
+  readOn(g)
+  goTo(g, 'back-door')
+  assert.ok(lines(g).includes('달리는 중에는 문이 열리지 않는다.'))
+  readOn(g)
+  // the window: leaning in, the song remembered (the radio was fixed), a memory for watching
+  const played = []
+  const play = g.game.audio.play.bind(g.game.audio)
+  g.game.audio.play = (n, o) => (played.push(n), play(n, o))
+  goTo(g, 'bus-window')
+  assert.equal(g.game.ui.mode, 'gaze')
+  g.run(1.6)
+  assert.equal(g.game.ui.gazeLine, '아까 들었던 노래가 생각난다.')
+  assert.ok(played.includes('theme_unknown_song_motif'))
+  g.run(2)
+  assert.ok(g.game.story.memories.has('memory_passing_by'))
+  assert.ok(scene(g).focus > 0.9)
+  g.tap('KeyE')
+  g.run(1)
+  assert.equal(g.game.ui.mode, 'play')
+  goTo(g, 'bus-window')
+  g.run(1.6)
+  assert.equal(g.game.ui.gazeLine, '가게와 나무와 사람들이 천천히 지나간다.') // the song only once
+  g.tap('KeyE')
+  g.run(1)
+  // the seat; a while later someone with a bag beside it
+  goTo(g, 'bus-seat')
+  lines(g)
+  choose(g, 'sit')
+  readOn(g)
+  assert.equal(scene(g).player.pose, 'sit')
+  // (seated: the ride goes on by looking, by the phone...)
+  g.game.toggle('phone')
+  g.run(0.2)
+  g.game.toggle('phone')
+  const said = untilLady(g)
+  assert.ok(said.includes('아이고, 오늘 사람이 많네.'))
+  assert.deepEqual(g.game.ui.dialogue.choices.map((c) => c.id), ['yield', 'keep', 'window'])
+  choose(g, 'yield')
+  assert.ok(lines(g).includes('고마워요.'))
+  readOn(g)
+  assert.equal(scene(g).player.pose, null)
+  assert.ok(g.game.story.memories.has('memory_empty_seat'))
+  assert.equal(scene(g).npcs.get('seat-lady').def.art, 'characters/seat-lady-sit')
+  assert.ok(!JSON.stringify(DIALOGUE['seat-lady-near']).match(/점수|착하/))
+  g.game.destroy()
+})
+
+await test('21. no song for one who never heard it; the ride without music is fine', async () => {
+  const g = await onBus()
+  readOn(g)
+  const played = []
+  const play = g.game.audio.play.bind(g.game.audio)
+  g.game.audio.play = (n, o) => (played.push(n), play(n, o))
+  goTo(g, 'bus-window')
+  g.run(2)
+  assert.equal(g.game.ui.gazeLine, '가게와 나무와 사람들이 천천히 지나간다.')
+  assert.ok(!played.includes('theme_unknown_song_motif'))
+  assert.ok(!DIALOGUE['window-look'].some((l) => l.text.includes('노래')))
+  g.game.destroy()
+})
+
+await test('19. the seat: keeping it, or going to the window instead: a short answer each, no judgement', async () => {
+  for (const pick of ['keep', 'window']) {
+    const g = await onBus()
+    readOn(g)
+    goTo(g, 'bus-seat')
+    lines(g)
+    choose(g, 'sit')
+    readOn(g)
+    scene(g).ride(40)
+    untilLady(g)
+    choose(g, pick)
+    lines(g)
+    readOn(g)
+    assert.ok(g.game.story.events.is(SEAT, pick === 'keep' ? 'kept' : 'moved'))
+    assert.ok(!g.game.story.memories.has('memory_empty_seat'))
+    g.game.destroy()
+  }
+})
+
+await test('24, 25, M. the ride to the end: "go to my stop", the announcement, the bell, the back door, the company', async () => {
+  const g = await onBus()
+  readOn(g)
+  goTo(g, 'bus-bell')
+  assert.ok(lines(g).includes('아직 내릴 곳이 아니다.'))
+  readOn(g)
+  goTo(g, 'route-board')
+  g.game.story.inspection.click('skip')
+  g.run(0.2)
+  lines(g)
+  choose(g, 'go')
+  readOn(g)
+  g.run(0.5)
+  const said = lines(g)
+  assert.ok(said.includes('이번 정류장은 한빛산업단지입니다.')) // in words: no need to hear it
+  settle(g)
+  for (let i = 0; i < 5; i++) (goTo(g, 'bus-bell'), readOn(g)) // the bell pressed again and again
+  for (let i = 0; i < 14 && scene(g).s.stage !== 'arrived'; i++) g.run(0.5)
+  assert.equal(scene(g).s.stage, 'arrived')
+  settle(g)
+  g.run(1)
+  assert.equal(scene(g).windowT === scene(g).road, true)
+  const t = scene(g).windowT
+  g.run(1)
+  assert.equal(scene(g).windowT, t) // stopped: the city stands still in the windows
+  goTo(g, 'back-door')
+  for (let i = 0; i < 5; i++) (g.tap('KeyE'), g.run(0.02))
+  g.run(3)
+  assert.equal(g.game.scenes.id, 'industrial_district_stop')
+  const b = scene(g).buses
+  assert.equal(b.bus?.route, '23')
+  g.run(4)
+  assert.ok(!b.bus || b.bus.state === 'DEPARTING') // the 23 pulls away
+  g.run(10)
+  assert.equal(b.bus, null)
+  readOn(g)
+  goTo(g, 'company-door')
+  assert.ok(lines(g).includes('오늘도 출근이다.'))
+  readOn(g)
+  g.run(0.2)
+  assert.deepEqual([g.game.top?.type, g.game.top?.id], ['notice', 'ep5-dev'])
+  g.tap('Escape')
+  g.run(0.2)
+  assert.deepEqual([g.game.ui.stack.length, g.game.ui.mode], [0, 'play'])
+  walkTo(g, 200)
+  walkTo(g, 1300)
+  assert.equal(g.game.scenes.id, 'industrial_district_stop')
+  assert.equal(g.saved().progress.events[BUS].state, 'arrived')
+  g.game.destroy()
+})
+
+await test('K. everything optional left alone: street, stop, the 23, straight through, the company door', async () => {
+  const g = await toStreet({ flags: { ...stopFlags }, scene: 'neighborhood', player: { x: 2320, facing: 1 } })
+  goTo(g, 'to-bus-stop')
+  g.run(4)
+  readOn(g)
+  busFor(g, 23)
+  goTo(g, 'bus-door')
+  lines(g)
+  choose(g, 'board')
+  g.run(4)
+  readOn(g)
+  goTo(g, 'route-board')
+  g.game.story.inspection.click('skip')
+  g.run(0.2)
+  lines(g)
+  choose(g, 'go')
+  readOn(g)
+  settle(g)
+  goTo(g, 'back-door') // announced: the back door rings the bell too
+  readOn(g)
+  for (let i = 0; i < 14 && scene(g).s.stage !== 'arrived'; i++) g.run(0.5)
+  settle(g)
+  goTo(g, 'back-door')
+  g.run(3)
+  readOn(g)
+  goTo(g, 'company-door')
+  readOn(g)
+  g.run(0.2)
+  assert.equal(g.game.top?.id, 'ep5-dev')
+  const p = g.saved().progress
+  for (const m of ['memory_someones_wallet', 'memory_waiting_together', 'memory_winter_sky', 'memory_empty_seat', 'memory_passing_by']) assert.ok(!p.memories[m], m)
+  g.game.destroy()
+})
+
+await test('22, 23. the five memories and the future: each once, where and with whom; later eras written down only', async () => {
+  const ids = ['memory_someones_wallet', 'memory_waiting_together', 'memory_winter_sky', 'memory_empty_seat', 'memory_passing_by']
+  const titles = ['누군가의 지갑', '같이 기다리던 시간', '겨울 하늘', '작은 빈자리', '창밖으로 지나가던 것들']
+  assert.deepEqual(ids.map((m) => STORY_DATA.MEMORIES[m].title), titles)
+  for (const m of ids) assert.ok(STORY_DATA.MEMORIES[m].era === '2026' && STORY_DATA.MEMORIES[m].place)
+  assert.deepEqual(Object.keys(EVENTS[BUS].later), ['2026', '2029', '2033', '2037', '2041'])
+  for (const y of Object.keys(EVENTS[BUS].later)) assert.ok(EVENTS[BUS].later[y].note)
+  assert.equal(new Set(Object.values(STORY_DATA.MEMORIES).map((x) => x.title)).size, Object.keys(STORY_DATA.MEMORIES).length)
+  assert.ok(!JSON.stringify(DIALOGUE).match(/AI|인공지능|인간성/)) // no AI in 2026
+})
+
+await test('27. refreshed: a bus arriving, right before boarding, on the bus, mid-choice, before getting off, at the company', async () => {
+  // a bus coming in when the page went: it is there, stopped, after
+  let store = storage({ [SAVE_KEY]: JSON.stringify({ version: 3, progress: stopSave({ objects: { 'bus-stop': { wait: 4, due: 2, next: 2, bus: { route: '23', state: 'ARRIVING', x: 800, at: null } } } }) }) })
+  let g = await bootAt(null, store)
+  assert.deepEqual([stopOf(g).bus.state, stopOf(g).bus.x], ['STOPPED', MAPS.bus_stop.bus.stop])
+  g.run(1)
+  assert.ok(scene(g).door.live)
+  g.game.destroy()
+  // one leaving: gone, the next on its way; no bus twice
+  store = storage({ [SAVE_KEY]: JSON.stringify({ version: 3, progress: stopSave({ objects: { 'bus-stop': { wait: 4, due: 2, next: 1, bus: { route: '41', state: 'DEPARTING', x: 1300, at: 2 } } } }) }) })
+  g = await bootAt(null, store)
+  assert.equal(stopOf(g).bus, null)
+  assert.equal(stopOf(g).s.next, 2)
+  g.game.destroy()
+  // right before boarding (saved at the door), and on the bus
+  store = storage({ [SAVE_KEY]: JSON.stringify({ version: 3, progress: stopSave() }) })
+  g = await bootAt(null, store)
+  busFor(g, 23)
+  goTo(g, 'bus-door')
+  lines(g)
+  choose(g, 'board')
+  g.run(0.3)
+  g.game.destroy()
+  g = await bootAt(null, store)
+  assert.equal(g.game.scenes.id, 'bus_stop')
+  assert.equal(stopOf(g).open?.route, '23') // still there to get on
+  goTo(g, 'bus-door')
+  lines(g)
+  choose(g, 'board')
+  g.run(4)
+  assert.equal(g.game.scenes.id, 'city_bus')
+  g.game.commit()
+  g.game.destroy()
+  g = await bootAt(null, store)
+  assert.equal(g.game.scenes.id, 'city_bus')
+  g.run(1)
+  readOn(g)
+  // mid-choice on the seat: it comes again
+  goTo(g, 'bus-seat')
+  lines(g)
+  choose(g, 'sit')
+  readOn(g)
+  scene(g).ride(40)
+  for (let i = 0; i < 40 && g.game.ui.mode !== 'dialogue'; i++) g.run(0.5)
+  g.game.commit()
+  g.game.destroy()
+  g = await bootAt(null, store)
+  for (let i = 0; i < 40 && g.game.ui.mode !== 'dialogue'; i++) g.run(0.5)
+  assert.ok(lines(g).includes('아이고, 오늘 사람이 많네.'))
+  choose(g, 'yield')
+  readOn(g)
+  // before getting off: announced, and the bell pressed as the page went
+  scene(g).ride(100)
+  g.run(0.5)
+  readOn(g)
+  goTo(g, 'bus-bell')
+  g.game.commit()
+  g.game.destroy()
+  g = await bootAt(null, store)
+  assert.equal(scene(g).s.stage, 'arrived')
+  readOn(g)
+  goTo(g, 'back-door')
+  g.run(3)
+  g.game.commit()
+  g.game.destroy()
+  g = await bootAt(null, store)
+  assert.equal(g.game.scenes.id, 'industrial_district_stop')
+  assert.equal(scene(g).buses.bus, null) // no bus appears again after a refresh
+  assert.ok(g.game.story.memories.has('memory_empty_seat'))
+  g.game.destroy()
+})
+
+await test('27. saves: a DEV 0.0.4 save walks on to the stop; the sway setting is kept; nothing of other games touched', async () => {
+  const old = streetSave({ scene: 'neighborhood', player: { x: 2320, facing: 1 }, flags: { ...stopFlags }, objects: { radio: { fixed: true, power: true } }, events: { event_radio_repair_2026: { state: 'repaired', history: [], choice: null, solved: true, declined: false, era: '2026', place: 'convenience_store', npc: 'owner', tries: 0, notes: { listened: true } } } })
+  const other = { 'nodnaba:survivor:save': 'keep me' }
+  const store = storage({ ...other, [SAVE_KEY]: JSON.stringify({ version: 3, game: 'DEV 0.0.4', settings: { audio: { master: 0.5 } }, progress: old }) })
+  const g = await bootAt(null, store)
+  goTo(g, 'to-bus-stop')
+  g.run(4)
+  assert.equal(g.game.scenes.id, 'bus_stop')
+  assert.equal(g.game.save.motion, 'normal')
+  g.game.setMotion('calm')
+  g.game.destroy()
+  const doc = JSON.parse(store.getItem(SAVE_KEY))
+  assert.deepEqual([doc.version, doc.settings.motion, doc.settings.audio.master], [3, 'calm', 0.5])
+  assert.equal(doc.progress.events.event_radio_repair_2026.notes.listened, true)
+  assert.equal(store.getItem('nodnaba:survivor:save'), 'keep me')
+  assert.equal(store.getItem(backupKey(3)), null)
+  const h = await bootAt(null, store)
+  assert.equal(h.game.save.motion, 'calm')
+  h.game.destroy()
+})
+
+await test('26. sounds: the bus sounds only where the bus is; one radio; gone after leaving', async () => {
+  const g = await onBus()
+  assert.ok(g.game.audio.wanted.includes('bus-engine'))
+  readOn(g)
+  scene(g).ride(100)
+  settle(g)
+  goTo(g, 'bus-bell')
+  readOn(g)
+  for (let i = 0; i < 14 && scene(g).s.stage !== 'arrived'; i++) g.run(0.5)
+  settle(g)
+  goTo(g, 'back-door')
+  g.run(3)
+  assert.ok(!g.game.audio.wanted.includes('bus-engine') && !g.game.audio.wanted.includes('bus-road'))
+  g.game.destroy()
+})
+
+await test('stress: 30 times in and out of the stop, the route map 20 times, talk and board pressed again and again, pause in the bus', async () => {
+  const g = await bootAt(stopSave())
+  for (let i = 0; i < 30; i++) {
+    const at = g.game.scenes.id
+    goTo(g, at === 'bus_stop' ? 'to-street' : 'to-bus-stop')
+    g.run(3.2)
+    readOn(g)
+    assert.equal(g.game.scenes.id, at === 'bus_stop' ? 'neighborhood' : 'bus_stop', `trip ${i}`)
+    assert.equal(g.game.ui.mode, 'play')
+  }
+  if (g.game.scenes.id !== 'bus_stop') (goTo(g, 'to-bus-stop'), g.run(3.2), readOn(g))
+  assert.equal(scene(g).npcs.list.filter((n) => n.id === 'grandpa').length, 1)
+  for (let i = 0; i < 20; i++) (goTo(g, 'route-map'), g.tap('Escape'), g.run(0.02))
+  talkTo(g, 'grandpa')
+  for (let i = 0; i < 30; i++) (g.tap('Space'), g.tap('KeyE'), g.run(0.02))
+  for (let i = 0; i < 6 && g.game.ui.mode === 'dialogue'; i++) (lines(g), scene(g).choose('bye'), readOn(g))
+  busFor(g, 23)
+  goTo(g, 'bus-door')
+  lines(g)
+  choose(g, 'board')
+  for (let i = 0; i < 20; i++) (scene(g).bus?.('board'), g.tap('KeyE'), g.run(0.02))
+  g.run(4)
+  assert.equal(g.game.scenes.id, 'city_bus')
+  readOn(g)
+  for (let i = 0; i < 20; i++) (g.tap('Escape'), g.run(0.1), g.tap('Escape'), g.run(0.1))
+  assert.equal(g.game.ui.menu, null)
+  for (let i = 0; i < 15; i++) (goTo(g, 'bus-bell'), readOn(g))
+  assert.equal(g.frames(), 1)
+  assert.equal(g.win.count() + g.doc.count(), 9)
+  g.game.destroy()
+})
+
+await test('random play at the stop and on the bus: 100 people who do anything, never stuck; the company always reachable', async () => {
+  let seed = 11
+  const rnd = (n) => (seed = (seed * 16807) % 2147483647) % n
+  for (let run = 0; run < 100; run++) {
+    const g = await bootAt(stopSave())
+    const { game } = g
+    for (let i = 0; i < 80; i++) {
+      const r = rnd(14)
+      if (game.ui.mode === 'dialogue') {
+        const ch = game.ui.dialogue?.choices
+        if (ch && game.ui.dialogue.complete) scene(g).choose(ch[rnd(ch.length)].id)
+        else g.tap('Space')
+      } else if (game.ui.mode === 'gaze') g.tap('KeyE')
+      else if (game.top?.type === 'inspect') {
+        const { spots, turn } = game.story.inspection.shown()
+        const all = [...spots.map((s) => () => game.story.inspection.click(s.id)), ...turn.map((t) => () => game.story.inspection.turn(t.to)), () => g.tap('Escape')]
+        all[rnd(all.length)]()
+      } else if (game.ui.stack.length) g.tap('Escape')
+      else if (r < 5) (g.key(r % 2 ? 'KeyA' : 'KeyD'), g.run(0.2 + rnd(30) / 10), g.key(r % 2 ? 'KeyA' : 'KeyD', 'keyup'))
+      else if (r < 10) g.tap('KeyE')
+      else if (r < 11) g.tap('KeyQ')
+      else if (r < 12) scene(g).bus?.('next')
+      else g.tap(['KeyI', 'KeyN', 'KeyH', 'Tab'][rnd(4)])
+      g.run(0.1)
+      if (game.ui.phone && rnd(2)) g.tap('Tab')
+      assert.ok(game.ui.mode !== 'cut' || game.scenes.busy || game.waiting.length, `stuck in ${game.ui.mode} at ${run}/${i}`)
+    }
+    for (let i = 0; i < 9 && (game.ui.stack.length || game.ui.phone); i++) (g.tap('Escape'), game.ui.phone && g.tap('Tab'))
+    for (let i = 0; i < 60 && game.ui.mode !== 'play'; i++) {
+      const ch = game.ui.dialogue?.choices
+      if (game.ui.mode === 'gaze') g.tap('KeyE')
+      else if (ch && game.ui.dialogue.complete) scene(g).choose(ch.find((c) => c.id !== 'board')?.id || ch[0].id)
+      else g.tap('Space')
+      g.run(0.4)
+      for (let k = 0; k < 9 && game.ui.stack.length; k++) g.tap('Escape')
+    }
+    assert.equal(game.ui.mode, 'play', `run ${run}`)
+    g.run(3) // a trip begun at the last moment finishes first
+    readOn(g)
+    // wherever it went, on to the company from there
+    if (game.scenes.id === 'neighborhood') (goTo(g, 'to-bus-stop'), g.run(3.2), readOn(g))
+    if (game.scenes.id === 'bus_stop') {
+      busFor(g, 23, 12)
+      goTo(g, 'bus-door')
+      lines(g)
+      choose(g, 'board')
+      g.run(4)
+    }
+    if (game.scenes.id === 'city_bus') {
+      readOn(g)
+      scene(g).stand()
+      scene(g).ride(100)
+      for (let i = 0; i < 20 && scene(g).s.stage === 'moving'; i++) (g.run(0.3), readOn(g), game.ui.mode === 'dialogue' && game.ui.dialogue?.choices && scene(g).choose(game.ui.dialogue.choices[0].id))
+      settle(g)
+      if (scene(g).s.stage === 'announced') (goTo(g, 'bus-bell'), readOn(g))
+      for (let i = 0; i < 14 && scene(g).s.stage !== 'arrived'; i++) g.run(0.5)
+      settle(g)
+      goTo(g, 'back-door')
+      g.run(3)
+    }
+    assert.equal(game.scenes.id, 'industrial_district_stop', `run ${run}`)
     game.destroy()
   }
 })

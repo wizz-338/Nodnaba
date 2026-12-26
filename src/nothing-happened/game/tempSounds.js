@@ -304,6 +304,80 @@ Object.assign(MAKERS, {
   'radio-talk': () => murmur(6, 103, 160, 1.2, 0.14),
 })
 
+// ---- DEV 0.0.5: the bus stop and the bus (no real bus, no real announcement)
+const engineHum = (seconds, seed, base, gain) =>
+  looped(seconds, (raw) => {
+    const r = noise(seed)
+    let a = 0
+    for (let i = 0; i < raw.length; i++) {
+      const t = i / RATE
+      a += (r() - a) * 0.04
+      raw[i] = (Math.sin(TAU * base * t + Math.sin(TAU * 0.7 * t) * 0.6) * 0.5 + Math.sin(TAU * base * 2 * t) * 0.2 + a * 1.6) * gain
+    }
+  })
+Object.assign(MAKERS, {
+  // a bus coming from far off: a low engine growing, then fading as it goes by the screen's edge
+  'bus-approach': () => {
+    const out = new Float32Array(Math.floor(3.2 * RATE))
+    const r = noise(111)
+    let a = 0
+    for (let i = 0; i < out.length; i++) {
+      const t = i / RATE
+      const p = i / out.length
+      a += (r() - a) * 0.05
+      const env = Math.sin(Math.PI * Math.min(1, p * 1.15)) ** 1.5
+      out[i] = (Math.sin(TAU * (52 + 14 * p) * t) * 0.45 + a * 1.5) * env * 0.5
+    }
+    return out
+  },
+  // brakes: a soft hiss of air
+  'bus-brake': () => {
+    const out = new Float32Array(Math.floor(1.3 * RATE))
+    const r = noise(113)
+    let a = 0
+    for (let i = 0; i < out.length; i++) {
+      const p = i / out.length
+      a += (r() - a) * 0.6
+      out[i] = (r() - a) * Math.exp(-((p - 0.35) ** 2) / 0.05) * 0.18
+    }
+    return out
+  },
+  // the doors: air, then a soft knock
+  'bus-door': () => {
+    const out = new Float32Array(Math.floor(1.1 * RATE))
+    const r = noise(117)
+    for (let i = 0; i < out.length; i++) {
+      const p = i / out.length
+      out[i] = r() * Math.exp(-((p - 0.25) ** 2) / 0.02) * 0.14
+    }
+    for (let i = 0; i < 900; i++) out[Math.floor(0.75 * RATE) + i] += Math.sin(i * 0.12) * Math.exp(-i / 160) * 0.35
+    return out
+  },
+  // the card reader: two short tones (made up, not any real reader's)
+  'card-beep': () => notes([[0, F.E5], [0.11, F.G5]], 0.5, 22),
+  // the stop bell: a soft two-note ding
+  'bus-bell': () => notes([[0, F.G5], [0.28, F.E5]], 1.4, 4),
+  // the indicator: a few ticks
+  indicator: () => {
+    const out = new Float32Array(Math.floor(2.4 * RATE))
+    for (let k = 0; k < 6; k++) for (let i = 0; i < 300; i++) out[Math.floor(k * 0.4 * RATE) + i] += Math.sin(i * (k % 2 ? 0.9 : 1.2)) * Math.exp(-i / 50) * 0.3
+    return out
+  },
+  // inside: the engine's low hum, and the road under the wheels
+  'bus-engine': () => engineHum(6, 119, 46, 0.32),
+  'bus-road': () =>
+    looped(7, (raw) => {
+      const r = noise(123)
+      let a = 0
+      let b = 0
+      for (let i = 0; i < raw.length; i++) {
+        a += (r() - a) * 0.12
+        b += (a - b) * 0.12
+        raw[i] = b * 0.9 * (0.85 + 0.15 * Math.sin((TAU * i) / RATE * 0.9))
+      }
+    }),
+})
+
 export const TEMP_SOUNDS = Object.keys(MAKERS)
 
 export function tempBuffer(ac, name) {

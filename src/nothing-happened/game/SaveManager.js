@@ -104,6 +104,7 @@ export default class SaveManager {
   constructor(storage) {
     this.storage = storage // localStorage, or null where the browser refuses it
     this.audio = { ...AUDIO_DEFAULTS }
+    this.motion = 'normal' // DEV 0.0.5: 'calm' = no sway in the bus
     this.progress = null
     this.locked = false // a save from a newer version, or one that could not be read up: left alone
     this.problem = null // 'newer' | 'migration': why it is locked
@@ -145,6 +146,7 @@ export default class SaveManager {
     if (doc.version !== SAVE_VERSION) return
     const a = isObj(doc.settings?.audio) ? doc.settings.audio : {}
     for (const k of Object.keys(AUDIO_DEFAULTS)) this.audio[k] = unit(a[k], AUDIO_DEFAULTS[k])
+    this.motion = doc.settings?.motion === 'calm' ? 'calm' : 'normal'
     this.progress = cleanProgress(doc.progress)
   }
 
@@ -154,7 +156,7 @@ export default class SaveManager {
     try {
       this.storage.setItem(
         SAVE_KEY,
-        JSON.stringify({ version: SAVE_VERSION, game: VERSION, savedAt: new Date().toISOString(), settings: { audio: this.audio }, progress: this.progress }),
+        JSON.stringify({ version: SAVE_VERSION, game: VERSION, savedAt: new Date().toISOString(), settings: { audio: this.audio, motion: this.motion }, progress: this.progress }),
       )
       return true
     } catch {

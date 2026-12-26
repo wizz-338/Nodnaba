@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { artUrl } from '../assets/index.js'
 import { START } from '../data/gameConfig.js'
-import { EVENTS, PHOTOS, THREADS, replyTo, unreadCount, visibleApps } from '../data/phone.js'
+import { EVENTS, PHOTOS, THREADS, replyTo, shownThreads, unreadCount, visibleApps } from '../data/phone.js'
 import { clockLabel } from '../systems/TimeSystem.js'
 import { moveFocus } from './MenuList.jsx'
 import VolumeSettings from './VolumeSettings.jsx'
@@ -44,7 +44,7 @@ function Home({ progress, open }) {
 function Messages({ progress, open }) {
   return (
     <ul className="nh-threads">
-      {THREADS.map((t) => (
+      {shownThreads(progress).map((t) => (
         <li key={t.id}>
           <button type="button" onClick={() => open(t.id)} data-thread={t.id}>
             <span className={`nh-face nh-face--${t.id}`} aria-hidden="true">{t.name.replace('친구 ', '').charAt(0)}</span>

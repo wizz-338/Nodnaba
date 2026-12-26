@@ -19,8 +19,8 @@ export default function MenuList({ items, label }) {
   }, [])
   return (
     <nav className="nh-menu" ref={box} aria-label={label} onKeyDown={(e) => moveFocus(e, box.current)}>
-      {items.map(({ text, onClick, disabled }) => (
-        <button key={text} type="button" disabled={disabled} onClick={onClick}>
+      {items.map(({ text, onClick, disabled, data }) => (
+        <button key={data || text} type="button" disabled={disabled} onClick={onClick} data-menu={data}>
           {text}
         </button>
       ))}

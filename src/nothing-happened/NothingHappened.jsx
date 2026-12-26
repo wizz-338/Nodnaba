@@ -109,9 +109,16 @@ export default function NothingHappened({ exitHref = '#/' }) {
         )}
         {ui.toasts && <Notes ui={ui} />}
         {mode === 'gaze' && (
-          <p className="nh-quiet" aria-live="polite">
-            <kbd>E</kbd> 돌아가기
-          </p>
+          <>
+            {ui.gazeLine && (
+              <p className="nh-gaze-line" aria-live="polite">
+                {ui.gazeLine}
+              </p>
+            )}
+            <p className="nh-quiet" aria-live="polite">
+              <kbd>E</kbd> 돌아가기
+            </p>
+          </>
         )}
         {ui.skip && mode !== 'dialogue' && (
           <button type="button" className="nh-skip" tabIndex={-1} onClick={() => engine.press('interact')}>

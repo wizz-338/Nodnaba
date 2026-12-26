@@ -1,6 +1,7 @@
 """NOTHING HAPPENED DEV 0.0.4 - '이름 모를 노래 / A Song Without a Name'.
 
-    python3 scripts/nothing-happened-music.py
+    python3 scripts/nothing-happened-music.py            (the song)
+    python3 scripts/nothing-happened-music.py --motif    (DEV 0.0.5: its opening phrase alone, for the bus)
 
 An original piece written for this game (the melody, the chords and the
 sound are all made here; no sample, no recording, nothing from outside).
@@ -156,7 +157,57 @@ def render():
     return st
 
 
+def render_motif():
+    """DEV 0.0.5: the opening phrase alone (bars 4-5), on the same soft piano, for the
+    bus ("아까 들었던 노래가 생각난다."). No pad, a little lighter, about 11 s."""
+    global rng
+    rng = np.random.default_rng(1226)
+    mix_ = np.zeros(int(11 * SR))
+
+    def put(sig, at):
+        i = max(0, int(at * SR))
+        mix_[i:i + sig.size] += sig[: mix_.size - i]
+
+    for b, ch in enumerate(['F', 'Am']):
+        freqs = [hz(n) for n in CHORDS[ch]]
+        for k, p in enumerate([0, 1, 2, 3, 2, 1, 2, 3]):
+            put(piano(freqs[p], BEAT * 1.8, 0.26 * (0.85 + 0.3 * rng.random())) * 0.5, 0.3 + b * BAR + k * BEAT / 2 + rng.normal(0, 0.015))
+    beat = 0.0
+    for name, length, vel in MOTIF:
+        put(piano(hz(name), length * BEAT * 0.95, vel * 0.9) * 0.8, 0.3 + beat * BEAT + rng.normal(0, 0.02))
+        beat += length
+    dry = mix_ / (np.max(np.abs(mix_)) + 1e-9)
+    r = np.random.default_rng(3)
+    n = int(2.6 * SR)
+    t = np.arange(n) / SR
+    tail = np.convolve(r.standard_normal(n) * np.exp(-t * 2.2), np.ones(9) / 9, 'same') * 0.04
+    wet = fftconvolve(dry, tail)[: dry.size]
+    st = np.stack([dry * 0.7 + wet * 0.8, dry * 0.7 + np.roll(wet, 331) * 0.8], 1)
+    fade = np.ones(st.shape[0])
+    fade[-int(2.5 * SR):] = np.linspace(1, 0, int(2.5 * SR)) ** 1.5
+    st *= fade[:, None]
+    return st * (0.5 / np.max(np.abs(st)))
+
+
+def write_ogg(st, out):
+    with tempfile.TemporaryDirectory() as d:
+        w = os.path.join(d, 'song.wav')
+        with wave.open(w, 'wb') as f:
+            f.setnchannels(2)
+            f.setsampwidth(2)
+            f.setframerate(SR)
+            f.writeframes((st * 32767).astype('<i2').tobytes())
+        subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', w, '-c:a', 'libvorbis', '-q:a', '3', out], check=True)
+
+
 def main():
+    import sys
+    if '--motif' in sys.argv:  # DEV 0.0.5: only the motif; the song itself is left as it is
+        out = OUT.replace('theme_unknown_song.ogg', 'theme_unknown_song_motif.ogg')
+        st = render_motif()
+        write_ogg(st, out)
+        print(f'theme_unknown_song_motif.ogg  {st.shape[0] / SR:.1f} s  {os.path.getsize(out) // 1024} KB')
+        return
     st = render()
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     with tempfile.TemporaryDirectory() as d:

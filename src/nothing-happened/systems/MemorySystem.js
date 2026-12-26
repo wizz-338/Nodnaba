@@ -24,17 +24,24 @@ export class EventMemory {
   }
 
   // a known state only; the same state twice is not written twice
+  // its record, made the first time something is kept with it
+  ensure(id) {
+    const e = this.data[id]
+    if (!e) return null
+    return (this.records[id] ||= { state: 'not_started', history: [], choice: null, solved: false, declined: false, era: e.era, place: e.place, npc: e.npc, tries: 0, notes: {} })
+  }
+
   set(id, state, when, extra = {}) {
     const e = this.data[id]
     if (!e || !e.states.includes(state)) return false
-    const r = (this.records[id] ||= { state: 'not_started', history: [], choice: null, solved: false, declined: false, era: e.era, place: e.place, npc: e.npc, tries: 0, notes: {} })
+    const r = this.ensure(id)
     Object.assign(r, extra)
     if (r.state === state) return false
     r.state = state
     r.history.push({ state, when })
     if (state === 'declined' || state === 'accepted') r.choice = state
     if (state === 'declined') r.declined = true
-    if (state === 'completed' || state === 'repaired') r.solved = true
+    if (['completed', 'repaired', 'returned', 'solved'].includes(state)) r.solved = true
     return true
   }
 }

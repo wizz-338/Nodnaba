@@ -213,7 +213,14 @@ export default class NpcSystem {
     return shown.length
   }
 
+  // people one can turn to (DEV 0.0.5: some passers-by are only there to be seen)
   get targets() {
-    return this.list.map((n) => n.target)
+    return this.list.filter((n) => n.def.talk).map((n) => n.target)
+  }
+
+  // someone who has gone (onto a bus): from now on not here
+  remove(id) {
+    this.list = this.list.filter((n) => n.id !== id)
+    delete this.byId[id]
   }
 }

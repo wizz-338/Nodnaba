@@ -3,11 +3,14 @@ import { ALBUMS } from '../data/albums.js'
 import { AUTOSAVE_SECONDS, START, VIEW } from '../data/gameConfig.js'
 import { MAPS } from '../data/maps.js'
 import BedroomScene from '../scenes/BedroomScene.js'
+import BusStopScene from '../scenes/BusStopScene.js'
+import CityBusScene from '../scenes/CityBusScene.js'
 import ConvenienceStoreScene from '../scenes/ConvenienceStoreScene.js'
+import IndustrialStopScene from '../scenes/IndustrialStopScene.js'
 import HallwayScene from '../scenes/HallwayScene.js'
 import NeighborhoodScene from '../scenes/NeighborhoodScene.js'
 import TitleScene from '../scenes/TitleScene.js'
-import { THREADS } from '../data/phone.js'
+import { THREADS, shownThreads } from '../data/phone.js'
 import { clockLabel } from '../systems/TimeSystem.js'
 import AudioManager from './AudioManager.js'
 import InputManager from './InputManager.js'
@@ -15,7 +18,7 @@ import SaveManager from './SaveManager.js'
 import SceneManager from './SceneManager.js'
 import Story, { STORY_DATA } from './Story.js'
 
-export const SCENES = { title: TitleScene, bedroom: BedroomScene, hallway: HallwayScene, neighborhood: NeighborhoodScene, convenience_store: ConvenienceStoreScene }
+export const SCENES = { title: TitleScene, bedroom: BedroomScene, hallway: HallwayScene, neighborhood: NeighborhoodScene, convenience_store: ConvenienceStoreScene, bus_stop: BusStopScene, city_bus: CityBusScene, industrial_district_stop: IndustrialStopScene }
 
 const EMPTY_UI = {
   mode: 'loading', // loading | title | intro | alarm | play | dialogue | cut (a moment without input) | gaze (at the sky)
@@ -402,8 +405,40 @@ export default class GameEngine {
     if (rec) rec.tries = (rec.tries || 0) + p.tries + 1
   }
 
-  gaze() {
-    this.scenes.current?.gaze?.()
+  gaze(opts) {
+    this.scenes.current?.gaze?.(opts)
+  }
+
+  // ---- DEV 0.0.5: what the bus stop and the bus understand (the scene acts; elsewhere nothing)
+  pass(n) {
+    this.scenes.current?.pass?.(n)
+  }
+
+  sit(spot) {
+    this.scenes.current?.sit?.(spot)
+  }
+
+  stand() {
+    this.scenes.current?.stand?.()
+  }
+
+  bus(action) {
+    this.scenes.current?.bus?.(action)
+  }
+
+  seat(who) {
+    this.scenes.current?.seat?.(who)
+  }
+
+  ride(n) {
+    this.scenes.current?.ride?.(n)
+  }
+
+  // the bus's sway: 'normal' or 'calm' (kept with the settings, like the volumes)
+  setMotion(m) {
+    this.save.motion = m === 'calm' ? 'calm' : 'normal'
+    this.save.write()
+    this.setUI({ motion: this.save.motion })
   }
 
   // ---- the shop's radio (systems/RadioSystem.js, components/RadioPanel.jsx)
@@ -503,7 +538,7 @@ export default class GameEngine {
 
   readThread(id) {
     const p = this.save.progress
-    if (!p || p.messages.read[id]) return
+    if (!p || p.messages.read[id] || !shownThreads(p).some((t) => t.id === id)) return
     p.messages.read[id] = true
     this.story.run(THREADS.find((t) => t.id === id)?.onRead)
     this.commit()

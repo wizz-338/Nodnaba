@@ -196,13 +196,28 @@ export default class RoomScene {
   }
 
   // ---- looking up at the sky, for as long as one likes (outside only)
-  gaze() {
+  // opts (DEV 0.0.5, all optional): { line: a thought shown once up there, memory,
+  // flag, pass: minutes that go by, what: for the event record }
+  gaze(opts = {}) {
     if (!this.map.outdoor || this.engine.ui.mode !== 'play') return
     this.player.vx = 0
     this.engine.input.clear()
     this.progress.flags['sky:looked'] = true
-    this.engine.setUI({ mode: 'gaze', prompt: null })
-    this.camera.pan({ y: this.camera.minY, time: 3, done: () => (this.camera.held = this.engine.ui.mode === 'gaze') })
+    this.gazeOpts = opts === true ? {} : opts
+    this.engine.setUI({ mode: 'gaze', prompt: null, gazeLine: null })
+    this.camera.pan({
+      y: this.camera.minY,
+      time: 3,
+      done: () => {
+        this.camera.held = this.engine.ui.mode === 'gaze'
+        if (!this.camera.held) return
+        const o = this.gazeOpts || {}
+        const line = o.line && DIALOGUE[o.line]?.[0]?.text
+        if (line) this.engine.setUI({ gazeLine: line })
+        if (o.flag) this.progress.flags[o.flag] = true
+        if (o.memory) this.story.run([{ memory: o.memory }])
+      },
+    })
   }
 
   endGaze() {
@@ -210,6 +225,10 @@ export default class RoomScene {
     this.leaving = true
     this.camera.skip()
     this.camera.held = false
+    const o = this.gazeOpts || {}
+    this.gazeOpts = null
+    this.engine.setUI({ gazeLine: null })
+    if (o.pass) this.story.run([{ pass: o.pass }, ...(o.what ? [{ append: ['event_bus_route_2026', 'waiting', o.what] }] : [])])
     this.camera.pan({
       y: this.camera.cfg.y,
       time: 1.8,
@@ -313,10 +332,12 @@ export default class RoomScene {
       ctx.beginPath()
       ctx.rect(win.x - cam, win.y - camY, win.w, win.h)
       ctx.clip()
-      for (const l of map.layers) if (l.window) drawLayer(ctx, art, l, cam, t, snap, camY)
+      // (a moving bus keeps its own clock for what goes by its windows: it slows to a stop)
+      for (const l of map.layers) if (l.window) drawLayer(ctx, art, l, cam, this.windowT ?? t, snap, camY)
       ctx.restore()
     }
-    for (const l of map.layers) if (!l.window && !l.front) drawLayer(ctx, art, l, cam, t, snap, camY)
+    // a `hook` layer is drawn by the scene itself, between the others (the buses on the road)
+    for (const l of map.layers) if (!l.window && !l.front) l.hook ? this.drawHook?.(ctx, l.hook, cam, camY) : drawLayer(ctx, art, l, cam, t, snap, camY)
 
     ctx.save()
     ctx.translate(-cam, -camY)
@@ -328,7 +349,7 @@ export default class RoomScene {
     for (const o of map.objects) if (this.glow[o.id]) this.drawGlow(ctx, o.glow, this.glow[o.id])
     ctx.restore()
 
-    for (const l of map.layers) if (l.front) drawLayer(ctx, art, l, cam, t, snap, camY)
+    for (const l of map.layers) if (l.front) l.hook ? this.drawHook?.(ctx, l.hook, cam, camY) : drawLayer(ctx, art, l, cam, t, snap, camY)
     if (map.outdoor) this.air.draw(ctx, camY)
     else {
       ctx.save()

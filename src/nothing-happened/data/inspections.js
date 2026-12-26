@@ -258,8 +258,8 @@ export const INSPECTIONS = {
     views: {
       front: {
         art: 'inspect/bus-sign',
-        texts: [{ text: '버스정류장 →\n102 · 7016', x: 40, y: 28, w: 160, size: 14 }],
-        say: ['큰길로 나가서 오른쪽이 버스정류장이다.', '102번이 오려면 아직 몇 분 남았다.'],
+        texts: [{ text: '버스정류장 →\n17 · 23 · 41', x: 40, y: 28, w: 160, size: 14 }],
+        say: ['큰길로 나가서 오른쪽이 버스정류장이다.', '거기서 출근 버스를 타면 된다.'],
       },
     },
   },
@@ -469,5 +469,103 @@ export const INSPECTIONS = {
         texts: [{ text: '1989. 3. 모퉁이 개업', x: 140, y: 126, w: 96, size: 7 }],
       },
     },
+  },
+  // ---- DEV 0.0.5: the bus stop, the 23, the company's stop
+  'route-map': {
+    title: '노선 안내도',
+    start: 'front',
+    views: {
+      front: {
+        art: 'inspect/route-map',
+        say: '꽃잎빌라 앞 정류장의 노선 안내도. 노선마다 번호와 정류장 이름이 적혀 있다.',
+        enter: [{ clue: 'route-map' }],
+        // the routes in words as well as lines (never colour alone)
+        texts: [
+          { text: '17번  꽃잎빌라 → 중앙시장 → 시민공원 → 시청  (곧장)', x: 12, y: 30, w: 216, size: 7 },
+          { text: '23번  꽃잎빌라 → 중앙시장 → (오른쪽) 한빛산업단지 → 연구단지 입구', x: 12, y: 62, w: 216, size: 7 },
+          { text: '41번  꽃잎빌라 → (왼쪽) 시민공원 → 터미널 → 중앙역', x: 12, y: 94, w: 216, size: 7 },
+          { text: '현 위치: 꽃잎빌라 앞', x: 12, y: 128, w: 120, size: 7 },
+        ],
+        spots: [
+          { id: 'r17', label: '17번', x: 6, y: 24, w: 228, h: 26, do: [{ say: ['17번은 중앙시장을 지나 시민공원, 시청으로 곧장 간다.'] }] },
+          { id: 'r23', label: '23번', x: 6, y: 56, w: 228, h: 26, do: [{ say: ['23번은 중앙시장을 지나 오른쪽으로 꺾어 한빛산업단지로 간다.'] }] },
+          { id: 'r41', label: '41번', x: 6, y: 88, w: 228, h: 26, do: [{ say: ['41번은 처음부터 왼쪽으로, 시민공원과 터미널을 지나 중앙역까지.'] }] },
+        ],
+      },
+    },
+  },
+  timetable: {
+    title: '종이 버스 시간표',
+    start: 'front',
+    views: {
+      front: {
+        art: 'inspect/timetable',
+        say: ['코팅이 벗겨진 종이 시간표.', '23번 칸 옆에 누가 볼펜으로 ‘산업단지 방면’이라고 적어 두었다.'],
+        enter: [{ clue: 'bus-timetable' }],
+        texts: [
+          { text: '꽃잎빌라 앞  평일 오전', x: 16, y: 14, w: 200, size: 9 },
+          { text: '17번  07:31  07:46  08:01\n23번  07:38  07:53  08:08\n41번  07:35  07:50  08:05', x: 18, y: 44, w: 200, size: 8 },
+          { text: '산업단지 방면', x: 168, y: 64, w: 64, size: 7, tilt: -4 },
+          { text: '* 도로 사정에 따라 늦어질 수 있습니다', x: 18, y: 120, w: 210, size: 7 },
+        ],
+      },
+    },
+  },
+  'stop-display': {
+    title: '도착 안내 전광판',
+    start: 'front',
+    views: { front: { art: 'inspect/stop-display', say: ['전광판에 글자 하나만 깜빡인다.', '휴대폰 앱도 계속 불러오는 중이다. 오늘은 직접 찾아봐야겠다.'], texts: [{ text: '운행 정보를 불러올 수 없습니다.', x: 30, y: 58, w: 180, size: 9 }] } },
+  },
+  'stop-ad': {
+    title: '광고판',
+    start: 'front',
+    views: { front: { art: 'inspect/stop-ad', say: ['동네 수영장 겨울 강습 광고. 물속에서 웃는 아이 그림.', '누가 모서리에 작은 눈사람 스티커를 붙여 놓았다.'], texts: [{ text: '시민 수영장\n겨울 강습 모집', x: 24, y: 24, w: 120, size: 11 }] } },
+  },
+  'stop-sign': {
+    title: '정류장 표지판',
+    start: 'front',
+    views: { front: { art: 'inspect/stop-sign', say: '꽃잎빌라 앞. 17 · 23 · 41번이 선다.', texts: [{ text: '꽃잎빌라 앞\n17  23  41', x: 60, y: 30, w: 120, size: 13 }] } },
+  },
+  wallet: {
+    title: '갈색 지갑',
+    start: 'outside',
+    views: {
+      outside: {
+        art: 'inspect/wallet',
+        say: '오래된 갈색 가죽 지갑. 손때가 묻어 반질반질하다.',
+        enter: [{ clue: 'wallet-look' }, { pass: 0.5 }],
+        spots: [
+          { id: 'scratch', label: '오른쪽 모서리', x: 176, y: 26, w: 44, h: 40, do: [{ say: '오른쪽 모서리에 오래된 흠집. 가죽이 조금 까졌다.' }] },
+          { id: 'inside', label: '안쪽', x: 40, y: 40, w: 120, h: 80, do: [{ go: 'inside' }] },
+        ],
+      },
+      inside: {
+        art: 'inspect/wallet-inside',
+        say: ['안을 조금만 들여다본다.', '현금이나 신분증은 보지 않기로 했다.'],
+        spots: [
+          { id: 'card', label: '빵집 적립 카드', x: 20, y: 30, w: 80, h: 50, do: [{ say: '‘아침빵집’ 적립 카드. 도장이 아홉 개 찍혀 있다.' }] },
+          { id: 'cat', label: '작은 사진', x: 120, y: 26, w: 60, h: 70, do: [{ say: '작은 고양이 사진. 치즈색 고양이가 창가에서 졸고 있다.' }] },
+          { id: 'receipt', label: '접힌 영수증', x: 190, y: 40, w: 40, h: 70, do: [{ say: '접힌 영수증. 어제 저녁, 아침빵집에서 식빵 하나.' }] },
+        ],
+        turn: [{ label: '겉면 보기', to: 'outside' }],
+      },
+    },
+  },
+  'bus-route-board': {
+    title: '노선 안내판',
+    start: 'front',
+    views: {
+      front: {
+        art: 'inspect/bus-route-board',
+        say: '23번 노선 안내판. 지금 지나는 곳에 불이 들어와 있다.',
+        texts: [{ text: '23  꽃잎빌라 ─ 중앙시장 ─ 한빛산업단지 ─ 연구단지 입구', x: 12, y: 30, w: 216, size: 8 }],
+        spots: [{ id: 'skip', label: '목적지까지 이동한다', x: 140, y: 100, w: 92, h: 36, if: { not: { is: ['city-bus', 'stage', 'arrived'] } }, do: [{ close: true }, { talk: 'ride-skip' }] }],
+      },
+    },
+  },
+  'estate-map': {
+    title: '단지 안내도',
+    start: 'front',
+    views: { front: { art: 'inspect/estate-map', say: ['한빛산업단지 안내도.', '온결테크 본관은 정류장에서 오른쪽으로 조금만 가면 된다.'], texts: [{ text: '한빛산업단지\n3로 12  온결테크 본관 →', x: 20, y: 30, w: 200, size: 10 }] } },
   },
 }
