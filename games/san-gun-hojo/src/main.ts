@@ -1,123 +1,263 @@
-// 《무화비즘 : 산군 호조》 — the director's review build: S01 on Astra's art.
-import './style.css'
 import { Input } from './input'
 import { loadArt } from './art'
 import { Stage } from './stage'
 import { Director } from './director'
 import * as A from './audio'
-
-const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
-const canvas = $<HTMLCanvasElement>('cv')
-document.body.classList.toggle('touch', matchMedia('(pointer: coarse)').matches)
-
-const input = new Input($('game'), $('b-parry'), $('b-strike'), $('stick'), $('knob'))
-let stage: Stage | null = null
-let dir: Director | null = null
-let paused = false
-let started = false
-const hint = $('hint'), pad = $('pad')
-const perf = { frames: 0, slow: 0, worst: 0 }
-
-loadArt((k) => { $('load-bar').style.width = Math.round(k * 100) + '%' }).then((art) => {
-  stage = new Stage(canvas, art)
-  stage.resize()
-  dir = new Director(stage, input, {
-    hint(k) {
-      const touch = document.body.classList.contains('touch')
-      hint.innerHTML = k === 'move' ? (touch ? '<span class="arrow">›</span>' : '<kbd>D</kbd><span class="arrow">›</span>') : ''
-      hint.classList.toggle('on', !!k)
-    },
-    ending() {
-      const end = $('end')
-      end.classList.add('on')
-      document.body.classList.remove('playing')
-      setTimeout(() => end.classList.add('title'), 700)
-      setTimeout(() => end.classList.add('btns'), 1800)
-    },
-    scene(id) { H.scene = id },
-  })
-  $('load').classList.add('done')
-  const go = $<HTMLButtonElement>('go')
-  go.disabled = false
-  go.textContent = '시작'
-  H.ready = true
-  requestAnimationFrame(frame)
-}).catch((e) => {
-  $('go').textContent = '그림을 불러오지 못했습니다'
-  console.error(e)
-})
-
-let last = performance.now()
-function frame(now: number) {
-  let dt = (now - last) / 1000
-  last = now
-  if (started) { perf.frames++; if (dt > 1 / 40) perf.slow++; perf.worst = Math.max(perf.worst, dt) }
-  if (dt > 0.05) dt = 0.05
-  if (stage && dir) {
-    if (!paused && started) { dir.update(dt); stage.update(dt) }
-    pad.classList.toggle('on', started && !paused && dir.control)
-    stage.draw()
+import { C } from './config'
+const el = (id: string) => document.getElementById(id)!
+const show = (id: string, on: boolean) => {
+  el(id).hidden = !on
+}
+const label = (node: Element, text: string) => {
+  if (node.textContent !== text) node.textContent = text
+}
+const input = new Input(el('game'), el('b-parry'), el('b-strike'), el('stick'), el('knob'))
+input.enabled = false
+const d = new Director()
+let stage: Stage,
+  paused = false,
+  last = 0,
+  acc = 0
+let touch = matchMedia('(any-pointer:coarse)').matches
+document.body.classList.toggle('touch', touch)
+const chapters = ['', '회랑', '폐위', '왕에게 닿기', '낯선 이', '거래', '문 앞까지']
+const buttons = ['go', 'quick'] as const
+const canPause = () => !['title', 'lost', 'end'].includes(d.mode)
+function sync() {
+  const fighting = d.mode === 'fight',
+    walking = d.mode === 'walk'
+  const open = d.sim?.result === 'open'
+  const playable = (walking || fighting) && !paused
+  if (input.enabled !== playable) {
+    input.clear()
+    input.enabled = playable
   }
+  input.setChoosing(!!d.sim?.choose)
+  show('start', d.mode === 'title')
+  show('pad', playable)
+  show('pause', paused)
+  show('pauseBtn', canPause() && !paused)
+  show('end', d.mode === 'lost' || d.mode === 'end')
+  show('say', !!d.line && !paused)
+  show('hint', playable)
+  el('pad').classList.toggle('walk', walking || open)
+  document.body.classList.toggle('prompt', d.ready)
+  document.querySelector('header')!.hidden = !canPause() || paused
+  label(el('chapter'), '0' + d.scene + '　/　' + chapters[d.scene])
+  label(el('goal'), d.goal())
+  label(
+    el('hp'),
+    d.sim && !open
+      ? '호조　' + '◆'.repeat(Math.max(0, d.sim.hojo.hp)) + '◇'.repeat(Math.max(0, 6 - d.sim.hojo.hp))
+      : '',
+  )
+  label(el('hint'), d.hint(touch))
+  el('hint').classList.toggle('ready', d.ready)
+  if (d.line) {
+    label(el('say').querySelector('b')!, d.line[0])
+    label(el('say').querySelector('span')!, d.line[1])
+  }
+  if (d.mode === 'lost' || d.mode === 'end') {
+    const lost = d.mode === 'lost'
+    label(document.querySelector('#end h2')!, lost ? '다시 일어서기' : '제일장  끝')
+    label(
+      document.querySelector('#end p')!,
+      lost
+        ? '금빛 신호가 뜨면 반격하고, 방향을 골라 밀어내세요.'
+        : '무화비즘에 합류한 세 번째 사람, 산군 호조.',
+    )
+    label(el('again'), lost ? '전투 재시작' : '처음부터')
+  }
+}
+function start(id: number) {
+  if (!stage) return
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+  A.initAudio()
+  paused = false
+  input.clear()
+  d.reset(id)
+  sync()
+}
+function pause(on: boolean) {
+  if (!canPause()) return
+  paused = on
+  input.clear()
+  A.suspendAudio(on)
+  sync()
+}
+el('pauseBtn').onclick = () => pause(true)
+el('resume').onclick = () => {
+  el('resume').blur()
+  pause(false)
+}
+el('retry').onclick = () => start(d.scene)
+el('go').onclick = () => start(1)
+el('quick').onclick = () => start(3)
+el('again').onclick = () => start(d.mode === 'lost' ? d.scene : 1)
+el('sound').onclick = () => {
+  A.setMuted(!A.isMuted())
+  label(el('sound'), A.isMuted() ? '소리 켜기' : '소리 끄기')
+}
+document.querySelectorAll<HTMLButtonElement>('.home').forEach((b) => (b.onclick = () => start(0)))
+addEventListener('keydown', (e) => {
+  if (e.repeat || ((e.target as HTMLElement).closest('button') && e.code === 'Enter')) return
+  if (e.code === 'Escape' || e.code === 'KeyP') pause(!paused)
+  if (paused || !['Space', 'Enter', 'NumpadEnter'].includes(e.code)) return
+  e.preventDefault()
+  if (d.mode === 'title') start(1)
+  else if (d.mode === 'line') {
+    d.read()
+    sync()
+  } else if (d.mode === 'lost' || d.mode === 'end') el('again').click()
+})
+el('wide').onclick = async () => {
+  try {
+    if (document.fullscreenElement) {
+      screen.orientation.unlock?.()
+      await document.exitFullscreen()
+      return
+    }
+    await document.documentElement.requestFullscreen()
+    const orientation = screen.orientation as ScreenOrientation & { lock?: (s: string) => Promise<void> }
+    await orientation?.lock?.('landscape')
+  } catch {
+    /* inline portrait and landscape both remain playable */
+  }
+}
+if (!document.fullscreenEnabled) el('wide').hidden = true
+document.addEventListener('fullscreenchange', () =>
+  label(el('wide'), document.fullscreenElement ? '전체화면 종료' : '가로 전체화면'),
+)
+el('game').addEventListener('pointerdown', (e) => {
+  if (e.pointerType !== 'mouse' && !touch) {
+    touch = true
+    document.body.classList.add('touch')
+  }
+  if (!paused && d.mode === 'line' && !(e.target as HTMLElement).closest('#pauseBtn, .panel')) {
+    e.preventDefault()
+    d.read()
+    sync()
+  }
+})
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) pause(true)
+})
+addEventListener('resize', () => {
+  stage?.resize()
+  input.clear()
+})
+function draw() {
+  const st = stage,
+    g = st.g,
+    s = d.sim
+  st.background(d.time, d.cam, d.scene >= 2 && d.scene < 6)
+  st.door(d.scene, d.party.length > 2)
+  const target = d.enemy
+  const actors = d.actors.sort((a, b) => a.y - b.y)
+  for (const actor of actors) {
+    st.actor(actor, d.time, actor === target)
+    const x = st.sx(actor.x),
+      y = st.sy(actor.y) - 52
+    if (actor === target && target) {
+      if (target.role !== 'stranger') {
+        st.rect(x - 13, y, 26, 4, '#121223')
+        st.rect(x - 12, y + 1, (24 * target.hp) / target.max, 2, '#fa8758')
+      }
+      if (target.st === 'windup') {
+        const c = d.ready ? '#ffda67' : '#ff653a'
+        st.rect(x - 2, y - 13, 4, 7, c)
+        st.rect(x - 2, y - 5, 4, 3, c)
+        st.rect(x - 13, y + 3, 26 * Math.max(0, 1 - d.remaining(target) / 0.8), 1, c)
+      }
+    }
+    if ((actor.role === 'king' && s?.result === 'open') || (d.mode === 'walk' && actor === d.party[1])) {
+      for (let i = 0; i < 4; i++)
+        st.rect(x - 4 + i, y - 5 + i + Math.sin(d.time * 5) * 2, 9 - 2 * i, 1, '#ffdf82')
+    }
+  }
+  if (d.scene === 1 && d.phase === 0 && d.mode === 'line' && d.party[0].x > 705) {
+    const x = st.sx(746)
+    st.rect(x, (d.time * 128) % st.floor, 2, 10, '#b8f9fc')
+    st.rect(x - 4, st.floor, 9, 1, '#b8f9fc')
+  }
+  if (s?.choose) {
+    const x = st.sx(s.hojo.x),
+      y = st.sy(s.hojo.y) - 21
+    st.rect(x - 20, y - 40, (40 * s.choose.t) / s.choose.max, 2, '#79ffe4')
+    for (let i = 1; i < 8; i++)
+      st.rect(x + i * 5 * s.choose.aim.x, y + i * 5 * s.choose.aim.y, 3, 3, '#99ffed')
+  }
+  // A brief pair of cobalt stripes traces each successful counter.
+  if (s?.choose || s?.hojo.st === 'push') {
+    const x = st.sx(s.hojo.x),
+      y = st.sy(s.hojo.y)
+    const side = s.hojo.face
+    for (let j = 0; j < 3; j++)
+      for (let i = 1; i <= 23; i++) {
+        const t = i / 23,
+          offset = side * (i - 24)
+        st.rect(
+          x + offset,
+          y - 31 + j * 7 - 6 * Math.sin(t * 2.6),
+          1,
+          1 + 2 * t,
+          j === 1 ? '#2561e6' : '#59e7ff',
+        )
+      }
+  }
+  for (const q of d.sparks) {
+    const a = (d.time - q.t) / 0.3
+    for (let i = 0; i < 16; i++) {
+      const r = (16 + (i % 4) * 8) * a
+      st.rect(
+        st.sx(q.x) + Math.cos(i * 2.4) * r,
+        st.sy(q.y) - 22 + Math.sin(i * 2.4) * r,
+        4 - 3 * a,
+        2 - a,
+        q.color,
+      )
+    }
+  }
+  if (s?.hojo.st === 'hurt') {
+    g.fillStyle = '#ff321620'
+    g.fillRect(0, 0, st.w, st.h)
+  }
+}
+function frame(now: number) {
+  acc += Math.min(0.08, (now - last) / 1000)
+  last = now
+  while (acc >= C.step) {
+    if (!paused) {
+      d.update(C.step, input.intent(C.step))
+      input.setChoosing(!!d.sim?.choose)
+    }
+    acc -= C.step
+  }
+  sync()
+  draw()
   requestAnimationFrame(frame)
 }
-addEventListener('resize', () => stage?.resize())
-
-// ---- reading lines, pausing ------------------------------------------------------
-const READ = ['Enter', 'Space', 'KeyJ', 'KeyK', 'KeyZ', 'KeyX', 'NumpadEnter']
-input.onAny = (code) => { if (started && !paused && dir?.dialogOpen && READ.includes(code)) dir.read() }
-addEventListener('keydown', (e) => {
-  if (e.code === 'Escape' || e.code === 'KeyP') { if (started && !$('end').classList.contains('on')) togglePause(); e.preventDefault() }
-  if (!started && (e.code === 'Enter' || e.code === 'Space') && $('start').classList.contains('on')) { e.preventDefault(); begin() }
-})
-$('game').addEventListener('pointerdown', (e) => {
-  if ((e.target as HTMLElement).closest('button')) return
-  if (e.pointerType !== 'mouse') document.body.classList.add('touch')
-  if (started && !paused && dir?.dialogOpen) dir.read()
-})
-$('pause-btn').addEventListener('click', () => togglePause())
-
-function togglePause(on = !paused) {
-  paused = on
-  $('pause').classList.toggle('on', on)
-  input.enabled = !on
-  A.suspendAudio(on)
-  if (on) input.clear()
-  $('pause').querySelector('[data-a=sound]')!.textContent = A.isMuted() ? '소리 켜기' : '소리 끄기'
-}
-$('pause').addEventListener('click', (e) => {
-  const a = (e.target as HTMLElement).closest('button')?.dataset.a
-  if (!a) return
-  if (a === 'resume') togglePause(false)
-  if (a === 'retry' || a === 'first') { togglePause(false); restart() }
-  if (a === 'sound') { A.setMuted(!A.isMuted()); togglePause(true) }
-  if (a === 'exit') leave()
-})
-
-function restart() {
-  if (!dir) return
-  dir.stop()
-  $('end').classList.remove('on', 'title', 'btns')
-  document.body.classList.add('playing')
-  dir.play()
-}
-function leave() { location.href = new URL('../../', location.href).href }
-
-function begin() {
-  if (started || !dir) return
-  A.initAudio()
-  started = true
-  $('start').classList.remove('on')
-  document.body.classList.add('playing')
-  dir.play()
-}
-$('go').addEventListener('click', begin)
-$('again').addEventListener('click', () => { A.initAudio(); restart() })
-$('leave').addEventListener('click', leave)
-
-// for the tests: read-only state
-const H: any = {
-  scene: '', ready: false, perf,
-  get stage() { return stage }, get dir() { return dir }, input,
-  get paused() { return paused }, begin, restart,
-}
-;(window as any).__hojo = H
+sync()
+loadArt()
+  .then((art) => {
+    stage = new Stage(el('cv') as HTMLCanvasElement, art)
+    for (const id of buttons) (el(id) as HTMLButtonElement).disabled = false
+    label(el('go'), '이야기 시작')
+    Object.assign(window, {
+      __hojo: {
+        dir: d,
+        stage,
+        get scene() {
+          return d.scene
+        },
+        get paused() {
+          return paused
+        },
+      },
+    })
+    requestAnimationFrame(frame)
+  })
+  .catch((err) => {
+    label(el('go'), '불러오기 실패 · 새로고침')
+    console.error(err)
+  })

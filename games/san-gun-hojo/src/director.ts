@@ -1,307 +1,407 @@
-// S01, as script 0.2 has it (Hojo_Opus_v02_KO.md) and Astra's S01 handoff
-// stages it (assets/hojo/s01: the reference frame is the moment the king has
-// stopped past the line and 원령 has gone one step further and looks back).
-// Scene names, timings and notes are never shown. Left is the way walked,
-// right the way on.
-//
-// Only the poses Astra drew are used: 호조 idle / walk_key, the king's
-// standing figure, 원령's walking figure looking back. Where the script asks
-// for a gesture no picture exists for (a nod, a raised finger, the sleeve
-// pulled with two fingers, a smile, looking round), the staging (distance,
-// pauses, sound, camera) carries it and the picture stays as drawn; the
-// list of missing pictures is in ASTRA_NOTES.md.
-import { Stage, FLOOR, PERIOD, PILLARS_IN, BG_H, type Body } from './stage'
-import type { Input } from './input'
+import type { Actor } from './stage'
 import * as A from './audio'
-
-export const STEP = 184             // one of 호조's steps (reference: 3 steps 363 → 915)
-const WALK = 300                    // 호조's ordinary pace (px/s in the painting)
-const OUTER = 816, MID = FLOOR, INNER = 848 // rows on the boards: by the eaves … nearer us
-
-export interface Hooks {
-  hint(k: 'move' | null): void
-  ending(): void
-  scene(id: string): void
+import { Sim, type Ent, type Intent } from './sim'
+import { KING, S03, S04 } from './fights'
+import { C } from './config'
+export type Mode = 'title' | 'walk' | 'line' | 'fight' | 'cut' | 'lost' | 'end'
+type Line = [string, string, (() => void)?]
+function actor(role: Actor['role'], x: number, id: number, face: 1 | -1 = 1, y = 105): Actor {
+  return { role, x, id, y, face, st: 'idle', t: 0, flash: 0 }
 }
-
 export class Director {
-  run = 0
-  control = false
-  idle = 0
-  dialogOpen = false
-  swallow = 0
-  cur = 'S01'
-  flags = new Set<string>()
-  private waits: { t: number; res: () => void; run: number }[] = []
-  private untils: { f: () => boolean; res: () => void; run: number }[] = []
-  private tickers: { f: (dt: number) => boolean | void; run: number }[] = []
-  private sayRes: (() => void) | null = null
-  private shown = 0
-  private auto = 0
-  private box = document.getElementById('say')!
-  private who = document.getElementById('say-who')!
-  private text = document.getElementById('say-text')!
-
-  constructor(public s: Stage, public input: Input, public h: Hooks) {}
-
-  // ---- time the script waits on ------------------------------------------
-  wait(t: number) { return new Promise<void>((res) => this.waits.push({ t, res, run: this.run })) }
-  until(f: () => boolean) { return new Promise<void>((res) => this.untils.push({ f, res, run: this.run })) }
-  every(f: (dt: number) => boolean | void) { this.tickers.push({ f, run: this.run }) }
-  stop() {
-    this.run++
-    this.waits = []; this.untils = []; this.tickers = []
-    this.sayRes = null; this.box.classList.remove('on'); this.dialogOpen = false
-    this.control = false
-    this.h.hint(null)
+  scene = 0
+  mode: Mode = 'title'
+  time = 0
+  phase = 0
+  cam = 840
+  sim: Sim | null = null
+  party: Actor[] = []
+  line: Line | null = null
+  private lines: Line[] = []
+  private next = () => {}
+  private timer = 0
+  private dest = 0
+  private last = new Map<number, { x: number; y: number; d: number }>()
+  sparks: { x: number; y: number; t: number; color: string }[] = []
+  message = ''
+  until = 0
+  constructor() {
+    this.reset(0)
   }
-
-  say(who: string, line: string, o: { auto?: number } = {}) {
-    this.who.textContent = who
-    this.text.textContent = line
-    this.box.classList.add('on')
-    this.dialogOpen = true
-    this.shown = 0
-    this.auto = o.auto ?? 0
-    A.uiTick()
-    const run = this.run
-    return new Promise<void>((res) => {
-      this.sayRes = () => {
-        if (run !== this.run) return
-        this.box.classList.remove('on')
-        this.dialogOpen = false
-        this.sayRes = null
-        // the press that closed a line never carries into the next thing
-        this.input.clear()
-        this.swallow = 0.2
-        res()
+  reset(id: number) {
+    this.scene = id
+    this.phase = 0
+    this.line = null
+    this.lines = []
+    this.sim = null
+    this.last.clear()
+    this.sparks = []
+    this.until = 0
+    this.message = ''
+    A.rain(id ? 0.32 : 0)
+    switch (id) {
+      case 0:
+        this.cam = 840
+        this.party = [actor('hojo', 1010, 20)]
+        this.mode = 'title'
+        break
+      case 1:
+        this.party = [actor('hojo', 535, 20), actor('king', 755, 21), actor('prince', 844, 22, -1)]
+        this.cam = 696
+        this.walk(701, () => {
+          const [h, k, p] = this.party
+          k.face = -1
+          this.talk(
+            [
+              ['호조', '전하, 무슨 일이십니까?'],
+              ['왕', '내가 서야 자네가 따라붙는군.'],
+              ['호조', '뒤를 살피느라 그만.'],
+              [
+                '왕',
+                '여긴 비가 안 들네.',
+                () => {
+                  h.x += 19
+                  k.st = 'parry'
+                  A.sleeve()
+                },
+              ],
+              [
+                '원령',
+                '아버지, 소매 다 젖었어요.',
+                () => {
+                  A.waterDrop()
+                  k.st = 'idle'
+                  k.face = 1
+                },
+              ],
+              ['왕', '……이쪽도 새는구나.'],
+            ],
+            () => {
+              p.face = 1
+              this.phase = 1
+              this.walk(1050, () => this.reset(2))
+            },
+          )
+        })
+        break
+      case 2:
+        this.cam = 1120
+        this.party = [
+          actor('hojo', 988, 20),
+          actor('king', 1060, 21),
+          actor('prince', 1130, 22),
+          actor('commander', 1280, 23, -1),
+        ]
+        A.doorSlam()
+        this.talk(
+          [
+            ['지휘관', '어명이 있어도 문을 열지 마라.'],
+            ['왕', '누구의 명이냐.'],
+            ['지휘관', '이미 폐위되셨습니다.'],
+            ['호조', '누구의 명이냐고 물으셨다.'],
+            [
+              '원령',
+              '아버지?',
+              () => {
+                A.bigImpact()
+                this.party[1].st = 'hurt'
+                this.party[1].x = 1090
+                this.party[2].face = -1
+              },
+            ],
+            ['왕', '원령아. 저 문으로. 어서.'],
+            [
+              '호조',
+              '왕자님을 모셔라!',
+              () => {
+                this.party[2].face = 1
+                this.party[3].x = 1190
+                this.party[3].y = 175
+              },
+            ],
+          ],
+          () => this.cut(0.85, () => this.reset(3)),
+        )
+        break
+      case 3:
+      case 4: {
+        this.mode = 'fight'
+        this.cam = id === 3 ? 1140 : 1160
+        this.party = [{ ...actor('king', KING.x, 21, -1, KING.y), st: 'hurt' }]
+        const s = (this.sim = new Sim(id === 3 ? S03 : S04))
+        // Short public chapter. Every successful redirect makes progress.
+        for (const e of s.foes()) {
+          if (e.role === 'blocker') e.max = e.hp = 3
+          if (e.role === 'commander') e.max = e.hp = 5
+        }
+        s.hojo.face = id === 3 ? 1 : -1
+        break
       }
-    })
-  }
-  // a line is on screen at least 0.35 s: a double tap never skips one unseen
-  read() { if (this.sayRes && this.shown > 0.35) this.sayRes() }
-
-  update(dt: number) {
-    const s = this.s
-    this.swallow = Math.max(0, this.swallow - dt)
-    if (this.dialogOpen) { this.shown += dt; if (this.auto && this.shown >= this.auto) this.sayRes?.() }
-    // the player
-    const hb = s.bodies.find((b) => b.id === 'hojo')
-    if (hb) hb.manual = this.control && hb.tx === null && hb.ty === null
-    if (hb && this.control) {
-      const it = this.input.intent(dt)
-      let mx = it.mx, my = it.my
-      if (this.swallow > 0) { mx = 0; my = 0 }
-      const m = Math.hypot(mx, my)
-      if (m > 0.15) {
-        hb.tx = hb.ty = null
-        const k = Math.min(1, m)
-        // forward at his pace; backward only a hesitant half step at a time
-        // (there is no picture of him turned round)
-        const vx = (mx / m) * k * WALK * (mx < 0 ? 0.4 : 1)
-        const vy = (my / m) * k * WALK * 0.35
-        const ox = hb.x, oy = hb.y
-        hb.x = Math.min(this.lead() + 2 * STEP, Math.max(s.cam.x - s.viewW / 2 + 120, hb.x + vx * dt))
-        hb.y = Math.max(OUTER - 6, Math.min(INNER + 14, hb.y + vy * dt))
-        s.moved(hb, Math.hypot(hb.x - ox, hb.y - oy))
-        this.idle = 0
-      } else { s.moved(hb, 0); this.idle += dt }
-    } else { this.idle = 0; this.input.intent(dt) }
-    for (const w of this.waits) w.t -= dt
-    const due = this.waits.filter((w) => w.run === this.run && w.t <= 0)
-    this.waits = this.waits.filter((w) => w.run === this.run && w.t > 0)
-    due.forEach((w) => w.res())
-    const ok = this.untils.filter((u) => u.run === this.run && u.f())
-    this.untils = this.untils.filter((u) => u.run === this.run && !ok.includes(u))
-    ok.forEach((u) => u.res())
-    this.tickers = this.tickers.filter((k) => k.run === this.run && !k.f(dt))
-  }
-  private lead() { return Math.max(...this.s.bodies.filter((b) => b.id !== 'hojo').map((b) => b.x), 0) }
-
-  // ---- helpers ---------------------------------------------------------------
-  private go(b: Body, x: number, y = b.y, speed = WALK) { b.tx = x; b.ty = y; b.speed = speed }
-  private arrive(b: Body) { return this.until(() => b.tx === null && b.ty === null) }
-  private tween(t: number, f: (k: number) => void) {
-    let e = 0
-    this.every((dt) => { e += dt; const k = Math.min(1, e / t); f(k); return k >= 1 })
-    return this.wait(t)
-  }
-  fadeTo(v: number, t: number) { const a = this.s.fade; return this.tween(t, (k) => { this.s.fade = a + (v - a) * k }) }
-  // keep `b` walking `gap` ahead of `of`, never further; stop when told
-  private pace(b: Body, of: Body, gap: number, y?: number, max = 1.15) {
-    const key = {}
-    ;(b as any).paceKey = key
-    this.every(() => {
-      if ((b as any).paceKey !== key) return true
-      const target = of.x + gap
-      if (b.x < target - 3) { b.tx = target; if (y !== undefined) b.ty = y; b.speed = Math.max(WALK * 0.4, Math.min(WALK * max, (target - b.x) * 2.4)) }
-      else if (b.tx !== null && b.x >= target - 3) { b.tx = null; if (b.ty === null) this.s.stand(b) }
-      if (b.tx === null && b.ty === null) this.s.stand(b)
-    })
-  }
-  private unpace(b: Body) { (b as any).paceKey = null; b.tx = null; b.ty = null }
-  private idleHint() {
-    let on = true
-    this.every(() => { if (!on) { this.h.hint(null); return true } this.h.hint(this.control && this.idle > 3 && !this.dialogOpen ? 'move' : null) })
-    return () => { on = false; this.h.hint(null) }
-  }
-  private follow(f: () => number) { const key = {}; (this as any).camKey = key; this.every(() => { if ((this as any).camKey !== key) return true; this.s.camT.x = f() }) }
-  private unfollow() { (this as any).camKey = null }
-
-  // ---- S01 ----------------------------------------------------------------------
-  async s01() {
-    const s = this.s
-    this.cur = 'S01'; this.h.scene('S01')
-    this.flags.clear()
-    s.bodies = []; s.drips = []
-    s.rain = 1
-    s.line = PILLARS_IN[1] - 80
-    s.fade = 1; s.wipe = 0
-    A.rain(1, 0.5); A.room(0.25, 0.4)
-    const H = s.add('hojo', 'hojo_idle', 'hojo_walk_key', 220 - 3 * STEP - 260, { step: 'hojo', stepVol: 0.75, stride: STEP / 2, bob: 3, y: MID })
-    const K = s.add('king', 'king', 'king', 772 - 700, { step: 'shoe', stepVol: 0.55, stride: STEP / 2, bob: 1.6, y: MID })
-    const W = s.add('ward', 'wonryeong', 'wonryeong', 1017 - 700, { step: 'shoe', stepVol: 0.45, stride: STEP / 2.3, bob: 1.8, y: MID - 4 })
-    // black; footsteps: two pairs of dress shoes, then a third.
-    // the feet and the empty floor first
-    s.camT = { x: 560, y: 790, zoom: 1.5 }; s.snap()
-    s.camRate = 0.7
-    this.go(K, 772, MID, 300); this.go(W, 1017, MID - 4, 300)
-    await this.wait(1.2)
-    this.go(H, 220, MID, WALK)
-    await this.wait(0.9)
-    this.fadeTo(0, 1.8)
-    await this.wait(1.0)
-    // then the side full shot (the reference frame)
-    s.camT = { x: 693, y: BG_H / 2, zoom: 1 }
-    await this.arrive(K)
-    // the king stops past the line; 원령 one step further, then looks at him
-    // (원령's figure is drawn looking back); the king does not look back
-    await this.arrive(W)
-    await this.arrive(H)
-    await this.wait(0.9)
-    await this.say('원령', '왜요?')
-    await this.say('왕', '좀 천천히 가자꾸나.')
-    // control. The camera stays where it is.
-    s.camRate = 2
-    this.control = true
-    const hintOff = this.idleHint()
-    await this.until(() => K.x - H.x <= STEP + 12)
-    hintOff()
-    // the king walks; 원령 waits a beat (its eyes on him, then on 호조's feet), then follows
-    this.pace(K, H, 3 * STEP, MID)
-    await this.wait(0.7)
-    this.pace(W, K, 245, MID - 4, 1.45)
-    this.follow(() => Math.max(693, (H.x + K.x) / 2 + 140))
-    // ---- the second stretch: the sunlit bay between two pillars
-    const bay0 = PERIOD + PILLARS_IN[1], bay1 = 2 * PERIOD
-    await this.until(() => K.x >= bay0 + 90)
-    // 원령 goes round to the king's outer side, its back to 호조, and whispers
-    this.unpace(W)
-    this.go(W, K.x + 215, OUTER, WALK * 1.5)
-    await this.arrive(W)
-    this.pace(W, K, 215, OUTER, 1.45)
-    await this.say('원령', '저 문까지, 먼저 말 거는 쪽이 지는 거예요.', { auto: 3.2 })
-    await this.say('왕', '나하고 호조가?', { auto: 2.4 })
-    // 원령 nods, one finger up; the king shuts his mouth, glances at 호조 (no pictures yet: a held beat)
-    await this.wait(0.9)
-    // nobody speaks until the second pillar: at most 3 s
-    const t0 = s.t
-    await this.until(() => K.x >= bay1 || s.t - t0 >= 3)
-    this.flags.add('called')
-    await this.say('왕', '호조.', { auto: 1.6 })
-    await this.say('호조', '예, 전하.', { auto: 1.6 })
-    await this.say('원령', '아버지가 지셨어요.', { auto: 2 })
-    // the king stops and turns to 원령. Control off. 호조 goes one step past and stops
-    this.control = false
-    this.unpace(K); this.unpace(W)
-    s.stand(K); s.stand(W)
-    this.unfollow()
-    const past = Math.max(H.x + 40, K.x + 110)
-    this.go(H, past, INNER, WALK)
-    s.camT.x = K.x + 60
-    await this.arrive(H)
-    await this.say('왕', '이름만 불렀는데도?')
-    await this.say('원령', '대답까지 들으셨잖아요.')
-    await this.say('왕', '……내가 대답도 들었나?')
-    // the king looks at 호조; 호조 looks the way the king was going
-    await this.wait(0.8)
-    await this.say('호조', '예.')
-    // 원령 swallows a laugh
-    A.swallowLaugh(s.pan(W.x))
-    await this.wait(0.9)
-    // the king walks on. Control on. 호조 speaks first when within a step
-    this.go(K, K.x + 6 * STEP, MID, WALK * 0.85)
-    this.pace(W, K, 215, OUTER, 1.45)
-    this.control = true
-    this.follow(() => Math.max(H.x, K.x) + 120)
-    await this.wait(0.6)
-    this.pace(K, H, 3 * STEP, MID)
-    await this.until(() => Math.abs(K.x - H.x) <= STEP + 12 && H.x < K.x + 40)
-    await this.say('호조', '무슨 일이십니까.', { auto: 2 })
-    await this.say('왕', '응?', { auto: 1.2 })
-    await this.say('호조', '부르셨잖습니까.', { auto: 2 })
-    // the king smiles at last; two fingers on the sleeve, a little inward:
-    // 호조 is drawn in from the eaves' side to the inner side, by the king
-    this.unpace(K)
-    const was = { x: H.x, y: Math.min(H.y, OUTER + 4) }
-    this.control = false
-    A.sleeve(s.pan(H.x))
-    this.go(H, H.x + 30, INNER, WALK * 0.5)
-    this.go(K, H.x + 110, MID, WALK * 0.6)
-    await this.arrive(H)
-    this.control = true
-    // from now the king walks beside 호조, at his pace; 원령 on the other side
-    this.pace(K, H, 110, MID, 1.35)
-    this.pace(W, K, 215, OUTER, 1.45)
-    this.follow(() => H.x + 300)
-    // as they pass the side pillar, the eave's water falls where he was walking
-    // the next pillar ahead (the side pillar)
-    const pillars: number[] = []
-    for (let k = 0; k < 12; k++) for (const p of PILLARS_IN) pillars.push(k * PERIOD + p)
-    const side = pillars.find((p) => p > H.x + 420)!
-    await this.until(() => H.x >= side - 60)
-    if (!this.flags.has('drip')) {
-      this.flags.add('drip')
-      const d = { x: Math.max(was.x, H.x - 120), y: was.y, t: 0 }
-      s.drips.push(d)
-      setTimeout(() => A.waterDrop(s.pan(d.x)), 550)
-      // the camera lags half a beat so the spot is seen
-      this.unfollow()
-      s.camT.x = d.x + 380
-      await this.wait(1.3)
-      this.follow(() => H.x + 300)
+      case 5:
+        this.cam = 940
+        this.party = [actor('hojo', 820, 20), actor('stranger', 966, 23, -1)]
+        A.rain(0.09)
+        A.slideDoor()
+        this.talk(
+          [
+            ['낯선 이', '왕은 죽었어.'],
+            ['호조', '……왕자님은 어디 계시지?'],
+            ['낯선 이', '건너편에 있어.'],
+            ['호조', '문 열어.'],
+            [
+              '원령',
+              '호조?',
+              () => {
+                A.slideDoor()
+                this.party[1].x = 915
+                this.party.push(actor('prince', 1130, 22, -1))
+              },
+            ],
+            ['호조', '예. 잠시만 기다리십시오.'],
+            ['호조', '아까 왜 날 막았지?'],
+            ['낯선 이', '데려갈 사람이 너였거든.'],
+            ['호조', '어디로.'],
+            ['낯선 이', '무화비즘.'],
+            ['호조', '자네 이름은.'],
+            ['스루이', '스루이.'],
+            ['호조', '내가 자넬 따라가면, 왕자님은 누가 지키나.'],
+            ['스루이', '내가.'],
+            ['호조', '저 문을 나서는 순간부터야.'],
+            ['스루이', '약속하지.'],
+            ['호조', '그럼 나도 가지.'],
+          ],
+          () => this.reset(6),
+        )
+        break
+      case 6:
+        this.party = [actor('hojo', 535, 20), actor('prince', 755, 22), actor('stranger', 454, 23)]
+        this.cam = 650
+        this.walk(701, () => {
+          this.phase = 1
+          this.walk(940, () =>
+            this.talk(
+              [
+                ['원령', '오늘도 문 앞까지예요?'],
+                ['호조', '예.'],
+              ],
+              () => {
+                this.phase = 2
+                this.party[0].face = -1
+                this.cut(4.6, () => {
+                  this.mode = 'end'
+                  A.rain(0)
+                })
+              },
+            ),
+          )
+        })
     }
-    await this.say('왕', '이쪽으로 걸으라고.', { auto: 2.2 })
-    await this.wait(1.0)
-    await this.say('원령', '오늘도 저기까지만 가십니까?', { auto: 2.4 })
-    await this.say('호조', '예. 문 앞까지입니다.', { auto: 2.2 })
-    await this.until(() => H.x >= side + 520)
-    // a far door slams. The three footsteps stop at different times. Control off.
-    if (!this.flags.has('slam')) { this.flags.add('slam'); A.doorSlam(true, 0.95) }
-    this.control = false
-    this.unpace(K); this.unpace(W); this.unfollow()
-    this.go(K, K.x + 40, K.y, WALK * 0.7)
-    this.go(W, W.x + 90, W.y, WALK * 0.7)
-    s.stand(H); H.tx = null
-    await this.wait(1.2)
-    // 호조 steps forward first. A near pillar covers the screen: cut.
-    this.go(H, H.x + STEP, H.y, WALK)
-    s.camT.x = H.x + 260
-    await this.wait(0.45)
-    await this.tween(0.75, (k) => { s.wipe = k })
   }
-
-  // after S01: the review build ends here (the next scenes wait for their art)
-  async afterS01() {
-    this.cur = 'END'; this.h.scene('END')
-    this.s.fade = 1; this.s.wipe = 0
-    A.rain(0.35, 1.5)
-    this.h.ending()
+  private walk(x: number, done: () => void) {
+    this.mode = 'walk'
+    this.dest = x
+    this.next = done
   }
-
-  async play(from = 'S01') {
-    void from
-    await this.s01()
-    await this.afterS01()
+  private cut(t: number, done: () => void) {
+    this.mode = 'cut'
+    this.timer = t
+    this.next = done
+  }
+  private talk(lines: Line[], done: () => void) {
+    this.mode = 'line'
+    this.lines = lines
+    this.next = done
+    this.read()
+  }
+  read() {
+    if (this.mode !== 'line') return
+    this.line = this.lines.shift() ?? null
+    if (!this.line) this.next()
+    else this.line[2]?.()
+  }
+  get actors(): Actor[] {
+    return [...this.party, ...(this.sim?.ents ?? [])]
+  }
+  get enemy() {
+    return this.sim
+      ?.foes()
+      .find((e) => e.hp > 0 && ['blocker', 'commander', 'stranger'].includes(e.role) && e.st !== 'post')
+  }
+  remaining(e: Ent) {
+    if (e.kind === 'hojo' || e.st !== 'windup') return Infinity
+    const w = C.kinds[e.kind].windup
+    return w[e.combo % w.length] - e.t
+  }
+  get ready() {
+    const e = this.enemy
+    return !!e && this.remaining(e) < 0.24
+  }
+  goal() {
+    const s = this.sim
+    if (this.mode === 'walk')
+      return this.phase
+        ? '문 앞까지 동행하라'
+        : this.scene === 1
+          ? '왕 곁으로 이동하라'
+          : '원령 곁으로 이동하라'
+    if (this.mode !== 'fight' || !s) return ''
+    if (s.result === 'open') return '왕에게 다가가라'
+    if (s.choose) return '밀어낼 방향을 골라라'
+    if (this.scene === 4) return '낯선 이의 저지를 뚫어라　' + s.duel.exchanges + '/2'
+    return s.stats.yields ? '지휘관을 물리쳐라' : '왕에게 가는 길을 열어라'
+  }
+  hint(touch: boolean) {
+    const s = this.sim
+    const move = touch ? '왼쪽 원을 오른쪽으로 밀기' : 'D 또는 → 로 이동'
+    if (this.mode === 'walk') return move
+    if (!s || this.mode !== 'fight') return ''
+    if (s.result === 'open') return s.hojo.x > KING.x ? '← 왕 곁으로' : '왕 곁으로 →'
+    if (s.choose) return touch ? '원하는 방향으로 밀기' : '방향키로 밀기 · ↑ ↓ 벽 충돌'
+    if (this.ready) return touch ? '지금 반격!' : '지금 J 또는 Space!'
+    if (this.until > this.time) return this.message
+    if (this.enemy && ['down', 'recover', 'skid'].includes(this.enemy.st))
+      return touch ? '다가가서 타격' : '접근 후 K 타격'
+    return touch ? '금빛 신호에 반격' : '이동 WASD · 금빛에 J 반격 · K 타격'
+  }
+  update(dt: number, input: Intent) {
+    this.time += dt
+    const [h, k, p] = this.party
+    if (this.mode === 'cut') {
+      if (this.scene === 2) {
+        p.x += dt * 510
+        k.x += dt * 80
+        h.x += dt * 42
+      }
+      if (this.scene === 6) {
+        h.x -= dt * 158
+        k.x += dt * 128
+        p.x += dt * 181
+      }
+      if ((this.timer -= dt) <= 0) this.next()
+    } else if (this.mode === 'walk') {
+      const dx = Math.max(490 - h.x, Math.min(this.dest - h.x, input.mx * 166 * dt))
+      if (dx) h.face = dx < 0 ? -1 : 1
+      h.x += dx
+      if (this.phase) {
+        k.x += dx
+        if (this.scene === 1) p.x += dx
+        else p.x += dx * 0.88
+      }
+      this.cam += (h.x + (this.phase ? 56 : 110) - this.cam) * dt * 5
+      if (h.x >= this.dest) this.next()
+    } else if (this.mode === 'fight' && this.sim) this.fight(this.sim, dt, input)
+    for (const e of this.actors) {
+      const old = this.last.get(e.id)
+      const dist = old ? Math.hypot(old.x - e.x, old.y - e.y) : 0
+      const moving = dist > 0.03 && dist < 12 && ['move', 'idle', 'aside', 'return', 'yield'].includes(e.st)
+      const d = moving ? (old?.d ?? 0) + dist : 0
+      e.stride = moving ? d / 9 : undefined
+      if (
+        (e.role === 'hojo' || e.role === 'stranger') &&
+        Math.floor(d / 36) > Math.floor((old?.d ?? 0) / 36)
+      )
+        A.step(e.role === 'hojo' ? 'hojo' : 'boot')
+      this.last.set(e.id, { x: e.x, y: e.y, d })
+    }
+    this.sparks = this.sparks.filter((q) => this.time - q.t < 0.3)
+  }
+  private fight(s: Sim, dt: number, inp: Intent) {
+    const h = s.hojo,
+      foe = this.enemy
+    if (foe && !inp.mx && h.st === 'idle') h.face = foe.x > h.x ? 1 : -1
+    if (s.result === 'open' && Math.abs(inp.mx) > 0.08)
+      inp.my = Math.max(-1, Math.min(1, (KING.y - h.y) / 32))
+    if (s.choose && !inp.aim && s.choose.t === s.choose.max) s.choose.aim = { x: 0, y: -1 }
+    // Slow the cue rather than tying the input window to display frame rate.
+    if (this.ready && s.lesson !== 1) dt *= 0.52
+    if (inp.parry && this.ready) inp.touch = true
+    s.update(dt, inp)
+    if (this.scene === 4 && !s.result && s.t >= 45) s.result = 'done'
+    this.cam +=
+      (h.x +
+        (s.result === 'open'
+          ? 55
+          : this.scene === 3
+            ? Math.min(158, Math.max(42, (KING.x - h.x) * 0.38))
+            : -48) -
+        this.cam) *
+      dt *
+      6
+    for (const v of s.events) {
+      const type = v.type
+      if (type === 'windup') A.windup()
+      if (type === 'block') A.block()
+      if (type === 'guard') A.guard()
+      if (type === 'parry') A.parry()
+      if (type === 'push') {
+        A.push()
+        const e = s.byId(v.id!)
+        if (e && e.role !== 'stranger') e.hp = Math.max(0, e.hp - 1)
+      }
+      if (type === 'wall') A.wallHit()
+      if (type === 'hurt') A.hurt()
+      if (type === 'hit' || type === 'domino') A.hit()
+      if (['hurt', 'wall', 'hit', 'parry', 'domino', 'block'].includes(type)) {
+        this.sparks.push({
+          x: v.x,
+          y: v.y,
+          t: this.time,
+          color: type === 'parry' ? '#5bfff2' : type === 'hurt' ? '#ff623f' : '#ffdc85',
+        })
+        this.message = (
+          {
+            wall: '벽 충돌',
+            domino: '연쇄 충돌',
+            block: '방어 중 · 반격을 노려라',
+            hurt: '피격',
+            hit: '적중',
+            parry: '반격',
+          } as Record<string, string>
+        )[type]
+        this.until = this.time + 0.6
+      }
+    }
+    s.events.length = 0
+    if (s.result === 'lose') {
+      this.mode = 'lost'
+      return
+    }
+    if (s.result === 'open' && Math.hypot(h.x - KING.x, h.y - KING.y) < 75) {
+      this.sim = null
+      this.cam = 1290
+      this.party.push(actor('hojo', 1324, 20, 1, 63))
+      this.talk(
+        [
+          ['왕', '……누구냐.'],
+          ['호조', '접니다, 전하.'],
+          [
+            '왕',
+            '호조야.',
+            () => {
+              this.party[0].st = 'parry'
+              A.sleeve()
+            },
+          ],
+          ['호조', '예. 제 어깨에 기대십시오.'],
+          [
+            '낯선 이',
+            '그쪽 문은 닫혔어.',
+            () => {
+              this.party.push(actor('stranger', 1110, 23))
+              this.party[1].face = -1
+            },
+          ],
+          ['호조', '그럼 비켜.'],
+        ],
+        () => this.reset(4),
+      )
+    } else if (s.result === 'done') {
+      this.sim = null
+      this.cam = 1260
+      this.party.push(actor('hojo', 1300, 20), actor('stranger', 1080, 23))
+      this.party[0].st = 'dead'
+      A.handFloor()
+      this.cut(1.4, () => this.talk([['호조', '전하.']], () => this.reset(5)))
+    }
   }
 }
