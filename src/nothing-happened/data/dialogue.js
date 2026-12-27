@@ -397,6 +397,8 @@ const BUS = {
   'stop-lamp': thought('아침인데 가로등 하나가 아직 켜져 있다.'),
 }
 
+import { EVENING } from './dialogue-evening.js'
+
 export const DIALOGUE = {
   window: thought('오늘은 하늘이 맑다.'),
   bed: thought('이불이 아직 따뜻하다.'),
@@ -409,4 +411,5 @@ export const DIALOGUE = {
   stairs: thought('오늘도 별다를 것 없는 하루가 시작된다.'),
   ...STREET,
   ...BUS,
+  ...EVENING,
 }

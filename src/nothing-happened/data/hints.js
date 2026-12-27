@@ -59,5 +59,24 @@ export const HINTS = [
     done: { event: ['event_bus_route_2026', 'arrived'] },
     levels: ['창밖을 보거나, 자리에 앉거나, 그냥 가만히 있어도 된다.', '서둘러 내리고 싶으면 문 옆 노선 안내판에서 ‘목적지까지 이동한다’를 고르자.', '한빛산업단지 안내 방송이 나오면 하차 벨(빨간 버튼)을 누르고, 버스가 서면 가운데 뒷문으로 내리자.'],
   },
+  // DEV 0.0.7: the evening. Minseok, the photo, the hill (all of it can be left out)
+  {
+    id: 'minseok',
+    if: { all: [{ flag: 'evening:start' }, { not: { flag: 'home:done' } }] },
+    done: { any: [{ flag: 'minseok:met' }, { flag: 'home:done' }] },
+    levels: ['휴대폰에 민석의 메시지가 와 있다. 답장은 해도, 안 해도 된다.', '만나러 가려면 회사 앞 오른쪽 끝에서 상점거리 쪽으로 가자. 그냥 집에 가도 된다.', '상점거리 어묵 가게 앞에 민석이 있다. 피곤하다고 했다면, 메시지에서 다시 연락할 수 있다.'],
+  },
+  {
+    id: 'childhood-place',
+    if: { item: 'old-photo' },
+    done: { any: [{ puzzle: 'puzzle_childhood_place_2026' }, { event: ['event_just_beautiful_2026', ['arrived', 'watched', 'left']] }] },
+    levels: ['사진 속에 지금도 남아 있을 만한 것이 있다. 색보다 모양을 보자.', '상점거리 오른쪽 끝에서 철길 쪽으로 가 보자. 건널목, 꽃집, 계단, 언덕 위 물탱크를 하나씩 살펴보자.', '소지품의 사진을 열고 ‘지금 풍경과 비교’를 누르자. 건널목과 계단처럼 모양이 같은 두 가지를 맞춘 뒤, 수첩에서 이어 보자. 바로 건널목을 건너 계단을 올라가도 된다.'],
+  },
+  {
+    id: 'hill',
+    if: { item: 'old-photo' },
+    done: { event: ['event_just_beautiful_2026', ['arrived', 'watched', 'left']] },
+    levels: ['언덕으로 가는 길은 둘이다.', '철길 건널목을 건너 계단을 오르는 지름길, 아니면 하천을 따라 도는 길.', '건널목 앞에서 E(기차가 지나가면 잠깐 기다리자), 또는 오른쪽 끝 하천길로.'],
+  },
   { id: 'bus', done: { flag: 'street:bus' }, levels: ['골목을 천천히 둘러봐도 괜찮다. 출근은 버스로 한다.', '버스정류장은 골목 오른쪽 끝, 큰길 쪽에 있다.', '오른쪽 끝 버스정류장 표지판까지 걸어가자.'] },
 ]

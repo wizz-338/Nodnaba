@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { artUrl } from '../assets/index.js'
 import { START } from '../data/gameConfig.js'
-import { EVENTS, PHOTOS, THREADS, replyTo, shownThreads, unreadCount, visibleApps } from '../data/phone.js'
+import { EVENTS, PHOTOS, THREADS, replyChain, shownThreads, unreadCount, visibleApps } from '../data/phone.js'
 import { clockLabel } from '../systems/TimeSystem.js'
 import { moveFocus } from './MenuList.jsx'
 import VolumeSettings from './VolumeSettings.jsx'
@@ -64,25 +64,34 @@ function Thread({ thread, progress, engine }) {
   // "later" closes the choices for now; opening the messages again offers them again
   const [put, setPut] = useState(false)
   useEffect(() => engine.readThread(thread.id), [engine, thread.id])
-  const answer = replyTo(progress, thread)
-  const sent = answer && thread.reply.options.find((o) => o.id === answer.id)?.sends
+  // the answers sent so far (each may have an answer back), then the reply still to make
+  const chain = thread.reply ? replyChain(progress, thread) : []
+  const open = chain.find((x) => !x.option)
+  useEffect(() => setPut(false), [open?.reply.id])
   return (
     <div className="nh-thread">
       <div className="nh-thread__list">
         {thread.messages.map((m) => (
           <p key={m} className="nh-bubble">{m}</p>
         ))}
-        {sent && <p className="nh-bubble nh-bubble--me">{sent}</p>}
+        {chain.filter((x) => x.option).map(({ option }) => (
+          <Fragment key={option.id}>
+            <p className="nh-bubble nh-bubble--me">{option.sends}</p>
+            {(option.says || []).map((m) => (
+              <p key={m} className="nh-bubble">{m}</p>
+            ))}
+          </Fragment>
+        ))}
       </div>
-      {thread.reply && !sent && !put && (
+      {open && !put && (
         <div className="nh-replies" aria-label="답장 선택">
-          {thread.reply.options.map((o) => (
+          {open.reply.options.map((o) => (
             <button
               key={o.id}
               type="button"
               data-reply={o.id}
               onClick={() => {
-                engine.reply(thread.id, o.id)
+                engine.reply(thread.id, o.id, open.reply.id)
                 if (!o.sends) setPut(true)
               }}
             >

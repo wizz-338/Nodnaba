@@ -1278,3 +1278,8 @@ if __name__ == '__main__':
     _m = importlib.util.module_from_spec(_s)
     _s.loader.exec_module(_m)
     _m.main()
+    # DEV 0.0.7: the evening after work: the shopping street, the crossing, the river, the hill
+    _s = importlib.util.spec_from_file_location('nh_evening', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'nothing-happened-evening.py'))
+    _m = importlib.util.module_from_spec(_s)
+    _s.loader.exec_module(_m)
+    _m.main()

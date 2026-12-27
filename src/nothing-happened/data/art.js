@@ -103,6 +103,35 @@ export const ART = {
   'characters/window-rider': s(384, 480),
   'characters/seat-lady': s(384, 480),
   'characters/seat-lady-sit': s(384, 480),
+  // DEV 0.0.7: the evening (scripts/nothing-happened-evening.py)
+  'backgrounds/evening-2026/sky': s(640, 360),
+  'backgrounds/evening-2026/clouds-far': s(1200, 200),
+  'backgrounds/evening-2026/clouds-near': s(1500, 300),
+  'backgrounds/evening-2026/far': s(1300, 200),
+  'backgrounds/shops-2026/street': s(1800, 480),
+  'backgrounds/shops-2026/alley': s(900, 480),
+  'backgrounds/crossing-2026/hill': s(1400, 300),
+  'backgrounds/crossing-2026/road': s(2000, 480),
+  'backgrounds/crossing-2026/tree': s(200, 260),
+  'backgrounds/river-2026/far': s(1600, 110),
+  'backgrounds/river-2026/bank': s(2400, 480),
+  'backgrounds/river-2026/reeds': s(2400, 70),
+  // the hill's clouds and city lights hold light, not colour: the game colours them (systems/SunsetSystem.js)
+  'backgrounds/hill-2026/clouds-big': s(1700, 460),
+  'backgrounds/hill-2026/clouds-far': s(1700, 200),
+  'backgrounds/hill-2026/mountains': s(1400, 150),
+  'backgrounds/hill-2026/city': s(1400, 190),
+  'backgrounds/hill-2026/city-lights': s(1400, 190),
+  'backgrounds/hill-2026/ground': s(1400, 300),
+  'backgrounds/hill-2026/tree': s(320, 340),
+  'backgrounds/hill-2026/grass': s(1400, 40),
+  'objects/crossing-gate-up': s(110, 120),
+  'objects/crossing-gate-down': s(110, 120),
+  'objects/crossing-lamp-on': s(30, 12),
+  'objects/crossing-lamp-off': s(30, 12),
+  'objects/train-car': s(210, 62),
+  'characters/friend-minseok': s(384, 480),
+  'characters/friend-minseok-sit': s(384, 480),
 }
 
 // what each place needs drawn, so only that is loaded before going there
@@ -118,4 +147,10 @@ export const ART_FOR = {
   bus_stop: [...prefix('backgrounds/busstop-2026/', 'objects/bus-', 'characters/protagonist'), 'objects/car', 'objects/car-blue', 'objects/wallet', ...char('grandpa', 'uni-student', 'commuter-woman', 'commuter-man', 'schoolkid'), ...['sky', 'clouds-far', 'clouds-near', 'mountains'].map((k) => `backgrounds/neighborhood-2026/${k}`)],
   city_bus: [...prefix('backgrounds/citybus-2026/', 'characters/protagonist'), ...char('driver', 'sleeper', 'phone-rider', 'window-rider', 'seat-lady', 'seat-lady-sit', 'commuter-woman', 'commuter-man'), ...['sky', 'clouds-far'].map((k) => `backgrounds/neighborhood-2026/${k}`)],
   industrial_district_stop: [...prefix('backgrounds/industrial-2026/', 'objects/bus-23', 'characters/protagonist'), 'objects/car', 'objects/car-blue', ...char('commuter-woman', 'commuter-man', 'worker', 'guardian'), ...['sky', 'clouds-far', 'clouds-near'].map((k) => `backgrounds/neighborhood-2026/${k}`)],
+  // DEV 0.0.7 (Minseok goes everywhere the evening does)
+  evening_shopping_street: [...prefix('backgrounds/evening-2026/', 'backgrounds/shops-2026/street', 'characters/protagonist', 'characters/friend-minseok'), ...char('seat-lady', 'window-rider', 'uni-student')],
+  back_alley_lot: prefix('backgrounds/evening-2026/', 'backgrounds/shops-2026/alley', 'characters/protagonist', 'characters/friend-minseok'),
+  railway_crossing: [...prefix('backgrounds/evening-2026/', 'backgrounds/crossing-2026/', 'objects/crossing-', 'objects/train-car', 'characters/protagonist', 'characters/friend-minseok'), 'characters/walker'],
+  riverside_walk: [...prefix('backgrounds/evening-2026/', 'backgrounds/river-2026/', 'characters/protagonist', 'characters/friend-minseok'), 'characters/guardian'],
+  sunset_hill: prefix('backgrounds/hill-2026/', 'characters/protagonist', 'characters/friend-minseok'),
 }

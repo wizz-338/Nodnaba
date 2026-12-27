@@ -109,6 +109,8 @@ async function walk(page, key, until, timeout = 20000) {
 let passed = 0
 const failed = []
 async function test(name, fn) {
+  // ONLY=<part of a name>: just those (for working on one; the full run has none)
+  if (process.env.ONLY && !name.includes(process.env.ONLY)) return
   try {
     await fn()
     passed++
@@ -1164,6 +1166,10 @@ await test('the people who wait: the stop, the phone, the route map, the wallet,
     await panel(p, 'notice')
     assert.ok((await p.locator('.nh-notice').innerText()).includes('EPISODE 05 — 오늘도 출근'))
     await p.keyboard.press('Escape')
+    // DEV 0.0.7: closing it, the day goes by (after work): read that, then the notebook
+    await talkTill(p, '.nh-talk')
+    await talkDone(p)
+    await mode(p, 'play')
     await p.keyboard.press('n')
     await panel(p, 'notebook')
     for (const tab of await p.locator('[data-page]').all()) if ((await tab.innerText()).includes('기억')) await tab.click()
@@ -1240,6 +1246,308 @@ await test('the stop and the bus on a phone held sideways: the route map, the wa
       const r = await b.boundingBox()
       if (r) assert.ok(r.x >= 0 && r.y >= 0 && r.x + r.width <= 845 && r.y + r.height <= 391, 'touch button cut off')
     }
+  } finally {
+    await q.context().close()
+  }
+})
+// ---- DEV 0.0.7: EPISODE 06, the evening after work
+const EVE_FLAGS = { ...BUS_FLAGS, 'stop:been': true, 'company:stop': true, 'company:arrived': true }
+const eveProgress = (extra = {}) => busProgress({ scene: 'industrial_district_stop', player: { x: 1030, facing: -1 }, ...extra, flags: { ...EVE_FLAGS, ...(extra.flags || {}) } })
+// walking with him, the photo given (each part of the evening starts from such a save)
+const along = (scene, x, extra = {}) => eveProgress({
+  scene, player: { x, facing: 1 }, ...extra,
+  flags: { 'evening:start': true, 'evening:intro': true, 'minseok:met': true, 'minseok:with': true, 'minseok:photo': true, 'food:asked': true, ...(extra.flags || {}) },
+  items: { 'door-key': { at: '', when: '', used: true }, 'old-photo': { at: '', when: '', used: false } },
+  clues: { 'old-photo': 'x', 'guess-stationery': 'x', ...(extra.clues || {}) },
+  choices: { 'minseok-evening': { id: 'meet', first: 'meet' } },
+  events: { event_minseok_meet_2026: { state: 'met', history: [] }, event_street_food_2026: { state: 'together', history: [] }, event_old_photo_2026: { state: 'shown', history: [] }, ...(extra.events || {}) },
+  objects: { companion: { with: true, barks: {}, chat: 0 }, ...(extra.objects || {}) },
+})
+async function openAt(p, prog) {
+  await p.goto(SITE)
+  await p.evaluate(([k, v]) => localStorage.setItem(k, JSON.stringify({ version: 3, progress: v })), [KEY, prog])
+  await p.goto(`${SITE}${GAME}`)
+  await mode(p, 'title')
+  await settled(p)
+  await p.click('text=이어하기')
+  await p.waitForSelector('.nh-stage[data-mode="play"], .nh-stage[data-mode="dialogue"]')
+  await settled(p)
+}
+const placeIs = async (p, id) => {
+  for (let i = 0; i < 40 && (await saved(p))?.progress.scene !== id; i++) await p.waitForTimeout(150)
+  assert.equal((await saved(p)).progress.scene, id)
+  await settled(p)
+}
+const memories = async (p) => Object.keys((await saved(p)).progress.memories)
+await test('EPISODE 06: after work, his message, the shopping street, meeting him, fishcake, the old photo and the comparison', async () => {
+  const p = await open({ width: 1920, height: 1080 })
+  try {
+    await openAt(p, eveProgress())
+    await p.waitForSelector('.nh-caption', { timeout: 10000 })
+    assert.equal(await p.locator('.nh-caption h2').innerText(), '그냥 예뻐서')
+    await p.waitForTimeout(600)
+    await shot(p, 'D01-after-work')
+    await talkTill(p, '.nh-talk')
+    await talkDone(p)
+    await mode(p, 'play')
+    await p.keyboard.press('Tab')
+    await p.click('[data-app="messages"]')
+    await p.click('[data-thread="minseok-evening"]')
+    assert.ok((await p.locator('.nh-thread').innerText()).includes('그냥 얼굴이나 보자.'))
+    await p.click('[data-reply="meet"]')
+    await p.waitForTimeout(500)
+    assert.ok((await p.locator('.nh-thread').innerText()).includes('상점거리 어묵집 앞'))
+    await shot(p, 'D02-minseok-message')
+    await p.keyboard.press('Tab')
+    await walk(p, 'd', 'to-shops')
+    await useAt(p, 'to-shops')
+    await talkDone(p)
+    await placeIs(p, 'evening_shopping_street')
+    await p.waitForTimeout(800)
+    await shot(p, 'D03-shopping-street')
+    await walk(p, 'd', 'npc:friend_minseok', 40000)
+    await useAt(p, 'npc:friend_minseok')
+    await talkTill(p, '[data-choice="together"]')
+    await shot(p, 'D04-meeting-minseok')
+    await p.click('[data-choice="together"]')
+    await talkTill(p, '[data-choice="fishcake"]')
+    await p.click('[data-choice="fishcake"]')
+    for (let i = 0; i < 3; i++) (await p.keyboard.press('Space'), await p.waitForTimeout(350))
+    await shot(p, 'D05-fishcake')
+    await talkDone(p)
+    await mode(p, 'play')
+    assert.ok((await memories(p)).includes('memory_warm_fishcake_soup'))
+    assert.ok((await memories(p)).includes('memory_contact_without_reason'))
+    // a little further on: the photo
+    await p.keyboard.down('d')
+    await p.waitForSelector('.nh-stage[data-mode="dialogue"]', { timeout: 15000 })
+    await p.keyboard.up('d')
+    await talkTill(p, '.nh-talk')
+    await talkDone(p)
+    await mode(p, 'play')
+    await p.keyboard.press('i')
+    await panel(p, 'inventory')
+    if ((await p.locator('[data-item="old-photo"]').getAttribute('aria-pressed')) !== 'true') await p.click('[data-item="old-photo"]')
+    await p.click('[data-do="look"]')
+    await panel(p, 'inspect')
+    await spot(p, 'tank')
+    await p.waitForTimeout(400)
+    await shot(p, 'D06-old-photo')
+    assert.ok((await memories(p)).includes('memory_old_photo'))
+    await spot(p, 'compare')
+    await panel(p, 'photo-compare')
+    await p.click('[data-photo-spot="tank"]')
+    await p.click('[data-compare-hint]')
+    await p.waitForTimeout(300)
+    assert.ok((await p.locator('.nh-compare .nh-close__say').innerText()).includes('모양'))
+    await shot(p, 'D07-photo-compare')
+    for (let i = 0; i < 4 && (await p.locator('.nh-stage').getAttribute('data-panel')); i++) await p.keyboard.press('Escape')
+    await mode(p, 'play')
+    // he walks along: never far
+    const st = await saved(p)
+    assert.ok(st.progress.flags['minseok:with'])
+    assert.ok(Math.abs(st.progress.objects.companion.x - st.progress.player.x) < 200)
+  } finally {
+    await p.context().close()
+  }
+})
+await test('the wrong road, the crossing and its train, the florist, the long way round, the river and an ordinary talk', async () => {
+  const p = await open({ width: 1920, height: 1080 })
+  try {
+    await openAt(p, along('evening_shopping_street', 560))
+    await walk(p, 'd', 'alley-in')
+    await useAt(p, 'alley-in')
+    await placeIs(p, 'back_alley_lot')
+    await p.keyboard.down('d')
+    await p.waitForSelector('.nh-stage[data-mode="dialogue"]', { timeout: 15000 })
+    await p.keyboard.up('d')
+    for (let i = 0; i < 3; i++) (await p.keyboard.press('Space'), await p.waitForTimeout(350))
+    await shot(p, 'D08-wrong-road')
+    await talkDone(p)
+    assert.ok((await memories(p)).includes('memory_different_road'))
+    await walk(p, 'a', 'to-shops')
+    await useAt(p, 'to-shops')
+    await placeIs(p, 'evening_shopping_street')
+    await walk(p, 'd', 'to-crossing', 40000)
+    await useAt(p, 'to-crossing')
+    await placeIs(p, 'railway_crossing')
+    await walk(p, 'd', 'florist')
+    await useAt(p, 'florist')
+    await panel(p, 'inspect')
+    await spot(p, 'old-letters')
+    await p.waitForTimeout(400)
+    await shot(p, 'D09-florist-sign')
+    await p.keyboard.press('Escape')
+    await mode(p, 'play')
+    await walk(p, 'd', 'crossing-sign')
+    // the train comes soon the first time he is here with you
+    for (let i = 0; i < 80 && (await saved(p)).progress.objects.crossing?.state !== 'DOWN'; i++) await p.waitForTimeout(250)
+    await p.waitForTimeout(1800)
+    await shot(p, 'D10-train')
+    for (let i = 0; i < 80 && !(await p.locator('.nh-talk').count()); i++) await p.waitForTimeout(250)
+    await talkDone(p)
+    await mode(p, 'play')
+    await shot(p, 'D11-crossing')
+    await walk(p, 'd', 'crossing')
+    await useAt(p, 'crossing')
+    await talkTill(p, '[data-choice="river"]')
+    await shot(p, 'D12-long-way-choice')
+    await p.click('[data-choice="river"]')
+    await talkDone(p)
+    await placeIs(p, 'riverside_walk')
+    await p.waitForTimeout(800)
+    await shot(p, 'D13-riverside')
+    await p.keyboard.down('d')
+    await p.waitForSelector('.nh-stage[data-mode="dialogue"]', { timeout: 20000 })
+    await p.keyboard.up('d')
+    for (let i = 0; i < 4; i++) (await p.keyboard.press('Space'), await p.waitForTimeout(400))
+    await shot(p, 'D14-casual-talk')
+    await talkDone(p)
+    assert.ok((await memories(p)).includes('memory_casual_conversation'))
+    // at the end of the long way he says it was worth it (the walk stops for it), then the way up
+    await p.keyboard.down('d')
+    await p.waitForSelector('.nh-stage[data-mode="dialogue"]', { timeout: 40000 })
+    await p.keyboard.up('d')
+    await talkDone(p)
+    await mode(p, 'play')
+    await walk(p, 'd', 'to-hill', 20000)
+    assert.ok((await memories(p)).includes('memory_take_long_way'))
+    assert.equal((await saved(p)).progress.events.event_take_long_way_2026.state, 'walked')
+  } finally {
+    await p.context().close()
+  }
+})
+await test('the sunset hill: "그냥 예뻐서", the scenic view zooming out, five times of evening, a photo, then parting and the next episode', async () => {
+  const p = await open({ width: 1920, height: 1080 })
+  try {
+    await openAt(p, along('sunset_hill', 150, { objects: { sunset: { t: 1 } } }))
+    await talkTill(p, '.nh-talk')
+    await shot(p, 'D15-hill-arrive')
+    await talkDone(p)
+    await mode(p, 'play')
+    await walk(p, 'd', 'hill-view')
+    await p.waitForTimeout(5200) // standing still a while where the sky opens
+    await talkTill(p, '.nh-talk')
+    for (let i = 0; i < 4; i++) (await p.keyboard.press('Space'), await p.waitForTimeout(450))
+    await shot(p, 'D16-just-beautiful')
+    await talkDone(p)
+    await mode(p, 'scenic')
+    await p.waitForTimeout(4500)
+    // no game UI over the view; one quiet way back and a photo button
+    assert.equal(await p.locator('.nh-tools, .nh-prompt, .nh-talk').count(), 0)
+    await shot(p, 'D17-scenic-view')
+    await p.click('[data-scenic="photo"]')
+    await p.waitForTimeout(500)
+    const shotsSaved = await p.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('nodnaba:nothing-happened:photos:v1') || '{}')).length)
+    assert.equal(shotsSaved, 1)
+    await shot(p, 'D18-photo-taken')
+    await p.keyboard.press('Escape')
+    await talkTill(p, '[data-choice="go"]')
+    assert.ok((await memories(p)).includes('memory_just_beautiful'))
+    await shot(p, 'D19-shall-we-go')
+    await p.click('[data-choice="go"]')
+    await placeIs(p, 'evening_shopping_street')
+    await talkTill(p, '[data-choice="contact"]')
+    await shot(p, 'D20-farewell')
+    await p.click('[data-choice="contact"]')
+    await talkDone(p)
+    await mode(p, 'play')
+    assert.ok((await memories(p)).includes('memory_see_you_again'))
+    await p.keyboard.press('n')
+    await panel(p, 'notebook')
+    await p.click('[data-page="memories"]')
+    await p.waitForTimeout(300)
+    await shot(p, 'D21-notebook-memories')
+    await p.click('[data-page="photos"]')
+    await p.waitForTimeout(300)
+    assert.equal(await p.locator('.nh-note__photo').count(), 1)
+    await shot(p, 'D22-notebook-photos')
+    await p.keyboard.press('Escape')
+    await mode(p, 'play')
+    await walk(p, 'a', 'go-home', 40000)
+    await useAt(p, 'go-home')
+    await talkTill(p, '[data-choice="home"]')
+    await p.click('[data-choice="home"]')
+    await talkDone(p)
+    await panel(p, 'notice')
+    assert.ok((await p.locator('.nh-notice').innerText()).includes('EPISODE 07'))
+    await shot(p, 'D23-next-episode')
+  } finally {
+    await p.context().close()
+  }
+  // the times of the evening, from saves: each one drawn, the sky changing
+  const looks = {}
+  for (const [t, name] of [[1, 'D24-golden'], [2.2, 'D25-pink-purple'], [3.8, 'D26-city-lights']]) {
+    const q = await open({ width: 1920, height: 1080 })
+    try {
+      await openAt(q, along('sunset_hill', 560, { flags: { 'hill:arrived': true }, events: { event_just_beautiful_2026: { state: 'watched', history: [] } }, objects: { sunset: { t } } }))
+      await talkDone(q)
+      await useAt(q, 'hill-view')
+      await mode(q, 'scenic')
+      await q.waitForTimeout(3600)
+      await q.addStyleTag({ content: '.nh-scenic__bar { display: none !important }' })
+      looks[t] = await frame(q)
+      await shot(q, name)
+    } finally {
+      await q.context().close()
+    }
+  }
+  assert.equal(new Set(Object.values(looks)).size, 3)
+})
+await test('the evening on a phone held sideways: the comparison in tabs, the scenic view left by a 44 px button', async () => {
+  const p = await open({ width: 844, height: 390 }, { isMobile: true, hasTouch: true, deviceScaleFactor: 2 })
+  try {
+    await p.goto(SITE)
+    await p.evaluate(([k, v]) => localStorage.setItem(k, JSON.stringify({ version: 3, progress: v })), [KEY, along('railway_crossing', 700, { clues: { 'now-tank': 'x', 'now-stairs': 'x' } })])
+    await p.goto(`${SITE}${GAME}`)
+    await mode(p, 'title')
+    await settled(p)
+    await p.tap('text=이어하기')
+    await mode(p, 'play')
+    await settled(p)
+    await p.tap('[data-touch="inventory"]')
+    await panel(p, 'inventory')
+    if ((await p.locator('[data-item="old-photo"]').getAttribute('aria-pressed')) !== 'true') await p.tap('[data-item="old-photo"]')
+    await p.tap('[data-do="look"]')
+    await panel(p, 'inspect')
+    await p.tap('.nh-spot[data-spot="compare"]')
+    await panel(p, 'photo-compare')
+    await p.tap('[data-photo-spot="tank"]')
+    await p.waitForTimeout(300)
+    assert.equal(await p.locator('.nh-compare').getAttribute('data-tab'), 'now')
+    await p.tap('[data-now="now-tank"]')
+    await p.waitForTimeout(300)
+    assert.ok((await saved(p)).progress.clues['match-tank'] !== undefined)
+    await shot(p, 'D27-mobile-compare')
+    for (const b of await p.locator('.nh-compare button').all()) {
+      const r = await b.boundingBox()
+      if (r) assert.ok(r.x >= 0 && r.y >= 0 && r.x + r.width <= 845 && r.y + r.height <= 391, 'a button off the screen')
+    }
+    await p.tap('.nh-x')
+    await mode(p, 'play')
+  } finally {
+    await p.context().close()
+  }
+  const q = await open({ width: 844, height: 390 }, { isMobile: true, hasTouch: true, deviceScaleFactor: 2 })
+  try {
+    await q.goto(SITE)
+    await q.evaluate(([k, v]) => localStorage.setItem(k, JSON.stringify({ version: 3, progress: v })), [KEY, along('sunset_hill', 560, { flags: { 'hill:arrived': true }, events: { event_just_beautiful_2026: { state: 'watched', history: [] } }, objects: { sunset: { t: 2 } } })])
+    await q.goto(`${SITE}${GAME}`)
+    await mode(q, 'title')
+    await settled(q)
+    await q.tap('text=이어하기')
+    await mode(q, 'play')
+    await settled(q)
+    await q.waitForSelector('.nh-prompt[data-target="hill-view"]')
+    await q.tap('[data-touch="interact"]')
+    await mode(q, 'scenic')
+    await q.waitForTimeout(3800)
+    assert.equal(await q.locator('.nh-touch').count(), 0)
+    const r = await q.locator('[data-scenic="exit"]').boundingBox()
+    assert.ok(r.width >= 44 && r.height >= 44, `${r.width}x${r.height}`)
+    await shot(q, 'D28-mobile-scenic')
+    await q.tap('[data-scenic="exit"]')
+    await mode(q, 'play')
   } finally {
     await q.context().close()
   }
@@ -1347,13 +1655,13 @@ await test('other screens: 16:9 is kept, and the card fits', async () => {
     await p.context().close()
   }
 })
-await test('performance: frames per second walking in the room, the street and the shop (measured, not judged)', async () => {
+await test('performance: frames per second walking in the room, the street, the shop and the evening (measured, not judged)', async () => {
   await page.goto('about:blank') // the home page's animated sky would share the CPU with the measurement
-  for (const [scene, x] of [['bedroom', 600], ['neighborhood', 1300], ['convenience_store', 300]]) {
-    for (const [w, h] of [[1920, 1080], [1280, 720]]) {
+  for (const [scene, x] of [['bedroom', 600], ['neighborhood', 1300], ['convenience_store', 300], ['evening_shopping_street', 300], ['railway_crossing', 300], ['sunset_hill', 200]]) {
+    for (const [w, h] of scene.startsWith('evening') || scene === 'railway_crossing' || scene === 'sunset_hill' ? [[1920, 1080], [1280, 720], [844, 390]] : [[1920, 1080], [1280, 720]]) {
       const p = await open({ width: w, height: h })
       await p.goto(SITE)
-      const prog = { scene, era: '2026', player: { x, facing: 1 }, stage: 'free', flags: { 'street:intro': true, 'street:been': true, 'episode1:title': true, openedPhone: true, 'store:been': true, 'store:greeted': true }, time: { minutes: 430, light: 20 } }
+      const prog = { scene, era: '2026', player: { x, facing: 1 }, stage: 'free', flags: { 'street:intro': true, 'street:been': true, 'episode1:title': true, openedPhone: true, 'store:been': true, 'store:greeted': true, 'evening:start': true, 'evening:intro': true, 'hill:arrived': true, 'seen:night-shops': true }, time: { minutes: 430, light: 20 } }
       // the shop with its radio playing (the heaviest it gets)
       if (scene === 'convenience_store') prog.objects = { radio: { cover: 'closed', old: 'out', contacts: 'clean', slot1: 'R', slot2: 'L', power: true, antenna: 'up', freq: 987, fixed: true, volume: 6 } }
       await p.evaluate(([k, v]) => localStorage.setItem(k, JSON.stringify({ version: 3, progress: v })), [KEY, prog])

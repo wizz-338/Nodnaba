@@ -230,7 +230,7 @@ export const NPCS = {
     talk: [{ pass: 0.5 }, { append: ['event_bus_route_2026', 'waiting', 'talk:woman'] }, { talk: 'woman-first' }],
     at: {
       city_bus: { home: { x: 585, facing: 1 }, area: [578, 592], speed: 10, base: 'idle', routine: [{ wait: [6, 10] }, { act: [3, 5] }, { look: [2, 3] }], lane: 1, promptY: 92, talk: [{ ride: 5 }, { talk: 'woman-bus' }] },
-      industrial_district_stop: { home: { x: 470, facing: 1 }, area: [470, 1060], speed: 46, base: 'idle', routine: [{ wait: [1, 2] }, { walk: 1060 }, { wait: [999, 999] }], core: false, lane: 2, talk: [{ talk: 'woman-industrial' }] },
+      industrial_district_stop: { if: { not: { flag: 'evening:start' } }, home: { x: 470, facing: 1 }, area: [470, 1060], speed: 46, base: 'idle', routine: [{ wait: [1, 2] }, { walk: 1060 }, { wait: [999, 999] }], core: false, lane: 2, talk: [{ talk: 'woman-industrial' }] },
     },
   },
   'commuter-man': {
@@ -242,7 +242,7 @@ export const NPCS = {
     talk: [{ when: [{ if: { event: ['event_lost_wallet_2026', 'returned'] }, do: [{ talk: 'man-again' }] }, { do: [{ pass: 0.5 }, { append: ['event_bus_route_2026', 'waiting', 'talk:man'] }, { talk: 'man-first' }] }] }],
     at: {
       city_bus: { home: { x: 340, facing: -1 }, area: [330, 352], speed: 10, base: 'idle', routine: [{ wait: [5, 9] }, { look: [2, 3] }, { act: [2, 4] }], lane: 0, promptY: 90, talk: [{ when: [{ if: { event: ['event_lost_wallet_2026', 'returned'] }, do: [{ talk: 'man-bus-done' }] }, { do: [{ ride: 5 }, { talk: 'man-bus' }] }] }] },
-      industrial_district_stop: { home: { x: 470, facing: 1 }, area: [470, 1300], speed: 30, base: 'idle', routine: [{ wait: [2.5, 3.5] }, { walk: 1300 }, { wait: [999, 999] }], core: false, lane: -2, talk: [{ talk: 'man-industrial' }] },
+      industrial_district_stop: { if: { not: { flag: 'evening:start' } }, home: { x: 470, facing: 1 }, area: [470, 1300], speed: 30, base: 'idle', routine: [{ wait: [2.5, 3.5] }, { walk: 1300 }, { wait: [999, 999] }], core: false, lane: -2, talk: [{ talk: 'man-industrial' }] },
     },
   },
   schoolkid: {
@@ -286,13 +286,60 @@ export const NPCS = {
   },
   // ---- at the company's stop: people on their way in (the street's pictures, other people)
   'commuter-a': {
-    id: 'commuter-a', name: 'commuter-a', display: '출근하는 사람', era: '2026', map: 'industrial_district_stop',
+    id: 'commuter-a', name: 'commuter-a', display: '출근하는 사람', era: '2026', map: 'industrial_district_stop', if: { not: { flag: 'evening:start' } },
     art: 'characters/worker', home: { x: 640, facing: 1 }, area: [600, 1330], speed: 52, stride: 8.5, base: 'idle',
     routine: [{ walk: 1060 }, { wait: [1, 2] }, { walk: 1330 }, { wait: [2, 4] }, { walk: 620 }, { wait: [1, 3] }], lane: -6, prompt: null,
   },
   'commuter-b': {
-    id: 'commuter-b', name: 'commuter-b', display: '출근하는 사람', era: '2026', map: 'industrial_district_stop',
+    id: 'commuter-b', name: 'commuter-b', display: '출근하는 사람', era: '2026', map: 'industrial_district_stop', if: { not: { flag: 'evening:start' } },
     art: 'characters/guardian', home: { x: 1260, facing: -1 }, area: [700, 1300], speed: 40, stride: 7, base: 'idle',
     routine: [{ walk: 1070 }, { act: [2, 3] }, { walk: 720 }, { wait: [2, 3] }, { walk: 1290 }, { wait: [1, 2] }], lane: -3, prompt: null,
   },
+  // DEV 0.0.7: the evening. Minseok is the one who will be met again in the later eras:
+  // keep his id. Once met he walks along (systems/CompanionSystem.js moves him then);
+  // before that he waits where his answer put him (data/phone.js).
+  friend_minseok: {
+    id: 'friend_minseok', name: 'friend_minseok', display: '민석', era: '2026', map: 'evening_shopping_street',
+    art: 'characters/friend-minseok', sitArt: 'characters/friend-minseok-sit',
+    home: { x: 1010, facing: -1 }, area: [990, 1030], speed: 70, stride: 7.5, base: 'act',
+    routine: [{ act: [4, 7] }, { look: [1.5, 3] }, { wait: [2, 3] }],
+    // not there yet if he was told "tired" and not called again (or once the evening with him is over)
+    if: { all: [{ not: { flag: 'minseok:left' } }, { any: [{ not: { choice: ['minseok-evening', 'tired'] } }, { choice: ['minseok-evening-2', 'now'] }] }] },
+    core: true, lane: 3, prompt: '말 걸기', promptY: 92, companion: true, reach: 40,
+    talk: [{ act: ['talk-minseok'] }],
+    at: {
+      // told "wait a moment": he waits near the way in
+      evening_shopping_street: {},
+    },
+  },
+  // the snack bar's grandmother: she knows what the hill's tank was like
+  'shop-grandma': {
+    id: 'shop-grandma', name: 'shop-grandma', display: '분식집 할머니', era: '2026', map: 'evening_shopping_street',
+    art: 'characters/seat-lady', home: { x: 820, facing: 1 }, area: [800, 860], speed: 18, stride: 5, base: 'act',
+    routine: [{ act: [5, 8] }, { wait: [2, 4] }, { look: [1, 2] }], core: true, lane: -2, prompt: '말 걸기', promptY: 86,
+    talk: [{ when: [{ if: { item: 'old-photo' }, do: [{ talk: 'grandma-shop-photo' }] }, { do: [{ talk: 'grandma-shop' }] }] }],
+  },
+  'shop-passer': {
+    id: 'shop-passer', name: 'shop-passer', display: '지나가는 사람', era: '2026', map: 'evening_shopping_street',
+    art: 'characters/window-rider', home: { x: 1500, facing: -1 }, area: [200, 1700], speed: 38, stride: 7, base: 'idle',
+    routine: [{ walk: 300 }, { wait: [2, 3] }, { walk: 1650 }, { wait: [2, 4] }], lane: -6, prompt: null,
+  },
+  'shop-passer-2': {
+    id: 'shop-passer-2', name: 'shop-passer-2', display: '지나가는 사람', era: '2026', map: 'evening_shopping_street',
+    art: 'characters/uni-student', home: { x: 420, facing: 1 }, area: [150, 1650], speed: 46, stride: 8, base: 'idle',
+    routine: [{ walk: 1600 }, { wait: [1, 3] }, { walk: 200 }, { wait: [3, 5] }], lane: -4, prompt: null,
+  },
+  // at the crossing: he has lived here long enough to remember the stationery
+  'crossing-man': {
+    id: 'crossing-man', name: 'crossing-man', display: '동네 아저씨', era: '2026', map: 'railway_crossing',
+    art: 'characters/walker', home: { x: 760, facing: -1 }, area: [720, 800], speed: 20, stride: 6, base: 'look',
+    routine: [{ look: [3, 5] }, { wait: [2, 3] }, { wander: [720, 800] }], core: true, lane: -2, prompt: '말 걸기', promptY: 90,
+    talk: [{ when: [{ if: { item: 'old-photo' }, do: [{ talk: 'crossing-man-photo' }] }, { do: [{ talk: 'crossing-man' }] }] }],
+  },
+  'river-walker': {
+    id: 'river-walker', name: 'river-walker', display: '산책하는 사람', era: '2026', map: 'riverside_walk',
+    art: 'characters/guardian', home: { x: 1900, facing: -1 }, area: [300, 2200], speed: 30, stride: 6.5, base: 'look',
+    routine: [{ walk: 400 }, { look: [2, 4] }, { walk: 2100 }, { look: [3, 5] }], lane: -6, prompt: null,
+  },
 }
+

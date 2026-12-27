@@ -189,6 +189,80 @@ def render_motif():
     return st * (0.5 / np.max(np.abs(st)))
 
 
+def strings(f, dur, vel=0.5):
+    """DEV 0.0.7: a warm bowed section: three slightly detuned saw-like voices, darker in
+    the top, a slow bow in and out, a gentle vibrato that comes in late"""
+    n = int((dur + 1.4) * SR)
+    t = np.arange(n) / SR
+    out = np.zeros(n)
+    vib = 1 + 0.0028 * np.sin(2 * np.pi * 5.2 * t) * np.clip((t - 0.6) / 0.8, 0, 1)
+    for det in (-0.0024, 0.0, 0.0021):
+        ph = 2 * np.pi * f * (1 + det) * np.cumsum(vib) / SR
+        for k in range(1, 11):
+            if f * k > 7000:
+                break
+            out += (0.9 / k) * np.exp(-k * 0.18) * np.sin(k * ph + rng.random() * 6.28)
+    env = np.clip(t / 0.9, 0, 1) ** 1.4 * np.clip((dur + 1.2 - t) / 1.2, 0, 1)
+    return out * env * vel / 3
+
+
+def render_sunset():
+    """DEV 0.0.7: 이름 모를 노래, for the sunset hill (theme_unknown_song_sunset). The same
+    melody and chords, slower to unfold: the piano alone at first, the strings and a soft pad
+    coming in where the view opens out, a wide room, room left between the notes. Not grander,
+    only wider. About 92 s; loops (in from quiet, out to quiet)."""
+    global rng
+    rng = np.random.default_rng(1227)
+    form = FORM
+    total = len(form) * BAR + 6
+    mix_ = np.zeros(int(total * SR) + SR * 6)
+    wide = np.zeros_like(mix_)                           # what goes to the long room only
+
+    def put(sig, at, into=mix_):
+        i = max(0, int(at * SR))
+        into[i:i + sig.size] += sig[: into.size - i]
+
+    for b, ch in enumerate(form):
+        start = b * BAR
+        freqs = [hz(x) for x in CHORDS[ch]]
+        # the left hand: sparser than the song, a long note and two answers
+        for k, p_ in enumerate([0, 2, 3] if b < 4 else [0, 1, 2, 3, 2]):
+            at = start + [0, 1.5, 2.5, 3, 3.5][k] * BEAT + rng.normal(0, 0.02)
+            vel = (0.36 if k == 0 else 0.24) * (0.85 + 0.3 * rng.random())
+            put(piano(freqs[p_], BEAT * 2.2, vel) * 0.5, at)
+        # the strings and the pad: from bar 8, swelling through the B part, thinner at the end
+        if b >= 8:
+            swell = {**{i: 0.35 for i in range(8, 12)}, **{i: 0.75 for i in range(12, 20)}, **{i: 0.45 for i in range(20, 24)}}[b]
+            for f in freqs[1:]:
+                put(strings(f, BAR * 1.02, 0.11 * swell), start, wide)
+            put(pad(freqs[1:], BAR) * 0.12 * swell, start, wide)
+            if 12 <= b < 20:                             # a counter line in the violas, long notes
+                top = freqs[-1] * (2 if b % 2 else 1.5)
+                put(strings(top, BAR * 0.98, 0.07), start + BEAT, wide)
+    for bar, beat, name, length, vel in M:
+        late = rng.normal(0, 0.025) + 0.02
+        put(piano(hz(name), length * BEAT * 1.05, vel * 0.85 * (0.9 + 0.2 * rng.random())) * 0.8, bar * BAR + beat * BEAT + late)
+
+    def ir(seed, length):
+        r = np.random.default_rng(seed)
+        n = int(length * SR)
+        t = np.arange(n) / SR
+        x = r.standard_normal(n) * np.exp(-t * (6.5 / length))
+        return np.convolve(x, np.ones(13) / 13, 'same') * 0.035
+
+    dry = mix_ / (np.max(np.abs(mix_)) + 1e-9)
+    wv = wide / (np.max(np.abs(mix_)) + 1e-9)
+    left = dry * 0.62 + fftconvolve(dry, ir(11, 3.6))[: dry.size] * 0.8 + wv * 0.5 + fftconvolve(wv, ir(13, 5.2))[: dry.size] * 1.1
+    right = dry * 0.62 + fftconvolve(dry, ir(12, 3.6))[: dry.size] * 0.8 + wv * 0.5 + fftconvolve(wv, ir(14, 5.2))[: dry.size] * 1.1
+    st = np.stack([left, right], 1)[: int((len(form) * BAR + 5) * SR)]
+    n = st.shape[0]
+    fade = np.ones(n)
+    fade[-int(4.5 * SR):] = np.linspace(1, 0, int(4.5 * SR)) ** 1.6
+    fade[: int(0.08 * SR)] = np.linspace(0, 1, int(0.08 * SR))
+    st *= fade[:, None]
+    return st * (0.62 / np.max(np.abs(st)))
+
+
 def write_ogg(st, out):
     with tempfile.TemporaryDirectory() as d:
         w = os.path.join(d, 'song.wav')
@@ -202,6 +276,12 @@ def write_ogg(st, out):
 
 def main():
     import sys
+    if '--sunset' in sys.argv:  # DEV 0.0.7: the sunset hill's arrangement; the song itself is left as it is
+        out = OUT.replace('theme_unknown_song.ogg', 'theme_unknown_song_sunset.ogg')
+        st = render_sunset()
+        write_ogg(st, out)
+        print(f'theme_unknown_song_sunset.ogg  {st.shape[0] / SR:.1f} s  {os.path.getsize(out) // 1024} KB')
+        return
     if '--motif' in sys.argv:  # DEV 0.0.5: only the motif; the song itself is left as it is
         out = OUT.replace('theme_unknown_song.ogg', 'theme_unknown_song_motif.ogg')
         st = render_motif()

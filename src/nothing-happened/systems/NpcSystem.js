@@ -72,6 +72,8 @@ export class Npc {
   }
 
   update(dt, { player = null, near = null } = {}) {
+    // DEV 0.0.7: a puppet is moved by someone else (systems/CompanionSystem.js)
+    if (this.puppet) return false
     this.t += dt
     if (this.talking) {
       this.state = 'TALK'
@@ -138,13 +140,13 @@ export class Npc {
     ctx.fill()
     ctx.translate(Math.round(this.x), feetY - FH + 1)
     ctx.scale(this.facing, 1)
-    art.draw(ctx, this.def.art, -FW / 2, 0, [c * FW, r * FH, FW, FH])
+    art.draw(ctx, this.art || this.def.art, -FW / 2, 0, [c * FW, r * FH, FW, FH])
     ctx.restore()
   }
 
   // what InteractionSystem reaches for
   get target() {
-    return { id: `npc:${this.id}`, kind: 'npc', npc: this.id, use: { at: this.x, range: 26, label: this.def.prompt || '말 걸기', name: this.def.display, promptY: this.def.promptY, do: this.def.talk } }
+    return { id: `npc:${this.id}`, kind: 'npc', npc: this.id, after: !!(this.puppet && this.def.companion), use: { at: this.x, range: this.def.reach || 26, label: this.def.prompt || '말 걸기', name: this.def.display, promptY: this.def.promptY, do: this.def.talk } }
   }
 }
 
@@ -200,6 +202,14 @@ export default class NpcSystem {
     if (!n) return
     n.talking = on
     if (!on) n.pose = null
+  }
+
+  // DEV 0.0.7: someone joining this place (a companion, after a change of place)
+  add(npc) {
+    if (this.byId[npc.id]) return this.byId[npc.id]
+    this.list.push(npc)
+    this.byId[npc.id] = npc
+    return npc
   }
 
   // only those that can be seen: a margin of half a person each side

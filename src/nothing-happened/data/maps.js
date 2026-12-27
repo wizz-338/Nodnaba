@@ -399,8 +399,10 @@ const INDUSTRIAL = {
   camera: { y: 120, top: -230, deadZone: 18, lookAhead: 40 },
   bounds: { min: 60, max: 1340 },
   spawn: { stand: 420 },
-  entries: { start: { x: 420, facing: 1 }, bus: { x: 420, facing: 1 } },
+  entries: { start: { x: 420, facing: 1 }, bus: { x: 420, facing: 1 }, company: { x: 1030, facing: -1 }, shops: { x: 1320, facing: -1 } },
   sounds: ['wind-winter', 'car'],
+  // DEV 0.0.7: once the makers' note at the door is closed, the day goes by: after work
+  arrive: [{ x: 0, if: { all: [{ flag: 'company:arrived' }, { not: { flag: 'evening:start' } }] }, do: [{ flag: 'evening:start' }, { travel: { scene: 'industrial_district_stop', entry: 'company' } }] }],
   emitters: [
     { sound: 'traffic', x: 700, range: 1300, every: [8, 15] },
     { sound: 'footstep', x: 900, range: 500, every: [3, 6] },
@@ -422,11 +424,208 @@ const INDUSTRIAL = {
     { id: 'company-door', use: { at: 1060, range: 26, label: '온결테크 본관 입구', promptY: 330, do: [{ talk: 'company-door', then: [{ flag: 'company:arrived' }, { notice: 'ep5-dev' }] }] } },
     { id: 'estate-map', use: { at: 760, range: 16, label: '단지 안내도', promptY: 330, do: [{ inspect: 'estate-map' }] } },
     { id: 'estate-sky', use: { at: 600, range: 22, label: '하늘 보기', promptY: 330, do: [{ gaze: true }] } },
+    // DEV 0.0.7: after work, the way to the shops; or straight home
+    { id: 'to-shops', if: { flag: 'evening:start' }, use: { at: 1330, range: 18, label: '상점거리 쪽으로', promptY: 330, do: [{ talk: 'to-shops', then: [{ travel: { scene: 'evening_shopping_street', entry: 'start' } }] }] } },
+    { id: 'go-home', if: { all: [{ flag: 'evening:start' }, { not: { flag: 'home:done' } }] }, use: { at: 290, range: 18, label: '집으로 간다', promptY: 330, do: [{ talk: 'go-home-ask' }] } },
   ],
   eras: { 2026: {} },
 }
 
-export const MAPS = { bedroom: BEDROOM, hallway: HALLWAY, neighborhood: NEIGHBORHOOD, convenience_store: CONVENIENCE_STORE, bus_stop: BUS_STOP, city_bus: CITY_BUS, industrial_district_stop: INDUSTRIAL }
+// ---- DEV 0.0.7: the evening after work (EPISODE 06). The walks share one evening sky.
+const EV = 'backgrounds/evening-2026/'
+const EVE_FLOOR = 446
+const eveningSky = (far = { art: `${EV}far`, y: 196, scroll: 0.3, tile: true }) => [
+  { id: 'sky', depth: 1, art: `${EV}sky`, y: 0, scroll: 0 },
+  { id: 'clouds-far', depth: 2, art: `${EV}clouds-far`, y: 24, scroll: 0.03, drift: -0.8, tile: true },
+  { id: 'clouds-near', depth: 3, art: `${EV}clouds-near`, y: -36, scroll: 0.1, drift: -1.8, tile: true },
+  { id: 'far', depth: 4, ...far },
+]
+const homeAsk = (at) => ({ id: 'go-home', if: { all: [{ flag: 'evening:start' }, { not: { flag: 'home:done' } }, { not: { flag: 'farewell:pending' } }] }, use: { at, range: 16, label: '집으로 간다', promptY: 320, do: [{ talk: 'go-home-ask' }] } })
+
+const SHOPS = {
+  id: 'evening_shopping_street',
+  name: '저녁 상점거리',
+  width: 1800,
+  height: 480,
+  floorY: EVE_FLOOR,
+  outdoor: true,
+  camera: { y: 120, top: -210, deadZone: 18, lookAhead: 40 },
+  bounds: { min: 40, max: 1760 },
+  spawn: { stand: 90 },
+  entries: { start: { x: 90, facing: 1 }, alley: { x: 612, facing: 1 }, crossing: { x: 1720, facing: -1 }, hill: { x: 1380, facing: -1 } },
+  sounds: ['street-evening', 'wind-winter'],
+  emitters: [
+    { sound: 'voices', x: 300, range: 500, every: [10, 18] },
+    { sound: 'sizzle', x: 1020, range: 380, every: [6, 11] },
+    { sound: 'chime', x: 1560, range: 400, every: [16, 30] },
+    { sound: 'footstep', x: 900, range: 500, every: [4, 7] },
+  ],
+  npcs: ['friend_minseok', 'shop-grandma', 'shop-passer', 'shop-passer-2'],
+  // short things Minseok says on the way, each once (systems/CompanionSystem.js)
+  barks: [
+    { id: 'b-restaurant', x: 280, lines: ['여기 가게 아직도 있네.'] },
+    { id: 'b-stationery', x: 520, lines: ['여기 문구점도 없어졌네.', '옛날에는 여기 진짜 자주 왔는데.'] },
+    { id: 'b-pharmacy', x: 1300, if: { item: 'old-photo' }, lines: ['너 그때 기억나냐?', '…아니다, 됐다.'] },
+  ],
+  layers: [
+    ...eveningSky(),
+    { id: 'street', depth: 5, art: 'backgrounds/shops-2026/street', y: 0, scroll: 1 },
+    { id: 'steam', depth: 6, hook: 'steam' },
+  ],
+  objects: [
+    { id: 'to-estate', use: { at: 46, range: 14, label: '산업단지 쪽으로', promptY: 320, do: [{ travel: { scene: 'industrial_district_stop', entry: 'shops' } }] } },
+    homeAsk(140),
+    { id: 'restaurant', use: { at: 285, range: 26, label: '소담식당', promptY: 320, do: [{ talk: 'shop-restaurant' }] } },
+    { id: 'old-stationery', use: { at: 520, range: 22, label: '동네문구', promptY: 320, do: [{ clue: 'now-old-stationery' }, { talk: 'shop-stationery' }] } },
+    { id: 'alley-in', use: { at: 615, range: 10, label: '골목 안으로', promptY: 320, do: [{ act: ['alley'] }, { travel: { scene: 'back_alley_lot', entry: 'start' } }] } },
+    { id: 'snack', use: { at: 700, range: 18, label: '할매분식', promptY: 320, do: [{ talk: 'shop-snack' }] } },
+    { id: 'cart', use: { at: 1050, range: 30, label: '어묵 가게', promptY: 330, do: [{ act: ['cart'] }] } },
+    { id: 'shops-sky', use: { at: 960, range: 14, label: '하늘 보기', promptY: 300, do: [{ gaze: true }] } },
+    { id: 'pharmacy', use: { at: 1285, range: 24, label: '보람약국', promptY: 320, do: [{ talk: 'shop-pharmacy' }] } },
+    { id: 'laundry', use: { at: 1565, range: 24, label: '맑은세탁', promptY: 320, do: [{ talk: 'shop-laundry' }] } },
+    { id: 'to-crossing', if: { not: { flag: 'farewell:pending' } }, use: { at: 1752, range: 14, label: '철길 쪽으로', promptY: 320, do: [{ travel: { scene: 'railway_crossing', entry: 'start' } }] } },
+  ],
+  eras: { 2026: {} },
+}
+
+// the wrong way: an alley behind the old stationery, an empty lot, a wall
+const ALLEY = {
+  id: 'back_alley_lot',
+  name: '상점거리 뒷골목',
+  width: 900,
+  height: 480,
+  floorY: EVE_FLOOR,
+  outdoor: true,
+  camera: { y: 120, top: -230, deadZone: 18, lookAhead: 40 },
+  bounds: { min: 40, max: 850 },
+  spawn: { stand: 70 },
+  entries: { start: { x: 70, facing: 1 } },
+  sounds: ['wind-winter'],
+  emitters: [{ sound: 'bird', x: 720, range: 500, every: [9, 16] }, { sound: 'voices', x: 0, range: 600, every: [14, 24] }],
+  npcs: [],
+  barks: [],
+  arrive: [{ x: 600, if: { not: { flag: 'alley:lot' } }, do: [{ flag: 'alley:lot' }, { act: ['wrong-road'] }] }],
+  layers: [...eveningSky(), { id: 'alley', depth: 5, art: 'backgrounds/shops-2026/alley', y: 0, scroll: 1 }],
+  objects: [
+    { id: 'to-shops', use: { at: 46, range: 14, label: '상점거리로', promptY: 320, do: [{ travel: { scene: 'evening_shopping_street', entry: 'alley' } }] } },
+    { id: 'hardware', use: { at: 350, range: 30, label: '대성철물', promptY: 320, do: [{ talk: 'alley-hardware' }] } },
+    { id: 'lot-crate', use: { at: 656, range: 16, label: '나무 상자', promptY: 330, do: [{ talk: 'alley-crate' }] } },
+    { id: 'lot-sky', use: { at: 760, range: 20, label: '하늘 보기', promptY: 300, do: [{ gaze: { line: 'alley-sky', flag: 'alley:sky' } }] } },
+    { id: 'lot-wall', use: { at: 846, range: 12, label: '막다른 담', promptY: 330, do: [{ talk: 'alley-wall' }] } },
+  ],
+  eras: { 2026: {} },
+}
+
+const CROSSING = {
+  id: 'railway_crossing',
+  name: '철길 건널목',
+  width: 2000,
+  height: 480,
+  floorY: EVE_FLOOR,
+  outdoor: true,
+  camera: { y: 120, top: -210, deadZone: 18, lookAhead: 40 },
+  bounds: { min: 40, max: 1960 },
+  spawn: { stand: 70 },
+  entries: { start: { x: 70, facing: 1 }, river: { x: 1930, facing: -1 }, stairs: { x: 950, facing: -1 } },
+  sounds: ['wind-winter', 'car'],
+  emitters: [{ sound: 'voices', x: 400, range: 500, every: [14, 24] }, { sound: 'bird', x: 1200, range: 600, every: [10, 18] }, { sound: 'footstep', x: 1500, range: 500, every: [5, 9] }],
+  npcs: ['crossing-man'],
+  // the crossing: where the path goes over the tracks to the stairs (scenes/CrossingScene.js)
+  crossing: { from: 880, to: 1000, near: [720, 1120], gateL: 852, gateR: 1006, trackY: 404 },
+  barks: [
+    { id: 'b-crossing', x: 760, lines: ['여기 아직도 있네.'] },
+    { id: 'b-florist', x: 640, if: { item: 'old-photo' }, lines: ['저기 꽃집… 원래 뭐였더라.'] },
+  ],
+  layers: [
+    ...eveningSky({ art: 'backgrounds/crossing-2026/hill', y: 110, scroll: 0.5 }),
+    { id: 'road', depth: 5, art: 'backgrounds/crossing-2026/road', y: 0, scroll: 1 },
+    { id: 'train', depth: 6, hook: 'train' },
+    { id: 'gates', depth: 7, hook: 'gates' },
+  ],
+  objects: [
+    { id: 'to-shops', use: { at: 46, range: 14, label: '상점거리로', promptY: 320, do: [{ travel: { scene: 'evening_shopping_street', entry: 'crossing' } }] } },
+    { id: 'board', use: { at: 580, range: 18, label: '동네 안내도', promptY: 330, do: [{ inspect: 'neighbourhood-board' }] } },
+    { id: 'florist', use: { at: 720, range: 30, label: '온새 꽃집', promptY: 300, do: [{ inspect: 'florist-sign' }] } },
+    { id: 'crossing-sign', use: { at: 862, range: 14, label: '건널목 표지판', promptY: 300, do: [{ clue: 'now-crossing' }, { act: ['seen', 'crossing'] }, { talk: 'crossing-sign' }] } },
+    { id: 'crossing', use: { at: 940, range: 26, label: '건널목 건너기', promptY: 320, do: [{ act: ['cross'] }] } },
+    { id: 'tree', art: 'backgrounds/crossing-2026/tree', x: 980, y: 132, use: { at: 1030, range: 14, label: '기울어진 나무', promptY: 250, do: [{ clue: 'now-tree' }, { act: ['seen', 'tree'] }, { talk: 'tree-look' }] } },
+    { id: 'stairs', use: { at: 1090, range: 18, label: '언덕 계단', promptY: 290, do: [{ clue: 'now-stairs' }, { act: ['seen', 'stairs'] }, { talk: 'stairs-look' }] } },
+    { id: 'tank', use: { at: 1180, range: 26, label: '언덕 위 물탱크', promptY: 240, do: [{ inspect: 'grey-tank' }] } },
+    { id: 'crossing-sky', use: { at: 1400, range: 20, label: '하늘 보기', promptY: 300, do: [{ gaze: true }] } },
+    { id: 'postbox', use: { at: 1605, range: 12, label: '빨간 우체통', promptY: 330, do: [{ clue: 'now-postbox' }, { talk: 'postbox' }] } },
+    { id: 'to-river', use: { at: 1955, range: 14, label: '하천길로', promptY: 320, do: [{ act: ['to-river'] }] } },
+  ],
+  eras: { 2026: {} },
+}
+
+const RIVER = {
+  id: 'riverside_walk',
+  name: '하천 산책로',
+  width: 2400,
+  height: 480,
+  floorY: EVE_FLOOR,
+  outdoor: true,
+  camera: { y: 120, top: -230, deadZone: 18, lookAhead: 40 },
+  bounds: { min: 40, max: 2360 },
+  spawn: { stand: 70 },
+  entries: { start: { x: 70, facing: 1 }, hill: { x: 2330, facing: -1 } },
+  sounds: ['water', 'wind-winter'],
+  emitters: [{ sound: 'bird', x: 900, range: 700, every: [9, 16] }, { sound: 'reeds', x: 1400, range: 900, every: [6, 12] }, { sound: 'traffic', x: 2000, range: 1400, every: [12, 22] }],
+  npcs: ['river-walker'],
+  barks: [
+    { id: 'b-water', x: 420, lines: ['물 진짜 맑아졌다.'] },
+    { id: 'b-works', x: 760, lines: ['옛날엔 여기 맨날 공사 중이었는데.'] },
+    { id: 'b-bridge', x: 1520, lines: ['저 다리 기억나냐?', '…아, 그게 벌써 그렇게 됐나.'] },
+  ],
+  arrive: [
+    { x: 1040, if: [{ flag: 'minseok:with' }, { not: { event: ['event_casual_conversation_2026', 'talked'] } }], do: [{ act: ['casual'] }] },
+    { x: 2000, if: [{ flag: 'minseok:with' }, { event: ['event_take_long_way_2026', 'river'] }], do: [{ act: ['long-way'] }] },
+  ],
+  layers: [
+    ...eveningSky({ art: 'backgrounds/river-2026/far', y: 68, scroll: 0.3, tile: true }),
+    { id: 'bank', depth: 5, art: 'backgrounds/river-2026/bank', y: 0, scroll: 1 },
+    { id: 'water', depth: 6, hook: 'water' },
+    { id: 'reeds', depth: 7, hook: 'reeds' },
+  ],
+  objects: [
+    { id: 'to-crossing', use: { at: 46, range: 14, label: '철길 쪽으로', promptY: 320, do: [{ travel: { scene: 'railway_crossing', entry: 'river' } }] } },
+    { id: 'water-look', use: { at: 640, range: 24, label: '강물 보기', promptY: 330, do: [{ gaze: { line: 'river-sky', flag: 'river:looked' } }] } },
+    { id: 'river-bench', use: { at: 1112, range: 22, label: '벤치', promptY: 330, do: [{ talk: 'river-bench' }] } },
+    { id: 'bridge', use: { at: 1610, range: 30, label: '작은 다리', promptY: 300, do: [{ talk: 'river-bridge' }] } },
+    { id: 'to-hill', use: { at: 2356, range: 16, label: '언덕으로', promptY: 300, do: [{ act: ['to-hill'] }] } },
+  ],
+  eras: { 2026: {} },
+}
+
+// the sunset hill: 1400 x 720, mostly sky; the scene draws it (scenes/HillScene.js)
+const HILL = {
+  id: 'sunset_hill',
+  name: '노을 언덕',
+  width: 1400,
+  height: 720,
+  floorY: 660,
+  outdoor: true,
+  camera: { y: 360, top: 0, deadZone: 18, lookAhead: 40 },
+  bounds: { min: 40, max: 1360 },
+  spawn: { stand: 150 },
+  entries: { stairs: { x: 150, facing: 1 }, river: { x: 1330, facing: -1 }, start: { x: 150, facing: 1 } },
+  sounds: ['wind-soft'],
+  emitters: [{ sound: 'reeds', x: 700, range: 900, every: [7, 13] }, { sound: 'traffic', x: 700, range: 2000, every: [16, 28] }],
+  npcs: [],
+  barks: [],
+  sunset: { rate: 1 / 60, start: 0.35 }, // phases per second (0 afternoon .. 4 night), where it starts
+  layers: [],
+  objects: [
+    { id: 'to-crossing', use: { at: 56, range: 14, label: '계단 내려가기', promptY: 560, do: [{ act: ['leave', 'crossing'] }] } },
+    { id: 'hill-view', use: { at: 560, range: 22, label: '하늘 보기', promptY: 560, do: [{ act: ['scenic'] }] } },
+    { id: 'hill-bench', use: { at: 722, range: 26, label: '벤치에 앉기', promptY: 600, do: [{ act: ['bench'] }] } },
+    { id: 'hill-tank', use: { at: 1062, range: 30, label: '물탱크', promptY: 500, do: [{ talk: 'hill-tank' }] } },
+    { id: 'to-river', use: { at: 1352, range: 14, label: '하천 쪽으로', promptY: 560, do: [{ act: ['leave', 'river'] }] } },
+  ],
+  eras: { 2026: {} },
+}
+
+export const MAPS = { bedroom: BEDROOM, hallway: HALLWAY, neighborhood: NEIGHBORHOOD, convenience_store: CONVENIENCE_STORE, bus_stop: BUS_STOP, city_bus: CITY_BUS, industrial_district_stop: INDUSTRIAL, evening_shopping_street: SHOPS, back_alley_lot: ALLEY, railway_crossing: CROSSING, riverside_walk: RIVER, sunset_hill: HILL }
 export const ERAS = ['2026', '2029', '2033', '2037', '2041'] // planned; only 2026 has a map yet
 
 const override = (list, by = {}) =>

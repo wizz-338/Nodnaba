@@ -28,6 +28,8 @@ export const ITEMS = Object.fromEntries(
     item('screwdriver', { name: '작은 드라이버', desc: '사장님의 공구함에서 빌린 작은 십자 드라이버.', usable: true }),
     // DEV 0.0.5: found under the bus stop's bench (never opened further than it needs)
     item('wallet', { name: '갈색 지갑', desc: '정류장 벤치 아래에 떨어져 있던 오래된 갈색 가죽 지갑. 누구 걸까.', inspect: 'wallet' }),
+    // DEV 0.0.7: the photo Minseok sent (a copy on the phone, kept in the bag to look at)
+    item('old-photo', { name: '오래된 사진', desc: '민석이 보내 준 2010년 사진. 어릴 때 자주 가던 언덕 아래.', inspect: 'old-photo' }),
   ].map((i) => [i.id, i]),
 )
 

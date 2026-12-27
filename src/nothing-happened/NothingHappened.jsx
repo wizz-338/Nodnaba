@@ -11,6 +11,7 @@ import LockPanel from './components/LockPanel.jsx'
 import MainMenu from './components/MainMenu.jsx'
 import MemoryNotebook from './components/MemoryNotebook.jsx'
 import Notice from './components/Notice.jsx'
+import PhotoComparePanel from './components/PhotoComparePanel.jsx'
 import PauseMenu from './components/PauseMenu.jsx'
 import RadioPanel from './components/RadioPanel.jsx'
 import Smartphone from './components/Smartphone.jsx'
@@ -23,7 +24,7 @@ import './styles/game.css'
 import './styles/panels.css'
 
 // the panel on top of the engine's stack; the ones under it wait, unseen
-const PANELS = { inventory: Inventory, notebook: MemoryNotebook, hint: HintPanel, inspect: InspectionView, lock: LockPanel, ending: EndingPanel, album: Album, notice: Notice, radio: RadioPanel }
+const PANELS = { inventory: Inventory, notebook: MemoryNotebook, hint: HintPanel, inspect: InspectionView, lock: LockPanel, ending: EndingPanel, album: Album, notice: Notice, radio: RadioPanel, 'photo-compare': PhotoComparePanel }
 const STORY_MODES = ['play', 'dialogue', 'gaze', 'cut']
 
 export default function NothingHappened({ exitHref = '#/' }) {
@@ -31,6 +32,7 @@ export default function NothingHappened({ exitHref = '#/' }) {
   const canvas = useRef(null)
   const cover = useRef(null)
   const prompt = useRef(null)
+  const bark = useRef(null)
   const [engine, setEngine] = useState(null)
   const [ui, setUI] = useState({ mode: 'loading' })
   const touch = useTouch()
@@ -48,6 +50,11 @@ export default function NothingHappened({ exitHref = '#/' }) {
         if (!prompt.current) return
         prompt.current.style.left = `${x * 100}%`
         prompt.current.style.top = `${y * 100}%`
+      },
+      onBark: (x, y) => {
+        if (!bark.current) return
+        bark.current.style.left = `${x * 100}%`
+        bark.current.style.top = `${y * 100}%`
       },
       reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
     })
@@ -119,6 +126,30 @@ export default function NothingHappened({ exitHref = '#/' }) {
               <kbd>E</kbd> 돌아가기
             </p>
           </>
+        )}
+        {ui.bark && mode === 'play' && !top && !menu && (
+          <p className="nh-bark" ref={bark} key={ui.bark.id} aria-live="polite" data-bark="friend_minseok">
+            {ui.bark.text}
+          </p>
+        )}
+        {mode === 'scenic' && (
+          <div className="nh-scenic" data-phase={ui.scenic?.phase || ''}>
+            {ui.gazeLine && (
+              <p className="nh-gaze-line" aria-live="polite">
+                {ui.gazeLine}
+              </p>
+            )}
+            {!menu && (
+              <div className="nh-scenic__bar">
+                <button type="button" className="nh-scenic__btn" tabIndex={-1} data-scenic="photo" aria-label="사진 찍기" onClick={() => engine.takePhoto()}>
+                  사진
+                </button>
+                <button type="button" className="nh-scenic__btn" tabIndex={-1} data-scenic="exit" aria-label="돌아가기" onClick={() => engine.endScenic()}>
+                  <kbd>E</kbd> 돌아가기
+                </button>
+              </div>
+            )}
+          </div>
         )}
         {ui.skip && mode !== 'dialogue' && (
           <button type="button" className="nh-skip" tabIndex={-1} onClick={() => engine.press('interact')}>

@@ -568,4 +568,79 @@ export const INSPECTIONS = {
     start: 'front',
     views: { front: { art: 'inspect/estate-map', say: ['한빛산업단지 안내도.', '온결테크 본관은 정류장에서 오른쪽으로 조금만 가면 된다.'], texts: [{ text: '한빛산업단지\n3로 12  온결테크 본관 →', x: 20, y: 30, w: 200, size: 10 }] } },
   },
+  // DEV 0.0.7: the old photo (Minseok's, 2010) and what is there today
+  'old-photo': {
+    title: '오래된 사진 (2010)',
+    start: 'photo',
+    views: {
+      photo: {
+        art: 'inspect/old-photo-2010',
+        say: ['2010년 10월. 빛이 조금 바랬다.', '언덕 아래, 철길 건널목 앞에서 찍은 사진이다.'],
+        enter: [{ clue: 'old-photo' }, { memory: 'memory_old_photo' }, { event: ['event_old_photo_2026', 'looked'] }, { record: ['event_old_photo_2026', 'looked', true] }],
+        spots: [
+          { id: 'tank', label: '언덕 위 물탱크', x: 126, y: 4, w: 32, h: 44, do: [{ say: ['언덕 꼭대기의 빨간 물탱크.', '다리가 네 개, 오른쪽에 사다리가 붙어 있다.'] }] },
+          { id: 'crossing', label: '건널목', x: 66, y: 70, w: 64, h: 60, do: [{ say: ['X자 표지판, 줄무늬 차단기.', '경고등은 하나짜리다.'] }] },
+          { id: 'shop', label: '문구점', x: 12, y: 62, w: 80, h: 68, do: [{ say: ['‘행운문구’. 아치 모양 창문.', '오른쪽에 둥근 노란 간판이 걸려 있다.'] }] },
+          { id: 'tree', label: '어린 나무', x: 134, y: 52, w: 34, h: 70, do: [{ say: ['계단 아래 어린 나무. 줄기가 오른쪽으로 기울어 있다.'] }] },
+          { id: 'stairs', label: '계단', x: 168, y: 50, w: 60, h: 64, do: [{ say: ['철길 너머 언덕으로 오르는 계단.'] }] },
+          { id: 'compare', label: '지금 풍경과 비교', x: 178, y: 118, w: 58, h: 28, do: [{ panel: 'photo-compare' }] },
+        ],
+      },
+    },
+  },
+  'florist-sign': {
+    title: '온새 꽃집',
+    start: 'sign',
+    views: {
+      sign: {
+        art: 'inspect/florist-sign',
+        say: ['꽃집의 간판. 그 아래에 다른 글자 자국이 희미하게 남아 있다.', '행… 운… 문… 구.'],
+        enter: [{ clue: 'now-shop' }, { act: ['seen', 'shop'] }],
+        spots: [
+          { id: 'old-letters', label: '글자 자국', x: 56, y: 80, w: 120, h: 24, do: [{ say: '‘행운문구’. 예전 간판을 떼어 낸 자리다.' }] },
+          { id: 'bracket', label: '둥근 간판 걸이', x: 150, y: 24, w: 66, h: 46, do: [{ say: '둥근 간판 걸이. 걸이는 옛날 그대로인 것 같다.' }] },
+        ],
+      },
+    },
+  },
+  // DEV 0.0.7: the paper cup of fishcake soup (only after it was had)
+  'fishcake-cup': {
+    title: '어묵 국물',
+    start: 'cup',
+    views: {
+      cup: {
+        art: 'inspect/fishcake-cup',
+        say: ['종이컵에 담긴 어묵 국물.', '손이 따뜻하다.'],
+        spots: [{ id: 'steam', label: '김', x: 80, y: 10, w: 80, h: 50, do: [{ say: '김이 천천히 올라간다.' }] }],
+      },
+    },
+  },
+  'grey-tank': {
+    title: '언덕 위 물탱크',
+    start: 'tank',
+    views: {
+      tank: {
+        art: 'inspect/grey-tank',
+        say: ['언덕 꼭대기의 회색 물탱크.', '아래쪽 칠이 벗겨진 자리에 빨간색이 비친다.'],
+        enter: [{ clue: 'now-tank' }, { act: ['seen', 'tank'] }],
+        spots: [
+          { id: 'legs', label: '다리', x: 70, y: 96, w: 100, h: 54, do: [{ say: '다리가 네 개.' }] },
+          { id: 'ladder', label: '사다리', x: 168, y: 26, w: 22, h: 124, do: [{ say: '오른쪽에 사다리.' }] },
+          { id: 'paint', label: '벗겨진 칠', x: 76, y: 78, w: 88, h: 18, do: [{ say: '회색 칠 아래로 빨간색이 보인다.' }] },
+        ],
+      },
+    },
+  },
+  'neighbourhood-board': {
+    title: '우리 동네 안내도',
+    start: 'board',
+    views: {
+      board: {
+        art: 'inspect/neighbourhood-board',
+        say: ['건널목을 건너 계단을 오르면 ‘노을 언덕’.', '하천을 따라 돌아가는 길도 언덕으로 이어진다.'],
+        enter: [{ clue: 'board-hill' }],
+        spots: [],
+      },
+    },
+  },
 }

@@ -18,11 +18,12 @@ export default class InteractionSystem {
       for (const o of list) {
         if (o.live === false) continue
         const d = Math.abs(o.use.at - x)
-        if (d <= o.use.range) near.push({ o, d, thing: o.kind !== 'npc' })
+        if (d <= o.use.range) near.push({ o, d, thing: o.kind !== 'npc', after: !!o.after })
       }
     }
     // the nearest wins; on a tie, a thing (people move on, a thing stays)
-    near.sort((a, b) => a.d - b.d || (b.thing ? 1 : 0) - (a.thing ? 1 : 0))
+    // (DEV 0.0.7: someone walking along with you comes after anything else in reach: Q reaches them)
+    near.sort((a, b) => a.after - b.after || a.d - b.d || (b.thing ? 1 : 0) - (a.thing ? 1 : 0))
     this.near = near.map((n) => n.o)
     const picked = this.picked && this.near.find((o) => o.id === this.picked)
     if (!picked) this.picked = null
