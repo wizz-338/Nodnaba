@@ -1,0 +1,66 @@
+{
+ "source": "assets/hojo/s01 (Astra, S01 미술 인계 01)",
+ "background": {
+  "file": "corridor.png",
+  "w": 1672,
+  "h": 941,
+  "floor": 829
+ },
+ "sprites": {
+  "hojo_idle": {
+   "file": "hojo_idle.png",
+   "w": 417,
+   "h": 565,
+   "scale": 0.78,
+   "sole": 560,
+   "cx": 243.2,
+   "top": 7,
+   "left": 143,
+   "right": 348
+  },
+  "hojo_walk_key": {
+   "file": "hojo_walk_key.png",
+   "w": 519,
+   "h": 565,
+   "scale": 0.78,
+   "sole": 559,
+   "cx": 262.9,
+   "top": 7,
+   "left": 68,
+   "right": 476
+  },
+  "hojo_dash_key": {
+   "file": "hojo_dash_key.png",
+   "w": 758,
+   "h": 550,
+   "scale": 0.78,
+   "sole": 545,
+   "cx": 467.4,
+   "top": 140,
+   "left": 49,
+   "right": 696
+  },
+  "king": {
+   "file": "king.png",
+   "w": 588,
+   "h": 603,
+   "scale": 0.69,
+   "sole": 595,
+   "cx": 355.0,
+   "top": 7,
+   "left": 240,
+   "right": 452
+  },
+  "wonryeong": {
+   "file": "wonryeong.png",
+   "w": 593,
+   "h": 578,
+   "scale": 0.69,
+   "sole": 570,
+   "cx": 240.9,
+   "top": 57,
+   "left": 121,
+   "right": 354
+  }
+ }
+}
