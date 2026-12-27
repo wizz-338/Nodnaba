@@ -675,30 +675,30 @@ def from_scene(path, box_, size=(IW, IH)):
 # ------------------------------------------------------------------ people
 P = {
     # NPC 01: an old man on the bench, a cap and a padded coat, hands on his knees
-    'grandpa': dict(h=0.9, girth=1.08, hunch=0.14, hair='short', hat='cap', coat='padded', act='look', sits=True, gait=0.6, head=9.4, glasses=True,
+    'grandpa': dict(h=0.9, girth=1.08, hunch=0.14, hair='crop', hat='cap', coat='padded', act='look', sits=True, gait=0.6, head=9.4, glasses=True,
                     tones=tones(skin=('#e6b8a4', '#f6d2bc', '#c28e84'), hair=('#d8d2e0', '#f0ecf4', '#b0a8bc'), hat=('#5a6a8a', '#7a8aa8', '#46546e'), coat=('#7a6a5a', '#9a8a7a', '#5e4e40'), pants=('#5a5470', '#706a8a', '#46405a'))),
     # NPC 02: a tall, thin student, earphones, a hoodie under a long padded coat
-    'uni-student': dict(h=1.05, girth=0.9, hair='short', coat='long', act='phone', holds='phone', earphones=True, gait=1.1, stride=0.5, head=9.4,
+    'uni-student': dict(h=1.05, girth=0.9, hair='medium', coat='long', act='phone', holds='phone', earphones=True, gait=1.1, stride=0.5, head=9.4,
                         tones=tones(hair=('#3b2d4a', '#56466a', '#281e36'), coat=('#3f4a6a', '#56628a', '#2c3450'), pants=('#5a6488', '#727ea4', '#46506e'), shoes=('#f0f0f8', '#ffffff', '#c8c8d8'))),
     # NPC 03: a woman on her way to work: a short beige coat, a scarf, a shoulder bag; brisk
-    'commuter-woman': dict(h=1.0, girth=0.92, hair='long', coat='short', act='watch', bag=True, scarf=True, gait=1.2, stride=0.52, head=9.4,
+    'commuter-woman': dict(h=1.0, girth=0.92, hair='ponytail', coat='short', act='watch', bag=True, scarf=True, gait=1.2, stride=0.52, head=9.4,
                            tones=tones(hair=('#4a3858', '#644e72', '#36284a'), coat=('#e0c8a8', '#f0dcc0', '#c0a888'), scarf=('#e98a8a', '#f6aaaa', '#c46a6a'), extra=('#7a5a4a', '#9a7a6a', '#5e4436'), pants=('#3f3a58', '#55507a', '#2c2840'))),
     # NPC 04: a broad man in his fifties, a grey jacket, a small bag; looks through it again and again
-    'commuter-man': dict(h=0.96, girth=1.18, hair='neat', coat='short', act='work', bag=True, gait=0.85, head=10.0,
+    'commuter-man': dict(h=0.96, girth=1.18, hair='part', coat='short', act='work', bag=True, gait=0.85, head=10.0,
                          tones=tones(skin=('#e9b49c', '#f6cdb4', '#c28a7c'), hair=('#5a5064', '#786c84', '#40384a'), coat=('#8a8a9a', '#a8a8b8', '#6c6c7c'), extra=('#5a4a3a', '#7a6a5a', '#40342a'), pants=('#46485e', '#5c5e78', '#34364a'))),
     # NPC 05: a school pupil with a backpack and its little charm; watches everyone
-    'schoolkid': dict(h=0.78, girth=0.95, hair='short', coat='padded', act='look', backpack=True, gait=1.05, stride=0.48, head=9.0, blush=True,
+    'schoolkid': dict(h=0.78, girth=0.95, hair='fringe', coat='padded', act='look', backpack=True, gait=1.05, stride=0.48, head=9.0, blush=True,
                       tones=tones(hair=('#2c2436', '#4a3d5a', '#1e1828'), coat=('#5f9a86', '#7fb8a4', '#4a7c6c'), extra=('#e98a8a', '#f6aaaa', '#c46a6a'), pants=('#3f4a6a', '#56628a', '#2c3450'))),
     # inside the 23
-    'driver': dict(h=0.98, girth=1.05, hair='short', hat='cap', coat='vest', act='watch', sits=True, gait=0.8, head=9.6,
+    'driver': dict(h=0.98, girth=1.05, hair='crop', hat='cap', coat='vest', act='watch', sits=True, gait=0.8, head=9.6,
                    tones=tones(hair=('#3b2d4a', '#56466a', '#281e36'), hat=('#3f4a6a', '#56628a', '#2c3450'), coat=('#5f7cc0', '#7f9fe0', '#4a5f9a'), sleeve=('#e6eefc', '#ffffff', '#c8d0e6'), pants=('#3f4a6a', '#56628a', '#2c3450'))),
-    'sleeper': dict(h=1.0, girth=1.0, hair='neat', coat='long', act='doze', sits=True, scarf=True, gait=0.8, head=9.6,
+    'sleeper': dict(h=1.0, girth=1.0, hair='crop', coat='long', act='doze', sits=True, scarf=True, gait=0.8, head=9.6,
                     tones=tones(hair=('#2c2436', '#4a3d5a', '#1e1828'), coat=('#6a5a7a', '#8a7a9a', '#4e4260'), scarf=('#c9a07c', '#e0bc98', '#a8805e'), pants=('#3f3a58', '#55507a', '#2c2840'))),
-    'phone-rider': dict(h=0.98, girth=0.95, hair='long', coat='padded', act='phone', holds='phone', earphones=True, sits=True, gait=0.9, head=9.4,
+    'phone-rider': dict(h=0.98, girth=0.95, hair='bob', coat='padded', act='phone', holds='phone', earphones=True, sits=True, gait=0.9, head=9.4,
                         tones=tones(hair=('#6a4a3a', '#8a6a5a', '#4e3428'), coat=('#f0f0f8', '#ffffff', '#c8c8d8'), pants=('#5a6488', '#727ea4', '#46506e'))),
-    'window-rider': dict(h=1.03, girth=0.95, hair='short', coat='long', act='look', bag=True, gait=0.9, head=9.4,
+    'window-rider': dict(h=1.03, girth=0.95, hair='crop', coat='long', act='look', bag=True, gait=0.9, head=9.4,
                          tones=tones(hair=('#3b2d4a', '#56466a', '#281e36'), coat=('#8a6a5a', '#a8887a', '#6c5044'), extra=('#3f3a58', '#5a5478', '#2c2840'), pants=('#3f3a58', '#55507a', '#2c2840'))),
-    'seat-lady': dict(h=0.84, girth=1.12, hunch=0.16, hair='perm', coat='padded', act='look', bag=True, gait=0.6, stride=0.3, head=9.2,
+    'seat-lady': dict(h=0.84, girth=1.12, hunch=0.16, hair='bun', coat='padded', act='look', bag=True, gait=0.6, stride=0.3, head=9.2,
                       tones=tones(hair=('#3b2d4a', '#56466a', '#281e36'), coat=('#c46a8a', '#e08aa6', '#a04e6c'), extra=('#7fb8a4', '#a6d6c4', '#5a9482'), pants=('#5a5878', '#706e90', '#46445e'))),
 }
 

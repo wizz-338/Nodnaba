@@ -456,11 +456,112 @@ def foreground():
     return im
 
 
+# ------------------------------------------------------------- hair
+# Hair for every person in this game, drawn around the face rather than as a
+# ball the face sits in. All of it is in units of the face: F is the face's
+# centre and R its height radius, the person faces right (the back of the head
+# is on the left). hair_back() goes before the face, hair_front() after it.
+# Parts: 'hair' (the mass), 'hairb' (strands, a shade darker), 'hairl' (a
+# little shine). STYLES says what each style has; nothing here moves the face,
+# the ears or the head.
+HAIR_STYLES = ('part', 'messy', 'swept', 'crop', 'medium', 'fringe', 'soft', 'bun', 'ponytail', 'bob', 'long')
+
+
+def _arc(F, R, a0, a1, r, n=10, ox=0.0, oy=0.0, ry=None):
+    ry = r if ry is None else ry
+    return [(F[0] + (ox + r * math.cos(math.radians(a0 + (a1 - a0) * i / n))) * R,
+             F[1] + (oy + ry * math.sin(math.radians(a0 + (a1 - a0) * i / n))) * R) for i in range(n + 1)]
+
+
+def _pts(F, R, pts):
+    return [(F[0] + x * R, F[1] + y * R) for x, y in pts]
+
+
+# the line where the hair meets the forehead, front (right) to back, per style:
+# tips hang, valleys go up; the eye sits at about (0.53, 0)
+FRINGE = {
+    'part':     [(0.88, -0.46), (0.84, -0.5), (0.7, -0.3), (0.52, -0.56), (0.34, -0.4), (0.16, -0.66), (-0.1, -0.6), (-0.4, -0.5), (-0.62, -0.3), (-0.7, 0.0), (-0.84, -0.12)],
+    'messy':    [(0.88, -0.46), (0.9, -0.46), (0.78, -0.22), (0.62, -0.48), (0.46, -0.26), (0.3, -0.52), (0.14, -0.34), (-0.04, -0.6), (-0.32, -0.5), (-0.6, -0.28), (-0.68, 0.04), (-0.84, -0.1)],
+    'swept':    [(0.88, -0.46), (0.86, -0.42), (0.7, -0.2), (0.52, -0.42), (0.34, -0.24), (0.16, -0.46), (-0.06, -0.34), (-0.34, -0.48), (-0.6, -0.26), (-0.7, 0.04), (-0.84, -0.1)],
+    'crop':     [(0.88, -0.46), (0.8, -0.58), (0.62, -0.46), (0.42, -0.62), (0.2, -0.54), (-0.06, -0.68), (-0.36, -0.56), (-0.6, -0.36), (-0.66, -0.14), (-0.82, -0.2)],
+    'medium':   [(0.88, -0.46), (0.88, -0.4), (0.72, -0.16), (0.54, -0.44), (0.36, -0.22), (0.18, -0.46), (-0.04, -0.3), (-0.28, -0.44), (-0.5, -0.1), (-0.56, 0.42), (-0.78, 0.36)],
+    'fringe':   [(0.88, -0.46), (0.82, -0.36), (0.7, -0.3), (0.54, -0.37), (0.38, -0.31), (0.2, -0.37), (0.02, -0.32), (-0.2, -0.38), (-0.5, -0.3), (-0.62, 0.02), (-0.82, -0.02)],
+    'soft':     [(0.88, -0.46), (0.84, -0.6), (0.68, -0.44), (0.5, -0.62), (0.3, -0.5), (0.1, -0.68), (-0.16, -0.6), (-0.42, -0.5), (-0.62, -0.26), (-0.66, 0.02), (-0.82, -0.08)],
+    'bun':      [(0.88, -0.46), (0.76, -0.64), (0.54, -0.6), (0.3, -0.7), (0.04, -0.68), (-0.26, -0.62), (-0.52, -0.46), (-0.64, -0.2), (-0.82, -0.24)],
+    'ponytail': [(0.88, -0.46), (0.8, -0.6), (0.6, -0.48), (0.4, -0.64), (0.16, -0.58), (-0.1, -0.68), (-0.4, -0.56), (-0.62, -0.3), (-0.68, -0.06), (-0.84, -0.14)],
+    'bob':      [(0.88, -0.46), (0.88, -0.42), (0.72, -0.2), (0.54, -0.46), (0.34, -0.26), (0.14, -0.5), (-0.1, -0.36), (-0.34, -0.3), (-0.42, 0.3), (-0.3, 0.74), (-0.6, 0.86), (-0.9, 0.7)],
+    'long':     [(0.88, -0.46), (0.88, -0.44), (0.7, -0.22), (0.5, -0.48), (0.3, -0.3), (0.1, -0.52), (-0.12, -0.38), (-0.36, -0.3), (-0.44, 0.34), (-0.36, 0.9), (-0.6, 1.0), (-0.9, 0.8)],
+}
+# how far the hair stands off the skull (the volume) and how far down the back it goes
+BACK = {'part': (1.07, 0.62), 'messy': (1.1, 0.66), 'swept': (1.08, 0.6), 'crop': (1.03, 0.5), 'medium': (1.09, 0.86),
+        'fringe': (1.06, 0.6), 'soft': (1.07, 0.52), 'bun': (1.04, 0.5), 'ponytail': (1.04, 0.5), 'bob': (1.08, 0.92), 'long': (1.08, 0.96)}
+HIDES_EAR = ('bob', 'long')
+
+
+def hair_back(style, F, R, ell, poly, line=None):
+    vol, down = BACK[style]
+    # the crown: a little flatter than round, standing a little off the skull
+    ell(F[0] - 0.32 * R, F[1] - 0.2 * R, vol * R, (vol - 0.03) * R, 'hair')
+    # the back of the head down to the nape, in a few locks, not one curve
+    if style in ('crop', 'part', 'swept', 'messy', 'fringe', 'soft', 'bun', 'ponytail'):
+        tips = {'crop': [(-1.3, 0.1), (-1.22, 0.32), (-1.04, 0.5), (-0.86, 0.46)],
+                'soft': [(-1.36, 0.04), (-1.3, 0.3), (-1.12, 0.52), (-0.88, 0.5)],
+                'fringe': [(-1.38, 0.12), (-1.3, 0.42), (-1.1, 0.62), (-0.84, 0.56)],
+                'messy': [(-1.42, 0.08), (-1.5, 0.36), (-1.24, 0.42), (-1.18, 0.66), (-0.84, 0.6)]}.get(style, [(-1.36, 0.1), (-1.32, 0.38), (-1.12, 0.6), (-0.86, 0.56)])
+        poly(_pts(F, R, [(-1.32, -0.42)] + tips + [(-0.62, 0.3), (-0.62, -0.3)]), 'hair')
+    elif style == 'medium':
+        poly(_pts(F, R, [(-1.36, -0.4), (-1.44, 0.2), (-1.38, 0.62), (-1.22, 0.86), (-1.06, 0.74), (-0.92, 0.92), (-0.7, 0.76), (-0.56, 0.4), (-0.6, -0.3)]), 'hair')
+    elif style in ('bob', 'long'):
+        end = 0.98 if style == 'bob' else 2.3
+        poly(_pts(F, R, [(-1.36, -0.46), (-1.46, 0.2), (-1.44, end - 0.2), (-1.3, end), (-1.08, end - 0.08), (-0.86, end + 0.02), (-0.64, end - 0.14), (-0.5, 0.4), (-0.6, -0.3)]), 'hair')
+    if style == 'bun':                                       # a low bun at the back
+        ell(F[0] - 1.3 * R, F[1] + 0.2 * R, 0.38 * R, 0.36 * R, 'hair')
+    if style == 'ponytail':                                  # tied at the back, the tail down to the shoulder
+        poly(_pts(F, R, [(-1.2, -0.1), (-1.5, 0.3), (-1.62, 0.9), (-1.5, 1.5), (-1.32, 1.2), (-1.3, 0.7), (-1.0, 0.2)]), 'hair')
+    # the top, broken into a few locks so the outline is not a perfect dome
+    for a, rr, sz in ((-150, 1.02, 0.32), (-118, 1.06, 0.3), (-84, 1.04 if style != 'messy' else 1.12, 0.28)):
+        ca, sa = math.cos(math.radians(a)), math.sin(math.radians(a))
+        ell(F[0] + (-0.32 + ca * (vol - 0.24) * rr) * R, F[1] + (-0.2 + sa * (vol - 0.27) * rr) * R, sz * R, sz * 0.9 * R, 'hair')
+
+
+def hair_front(style, F, R, ell, poly, line, grey=False, side=False):
+    vol = BACK[style][0]
+    if side:                                                 # hair over the side of the face down to the jaw (the ear shows through)
+        poly(_pts(F, R, [(-0.44, -0.66), (-0.3, -0.16), (-0.36, 0.3), (-0.5, 0.16), (-0.58, 0.62), (-0.74, 0.4), (-0.96, 0.52), (-1.04, -0.3)]), 'hair')
+    top = _arc(F, R, -178, -22, vol + 0.02, 14, ox=-0.32, oy=-0.2, ry=vol - 0.01)   # back to front, over the head
+    poly(top + _pts(F, R, FRINGE[style]), 'hair')
+    if style == 'ponytail':                                  # the tie
+        ell(F[0] - 1.14 * R, F[1] - 0.04 * R, 0.13 * R, 0.13 * R, 'hairb')
+    if not line:
+        return
+    # strands: a few strokes from the parting down to the tips; a little shine on the crown
+    strokes = {
+        'part':   [[(-0.1, -1.18), (0.3, -0.92), (0.56, -0.62)], [(-0.3, -1.1), (-0.72, -0.74), (-0.98, -0.3)], [(0.2, -1.1), (0.78, -0.82)]],
+        'messy':  [[(-0.06, -1.2), (0.28, -0.88), (0.42, -0.6)], [(-0.36, -1.12), (-0.78, -0.78), (-1.04, -0.32)], [(0.24, -1.12), (0.74, -0.78)], [(-1.06, 0.0), (-1.18, 0.4)]],
+        'swept':  [[(-0.2, -1.16), (0.24, -0.86), (0.4, -0.56)], [(0.14, -1.12), (0.66, -0.8), (0.8, -0.56)], [(-0.4, -1.08), (-0.86, -0.66)]],
+        'crop':   [[(-0.2, -1.1), (0.2, -0.84)], [(-0.5, -1.0), (-0.96, -0.5)], [(0.2, -1.04), (0.62, -0.74)]],
+        'medium': [[(-0.1, -1.16), (0.3, -0.84), (0.5, -0.5)], [(-0.4, -1.1), (-0.9, -0.66), (-1.14, -0.1)], [(-1.02, 0.1), (-1.08, 0.66)], [(0.22, -1.1), (0.76, -0.7)]],
+        'fringe': [[(0.0, -1.12), (0.18, -0.6)], [(0.34, -1.04), (0.58, -0.56)], [(-0.34, -1.08), (-0.84, -0.6)]],
+        'soft':   [[(-0.2, -1.08), (0.16, -0.82)], [(-0.56, -0.98), (-0.98, -0.6)], [(0.26, -1.0), (0.64, -0.76)], [(-1.06, -0.12), (-1.14, 0.3)]],
+        'bun':    [[(-0.06, -1.06), (-0.6, -0.86), (-1.04, -0.5)], [(0.3, -0.98), (-0.2, -0.86)], [(-1.26, 0.12), (-1.36, 0.3)]],
+        'ponytail': [[(0.04, -1.08), (-0.5, -0.9), (-1.0, -0.5)], [(0.4, -0.98), (-0.1, -0.84)], [(-1.4, 0.5), (-1.48, 1.1)]],
+        'bob':    [[(-0.1, -1.16), (0.3, -0.86), (0.5, -0.52)], [(-0.5, -1.06), (-1.0, -0.6), (-1.16, 0.1)], [(-1.1, 0.3), (-1.0, 0.8)], [(0.24, -1.1), (0.76, -0.7)]],
+        'long':   [[(-0.1, -1.16), (0.3, -0.86), (0.5, -0.52)], [(-0.5, -1.06), (-1.0, -0.6), (-1.18, 0.2)], [(-1.14, 0.5), (-1.1, 1.6)], [(-0.84, 0.6), (-0.86, 1.7)]],
+    }[style]
+    if grey:                                                 # black with grey through it: more, finer strands
+        strokes = strokes + [[(-0.7, -0.96), (-1.12, -0.36)], [(0.0, -1.14), (0.44, -0.76)], [(-1.2, 0.0), (-1.1, 0.36)]]
+    for st in strokes:
+        line(_pts(F, R, st), 'hairb')
+    shine = {'crop': [(-0.46, -1.08), (-0.14, -1.14)], 'bun': [(-0.5, -1.04), (-0.2, -1.1)], 'ponytail': [(-0.5, -1.04), (-0.2, -1.1)]}.get(style, [(-0.52, -1.14), (-0.2, -1.2)])
+    line(_pts(F, R, shine), 'hairl')
+
+
 # ------------------------------------------------------------- the person
-SK = {'skin': ('#f3c3b4', '#ffe0d0', '#cf97a4'), 'hair': ('#51406f', '#80689f', '#3b2d57'),
+SK = {'skin': ('#f3c3b4', '#ffe0d0', '#cf97a4'), 'hair': ('#43365c', '#6a5a88', '#2f2544'),
       'top': ('#f4dfe4', '#fff8f4', '#c9a6cb'), 'pants': ('#7382c6', '#98a8e6', '#5762a4'),
       'arm': ('#ead0da', '#fff8f4', '#c9a6cb'), 'topb': ('#d6b7d2', '#ecd2e0', '#ad8cbb'), 'pantsb': ('#5a66a8', '#6f7dc2', '#474f8a'),
-      'sock': ('#fff3ee', '#ffffff', '#cbb2d4'), 'skinb': ('#d9a0a6', '#efb9b2', '#b98099')}
+      'sock': ('#fff3ee', '#ffffff', '#cbb2d4'), 'skinb': ('#d9a0a6', '#efb9b2', '#b98099'),
+      'hairb': ('#2f2544', '#2f2544', '#241c36'), 'hairl': ('#7a6a98', '#7a6a98', '#6a5a88')}
 KEYS = list(SK)
 S = 8
 FW, FH = 48, 96
@@ -533,15 +634,16 @@ def person(pose, p):
     leg(p, False)
     # loose jumper
     poly([(sx - 7, sy + 1), (sx - 3, sy - 3), (sx + 5, sy - 3), (sx + 8, sy + 2), (hx + 9.5, hy + 1), (hx + 8.5, hy + 4), (hx - 8.5, hy + 4), (hx - 9.5, hy)], 'top')
-    # neck, head, untidy hair
+    # neck, head, and her own hair: black, parted, a little untidy at the front
     nx, ny = sx + 1.5, sy - 15 - br * 0.3 + (1.5 if sit else 0)
     limb(d, sx + 1, sy - 1, nx, ny + 6, 3, 3, K['skinb'])
-    ell(nx - 1.5, ny - 1, 11.4, 11.6, 'hair')
+    F, R = (nx + 1.6, ny + 1.8), 9.4
+
+    def line(pts, k):
+        d.line([(x * S, y * S) for x, y in pts], fill=K[k], width=S)
+    hair_back('messy', F, R, ell, poly)
     ell(nx + 1.6, ny + 1.8, 9.2, 9.4, 'skin')
-    ell(nx - 5.5, ny + 1.2, 5.5, 8.2, 'hair')
-    poly([(nx - 8, ny - 7), (nx + 1, ny - 12.6), (nx + 9.5, ny - 7), (nx + 11.4, ny - 0.5), (nx + 8.2, ny - 2.6), (nx + 7.2, ny + 0.6), (nx + 4.4, ny - 3), (nx + 2.2, ny + 0.2), (nx, ny - 2.6), (nx - 3, ny + 2)], 'hair')
-    poly([(nx - 12, ny + 1), (nx - 15.5, ny + 7), (nx - 9, ny + 6)], 'hair')
-    poly([(nx - 4, ny - 11), (nx - 5, ny - 15.5), (nx + 1, ny - 11)], 'hair')
+    hair_front('messy', F, R, ell, poly, line, side=True)
     ell(nx - 2.2, ny + 3.4, 1.8, 2.6, 'skinb')
     arm(p + math.pi, False)
 

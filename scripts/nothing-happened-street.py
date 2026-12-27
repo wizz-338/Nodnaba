@@ -806,7 +806,7 @@ GND = 91.5
 
 
 def figure(sp, pose, p):
-    parts = ['skin', 'hair', 'coat', 'sleeve', 'pants', 'shoes', 'scarf', 'hat', 'extra', 'skinb', 'coatb', 'pantsb', 'shoesb']
+    parts = ['skin', 'hair', 'coat', 'sleeve', 'pants', 'shoes', 'scarf', 'hat', 'extra', 'skinb', 'coatb', 'pantsb', 'shoesb', 'hairb', 'hairl']
     K = {k: i + 1 for i, k in enumerate(parts)}
     ids = Image.new('L', (FW * S, FH * S), 0)
     d = ImageDraw.Draw(ids)
@@ -919,34 +919,33 @@ def figure(sp, pose, p):
     if sp.get('scarf'):
         poly([(sx - 5, sy - 4), (sx + 6, sy - 4), (sx + 7, sy + 1), (sx - 6, sy + 1)], 'scarf')
         poly([(sx - 4, sy), (sx - 1, sy), (sx - 2, sy + 10 * h), (sx - 6, sy + 10 * h)], 'scarf')
-    hair = sp.get('hair', 'short')
-    ell(nx - 1.4, ny - 1, hr * 1.12, hr * 1.12, 'hair')
+    hair = sp.get('hair', 'crop')
     fx = nx + 1.8 + (0.8 if up > 0 else 0)
+    F, R = (fx, ny + 1.6 - up * 0.4), hr * 0.94                  # the face; the hair is drawn around it
+    hat = sp.get('hat')
+
+    def line(pts, k):
+        if not hat:                                          # under a hat the strands would only be noise
+            d.line([(x * S, y * S) for x, y in pts], fill=K[k], width=S)
+    A.hair_back(hair, F, R, ell, poly)
     ell(fx, ny + 1.6 - up * 0.4, hr * 0.92, hr * 0.94, 'skin')
-    if hair == 'short':
-        poly([(nx - hr * 0.9, ny - hr * 0.6), (nx + 1, ny - hr * 1.22), (nx + hr * 0.95, ny - hr * 0.75), (nx + hr * 1.08, ny - 0.5), (nx + hr * 0.6, ny - hr * 0.35), (nx - 1, ny - 0.5)], 'hair')
-    elif hair == 'neat':                                     # side-parted, tidy
-        poly([(nx - hr, ny - hr * 0.6), (nx + 2, ny - hr * 1.2), (nx + hr * 1.05, ny - hr * 0.5), (nx + hr * 1.05, ny - 1.6), (nx + 2, ny - hr * 0.62)], 'hair')
-    elif hair == 'perm':                                     # a short tight perm
-        for a in range(0, 360, 40):
-            ca, sa = math.cos(math.radians(a)), math.sin(math.radians(a))
-            if sa < 0.35:
-                ell(nx - 1 + ca * hr * 0.95, ny - 1.5 + sa * hr * 0.95, hr * 0.34, hr * 0.34, 'hair')
-        ell(nx - 4, ny + 1, hr * 0.55, hr * 0.7, 'hair')
-    elif hair == 'long':
-        ell(nx - 5, ny + 4, hr * 0.55, hr * 1.1, 'hair')
-        poly([(nx - hr, ny - hr * 0.5), (nx + 2, ny - hr * 1.2), (nx + hr * 1.08, ny - hr * 0.4), (nx + hr * 1.05, ny + 1), (nx + 4, ny - hr * 0.6)], 'hair')
+    A.hair_front(hair, F, R, ell, poly, line, grey=sp.get('salt', False))
     if sp.get('hat') == 'beanie':
         poly([(nx - hr * 1.15, ny - hr * 0.25), (nx - hr * 0.9, ny - hr * 1.05), (nx + 1, ny - hr * 1.35), (nx + hr * 1.0, ny - hr * 0.9), (nx + hr * 1.18, ny - hr * 0.2)], 'hat')
         if sp.get('pompom'):
             ell(nx, ny - hr * 1.45, hr * 0.32, hr * 0.32, 'extra')
     elif sp.get('hat') == 'cap':
         poly([(nx - hr, ny - hr * 0.3), (nx - hr * 0.8, ny - hr * 1.1), (nx + hr * 0.9, ny - hr * 1.05), (nx + hr * 1.05, ny - hr * 0.35), (nx + hr * 1.9, ny - hr * 0.2), (nx + hr * 1.85, ny + 0.4 - hr * 0.1), (nx - hr, ny + 0.4 - hr * 0.1)], 'hat')
-    ell(nx - 2, ny + 3, 1.6, 2.4, 'skinb')                   # the ear
+    if hair not in A.HIDES_EAR:
+        ell(nx - 2, ny + 3, 1.6, 2.4, 'skinb')               # the ear
     ha = arm(p + math.pi, False)
 
     a = np.array(ids)[S // 2::S, S // 2::S]
-    pal = np.array([[rgb(c) for c in sp['tones'].get(k, sp['tones'].get(k[:-1], ('#ff00ff',) * 3))] for k in parts], dtype=np.uint8)
+    tn = dict(sp['tones'])
+    hm, hl, hd = tn['hair']
+    tn.setdefault('hairb', (hd, hd, '#%02x%02x%02x' % A.mix(rgb(hd), (30, 22, 44), 0.35)))
+    tn.setdefault('hairl', (hl, hl, hm))
+    pal = np.array([[rgb(c) for c in tn.get(k, tn.get(k[:-1], ('#ff00ff',) * 3))] for k in parts], dtype=np.uint8)
     out = np.zeros((FH, FW, 4), np.uint8)
     pad = np.pad(a, 3)
 
@@ -1023,19 +1022,19 @@ def tones(**kw):
 
 PEOPLE = {
     # NPC 01: short, a little bent, a tight grey perm, a quilted purple vest; slow
-    'grandma': dict(h=0.84, girth=1.12, hunch=0.18, hair='perm', coat='padded', act='phone', holds='phone', gait=0.65, stride=0.32, head=9.2, glasses=True,
+    'grandma': dict(h=0.84, girth=1.12, hunch=0.18, hair='soft', coat='padded', act='phone', holds='phone', gait=0.65, stride=0.32, head=9.2, glasses=True,
                     tones=tones(hair=('#b9b2c8', '#dcd6e6', '#958ca8'), coat=('#9a7cc4', '#b9a0dc', '#7a5ca4'), sleeve=('#e6c8b8', '#f6dccc', '#c9a898'), pants=('#5a5878', '#706e90', '#46445e'), shoes=('#4a4060', '#6a6080', '#352d48'))),
     # NPC 02: broad, short hair, a green shop apron over a grey sweater
-    'owner': dict(h=0.98, girth=1.25, hair='short', coat='apron', act='work', gait=0.9, head=10.2,
-                  tones=tones(skin=('#e9b49c', '#f6cdb4', '#c28a7c'), hair=('#3f3448', '#5a4c64', '#2c2436'), coat=('#a8a4b8', '#c6c2d4', '#8a86a0'), extra=('#5f9a86', '#7fb8a4', '#4a7c6c'), pants=('#4e5470', '#62688a', '#3c4058'))),
+    'owner': dict(h=0.98, girth=1.25, hair='crop', salt=True, coat='apron', act='work', gait=0.9, head=10.2,
+                  tones=tones(skin=('#e9b49c', '#f6cdb4', '#c28a7c'), hair=('#3f3448', '#5a4c64', '#2c2436'), hairb=('#9a94a6', '#b2acbc', '#7e778c'), coat=('#a8a4b8', '#c6c2d4', '#8a86a0'), extra=('#5f9a86', '#7fb8a4', '#4a7c6c'), pants=('#4e5470', '#62688a', '#3c4058'))),
     # NPC 03: tall and slim, a long camel coat, a bag; quick steps
-    'worker': dict(h=1.07, girth=0.86, hair='neat', coat='long', act='watch', bag=True, gait=1.25, stride=0.55, head=9.4, scarf=True,
+    'worker': dict(h=1.07, girth=0.86, hair='swept', coat='long', act='watch', bag=True, gait=1.25, stride=0.55, head=9.4, scarf=True,
                    tones=tones(hair=('#2c2436', '#4a3d5a', '#1e1828'), coat=('#c9a07c', '#e0bc98', '#a8805e'), scarf=('#5a6aa8', '#7a8ac4', '#465490'), extra=('#3f3a58', '#5a5478', '#2c2840'), pants=('#3f3a58', '#55507a', '#2c2840'), shoes=('#2c2436', '#4a4058', '#1e1828'))),
     # NPC 04: an older man walking slowly, hands behind his back, a beanie
-    'walker': dict(h=0.93, girth=1.05, hunch=0.08, hair='short', hat='beanie', coat='padded', act='look', hands='behind', gait=0.7, stride=0.34, head=9.6,
+    'walker': dict(h=0.93, girth=1.05, hunch=0.08, hair='crop', hat='beanie', coat='padded', act='look', hands='behind', gait=0.7, stride=0.34, head=9.6,
                    tones=tones(skin=('#e6b8a4', '#f6d2bc', '#c28e84'), hair=('#cfc8d8', '#ece6f0', '#a8a0b8'), hat=('#7a8a5c', '#98a87a', '#5f6e46'), coat=('#8a6a5a', '#a8887a', '#6c5044'), pants=('#5a5470', '#706a8a', '#46405a'))),
     # NPC 05: a small child: pom-pom hat, a puffy yellow jacket, looks at the sky
-    'child': dict(h=0.58, girth=1.15, hair='short', hat='beanie', pompom=True, coat='padded', act='look', gait=1.1, stride=0.5, head=8.6, blush=True,
+    'child': dict(h=0.58, girth=1.15, hair='fringe', hat='beanie', pompom=True, coat='padded', act='look', gait=1.1, stride=0.5, head=8.6, blush=True,
                   tones=tones(hair=('#4a3858', '#644e72', '#36284a'), hat=('#f29fb8', '#ffc2cf', '#d4809a'), extra=('#fffaf2', '#ffffff', '#e0d8e4'), coat=('#ffd36b', '#ffe6a0', '#e0b04c'), pants=('#7f8fd8', '#a0aeea', '#6170b8'), shoes=('#e2687f', '#f28fa2', '#b8506a'))),
     # NPC 05: the child's guardian: a long padded coat, long hair, a scarf
     'guardian': dict(h=1.0, girth=1.0, hair='long', coat='long', act='talk', scarf=True, gait=0.9, head=9.6,
