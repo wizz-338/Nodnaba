@@ -69,6 +69,15 @@ const RUNS = JSON.parse(process.env.RUNS || 'null') || [
   { name: 'eve-plain', eve: true }, { name: 'eve-trips', eve: true, trips: 30 }, { name: 'eve-cpu4', eve: true, cpu: 4 },
   { name: 'eve-refresh', eve: true, reload: true }, { name: 'eve-slow-pictures', eve: true, slow: 1500 }, { name: 'eve-touch', eve: true, touch: true },
   { name: 'eve-hill-5min', eve: true, hill: 300 },
+  // the touch run again and again, and around the view: slow, pictures late, taps hammered, paused,
+  // turned, focus lost, a tap right where a talk ends (DEV 0.0.7 recheck)
+  ...Array.from({ length: 20 }, (_, i) => ({ name: `eve-touch-${i + 1}`, eve: true, touch: true, repeat: true })),
+  { name: 'eve-touch-cpu4', eve: true, touch: true, cpu: 4 }, { name: 'eve-touch-slow-pictures', eve: true, touch: true, slow: 1500 },
+  { name: 'eve-touch-spam', eve: true, touch: true, spam: true }, { name: 'eve-touch-pause', eve: true, touch: true, pauseIn: true },
+  { name: 'eve-touch-rotate', eve: true, touch: true, rotate: true }, { name: 'eve-touch-blur', eve: true, touch: true, blur: true },
+  { name: 'eve-touch-edge', eve: true, touch: true, edge: true },
+  // the whole story from a new save: by keys, by touch only, refreshed at every place
+  { name: 'story-keys', story: true }, { name: 'story-touch', story: true, touch: true }, { name: 'story-refresh', story: true, refresh: true },
 ]
 const results = []
 for (const run of RUNS) {
@@ -82,7 +91,15 @@ for (const run of RUNS) {
   if (run.cpu) await (await ctx.newCDPSession(p)).send('Emulation.setCPUThrottlingRate', { rate: run.cpu })
   const log = { run: run.name, wrongOpen: [], drawerShown: false, done: false, errors, ms: 0 }
   const t0 = Date.now()
-  const tap = (sel) => (run.touch ? p.tap(sel) : p.click(sel))
+  const tap = async (sel) => {
+    try {
+      return await (run.touch ? p.tap(sel) : p.click(sel))
+    } catch (e) {
+      // what the page showed when a tap could not land (for the log)
+      log.tapFail = await p.evaluate((q) => ({ sel: q, found: document.querySelectorAll(q.startsWith('text=') ? 'button' : q).length, mode: document.querySelector('.nh-stage')?.dataset.mode, line: document.querySelector('.nh-talk__text')?.textContent || null, choices: [...document.querySelectorAll('[data-choice]')].map((c) => c.dataset.choice) }), sel).catch(() => null)
+      throw e
+    }
+  }
   const press = async (key, touchSel) => (run.touch && touchSel ? p.tap(touchSel) : p.keyboard.press(key))
   const closeTop = async () => {
     if (run.touch) {
@@ -147,7 +164,8 @@ for (const run of RUNS) {
     await stand(id, dir)
     if (log.wrongOpen.length > n) throw new Error(`E at ${id} opened ${JSON.stringify(log.wrongOpen.at(-1))}`)
   }
-  async function busRun() {
+  async function busRun(fromStreet = false) {
+    if (fromStreet) return busOn()
     const prog = { scene: 'neighborhood', era: '2026', player: { x: 2324, facing: 1 }, stage: 'free', flags: { 'street:intro': true, 'street:been': true, 'street:bus': true, 'episode1:title': true, openedPhone: true }, time: { minutes: 430, light: 20 }, puzzles: { 'going-out': 'x' }, items: { 'door-key': { at: '', when: '', used: true } } }
     await p.goto(`${SITE}?r=${run.name}#/game/nothing-happened`)
     await p.waitForSelector('.nh-stage[data-mode="title"]', { timeout: 60000 })
@@ -156,8 +174,12 @@ for (const run of RUNS) {
     await p.waitForSelector('.nh-stage[data-mode="title"]', { timeout: 60000 })
     await tap('text=이어하기')
     await playing()
+    return busOn()
+  }
+  async function busOn() {
     const toStop = async () => {
-      await standAt('to-bus-stop', 'right')
+      if (run.story) await standS('to-bus-stop', 'right')
+      else await standAt('to-bus-stop', 'right')
       await p.waitForFunction((k) => JSON.parse(localStorage.getItem(k)).progress.scene === 'bus_stop', KEY, { timeout: 30000 })
       await p.waitForFunction(() => Number(document.querySelector('.nh-cover').style.opacity) === 0)
     }
@@ -269,8 +291,9 @@ for (const run of RUNS) {
     await playing()
     await standAt('company-door', 'right')
     await talkThrough()
-    await p.waitForSelector('.nh-notice', { timeout: 10000 })
-    await closeAll()
+    // (EPISODE 05: in to work, no makers' note any more)
+    await p.waitForFunction((k) => JSON.parse(localStorage.getItem(k)).progress.scene === 'company_lobby', KEY, { timeout: 30000 })
+    if (run.story) return
     log.done = true
   }
 
@@ -566,23 +589,90 @@ for (const run of RUNS) {
     await p.waitForTimeout(2600)
     await talkThroughE()
     await standE('hill-view', 'right')
-    const toView = async () => {
-      for (let j = 0; j < 60 && !(await p.locator('.nh-stage[data-mode="scenic"]').count()); j++) {
-        if (await p.locator('.nh-talk').count()) await talkThroughE(['stay'])
-        else if ((await prompt()) === 'hill-view') await press('e', '[data-touch="interact"]')
-        await p.waitForTimeout(400)
-      }
-      await p.waitForSelector('.nh-stage[data-mode="scenic"]', { timeout: 5000 })
+    // ---- the view, by the exact state of the page (data-mode, the buttons' data-ready), never by guessing a wait
+    const modeNow = () => p.evaluate(() => document.querySelector('.nh-stage')?.dataset.mode || null)
+    const menuNow = () => p.evaluate(() => document.querySelector('.nh-stage')?.dataset.menu || null)
+    const untilMode = (fn, ms = 20000) => p.waitForFunction((f) => new Function('m', `return ${f}`)(document.querySelector('.nh-stage')?.dataset.mode), fn, { timeout: ms })
+    const lineNow = () => p.evaluate(() => document.querySelector('.nh-talk__text')?.textContent || '')
+    // one line on (or a choice): then the line has changed, or the talk is over
+    const readOn = async (picks) => {
+      const before = await lineNow()
+      const choice = await p.locator('[data-choice]').count()
+      if (choice) {
+        let done = false
+        for (const c of picks) if (!done && (await p.locator(`[data-choice="${c}"]`).count())) (await tap(`[data-choice="${c}"]`), (done = true))
+        if (!done) await tap('[data-choice]')
+      } else if (run.touch) {
+        try {
+          await p.tap('.nh-talk__text', { timeout: 10000 })
+        } catch (e) {
+          // what was under the finger, for the log
+          log.tapMiss = await p.evaluate(() => {
+            const t = document.querySelector('.nh-talk__text')
+            if (!t) return 'no line'
+            const r = t.getBoundingClientRect()
+            const at = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)
+            return { rect: [r.x, r.y, r.width, r.height].map(Math.round), at: at && (at.className || at.tagName), mode: document.querySelector('.nh-stage')?.dataset.mode }
+          })
+          throw e
+        }
+      } else await p.keyboard.press('Space')
+      await p.waitForFunction((b) => document.querySelector('.nh-stage')?.dataset.mode !== 'dialogue' || (document.querySelector('.nh-talk__text')?.textContent || '') !== b || !!document.querySelector('[data-choice]'), before, { timeout: 8000 }).catch(() => {})
     }
-    for (let i = 0; i < 8; i++) {
-      await toView()
-      await p.waitForTimeout(1400)
-      // (the view may have given way to a line of his in the meantime: then read on, next round)
-      if (!(await p.locator('[data-scenic="exit"]').count())) continue
+    const readAll = async (picks = ['stay']) => {
+      for (let k = 0; k < 40 && (await modeNow()) === 'dialogue'; k++) await readOn(picks)
+    }
+    log.views = 0
+    const enterView = async () => {
+      for (let j = 0; j < 40 && (await modeNow()) !== 'scenic'; j++) {
+        const m = await modeNow()
+        if (await menuNow()) await tap('text=계속하기')
+        else if (m === 'dialogue') await readAll(['stay'])
+        else if (m === 'play' && (await prompt()) === 'hill-view') {
+          await press('e', '[data-touch="interact"]')
+          // exactly one of these comes: the view, or his line (the moment) if it began just then
+          await untilMode("m === 'scenic' || m === 'dialogue'", 4000).catch(() => {})
+        } else if (m === 'play') await standE('hill-view', (await progressOf()).player.x < 560 ? 'right' : 'left')
+        else await p.waitForTimeout(150)
+      }
+      await untilMode("m === 'scenic'", 5000)
+      log.views++
+    }
+    const leaveView = async (i) => {
+      // the way back is offered once it works (disabled until then); taps before that do nothing
+      if (run.spam) for (let k = 0; k < 6; k++) await p.locator('[data-scenic="exit"]').dispatchEvent('click').catch(() => {})
+      await p.waitForSelector('.nh-scenic[data-ready="yes"] [data-scenic="exit"]:not([disabled])', { timeout: 10000 })
+      if (run.pauseIn && i === 2) {
+        // the page hidden while looking: paused; back: still the view
+        await p.evaluate(() => (Object.defineProperty(document, 'hidden', { value: true, configurable: true }), document.dispatchEvent(new Event('visibilitychange'))))
+        await p.waitForSelector('.nh-stage[data-menu="pause"]', { timeout: 5000 })
+        await p.evaluate(() => (Object.defineProperty(document, 'hidden', { value: false, configurable: true }), document.dispatchEvent(new Event('visibilitychange'))))
+        await tap('text=계속하기')
+        await p.waitForFunction(() => !document.querySelector('.nh-stage')?.dataset.menu, null, { timeout: 5000 })
+        if ((await modeNow()) !== 'scenic') throw new Error('the view was lost to a pause')
+      }
+      if (run.blur && i === 1) await p.evaluate(() => window.dispatchEvent(new Event('blur')))
+      if (run.rotate && i === 3) {
+        await p.setViewportSize({ width: 390, height: 844 })
+        await p.waitForTimeout(300)
+        await p.setViewportSize({ width: 844, height: 390 })
+        await p.waitForTimeout(300)
+        const r = await p.locator('[data-scenic="exit"]').boundingBox()
+        if (!r || r.x + r.width > 845 || r.y + r.height > 391) throw new Error('the way back went off the screen after turning')
+      }
       if (run.touch) await p.tap('[data-scenic="exit"]', { timeout: 5000 })
       else await p.keyboard.press(i % 2 ? 'Escape' : 'e')
-      await p.waitForTimeout(400)
-      await talkThroughE(['stay'])
+      await untilMode("m !== 'scenic'", 5000)
+      if (run.edge) {
+        // right as the view ends his "shall we go?" may come: a tap on its first frame, then on as usual
+        await p.waitForTimeout(16)
+        if ((await modeNow()) === 'dialogue') await readOn(['stay'])
+      }
+      await readAll(['stay'])
+    }
+    for (let i = 0; i < (run.views || 8); i++) {
+      await enterView()
+      await leaveView(i)
     }
     if (run.reload) {
       const before = (await progressOf()).objects.sunset.t
@@ -593,6 +683,131 @@ for (const run of RUNS) {
     }
     if (await p.locator('.nh-stage[data-menu="pause"]').count()) throw new Error('Esc opened the pause menu from the view')
     log.done = true
+  }
+  // ---- the whole story from a new save (EPISODE 01 -> 06): the escape room above, then on
+  // from the hallway: the street, the 23, the office day (only what it needs), the evening
+  // skipped, home. run.refresh: the page reloaded at every place on the way.
+  const placed = async (id) => {
+    await p.waitForFunction(([k, s]) => JSON.parse(localStorage.getItem(k)).progress.scene === s, [KEY, id], { timeout: 40000 })
+    await p.waitForFunction(() => Number(document.querySelector('.nh-cover').style.opacity) === 0, null, { timeout: 30000 })
+    log.places = [...(log.places || []), id]
+    if (run.refresh) {
+      await p.waitForTimeout(5600) // the autosave
+      // (not reloadContinue: some places talk at once, so there may be no 'play' to wait for)
+      await p.reload()
+      await p.waitForSelector('.nh-stage[data-mode="title"]', { timeout: 60000 })
+      await tap('text=이어하기')
+      await p.waitForSelector('.nh-stage:is([data-mode="play"], [data-mode="dialogue"])', { timeout: 30000 })
+      await p.waitForFunction(() => Number(document.querySelector('.nh-cover').style.opacity) === 0, null, { timeout: 30000 })
+      if ((await scene()) !== id) throw new Error(`refreshed at ${id}, came back at ${await scene()}`)
+    }
+  }
+  const readAllS = async (picks = []) => {
+    for (let k = 0; k < 60; k++) {
+      await p.waitForTimeout(250)
+      if (!(await p.locator('.nh-talk').count())) {
+        await p.waitForTimeout(400)
+        if (!(await p.locator('.nh-talk').count())) return
+      }
+      let done = false
+      if (await p.locator('[data-choice]').count()) {
+        for (const c of picks) if (!done && (await p.locator(`[data-choice="${c}"]`).count())) (await tap(`[data-choice="${c}"]`), (done = true))
+        if (!done) await tap('[data-choice]')
+      } else if (run.touch) await p.tap('.nh-talk__text')
+      else await p.keyboard.press('Space')
+    }
+  }
+  const spotS = async (id) => (await tap(`.nh-spot[data-spot="${id}"]`), await p.waitForTimeout(200))
+  const turnS = async (id) => (await tap(`[data-turn="${id}"]`), await p.waitForTimeout(200))
+  const connectS = async (a, b) => {
+    await press('n', '[data-touch="notebook"]')
+    await tap(`[data-clue="${a}"]`)
+    await tap(`[data-clue="${b}"]`)
+    await tap('[data-do="connect"]')
+    await p.waitForSelector('.nh-board .is-ok', { timeout: 5000 })
+    await closeAll()
+  }
+  // a line on the way stops the walk (the end of the street, a remark): read it, walk on
+  const standS = async (id, dir) => {
+    const other = dir === 'right' ? 'left' : 'right'
+    for (const [k, d] of [[0, dir], [1, dir], [2, other], [3, dir]]) {
+      try {
+        return await standAt(id, d)
+      } catch (e) {
+        if (k >= 3 || !String(e.message).startsWith('walked past')) throw e
+        await readAllS()
+      }
+    }
+  }
+  async function storyOn() {
+    await placed('hallway')
+    await readAllS()
+    await standS('stairs', 'right')
+    await readAllS()
+    await placed('neighborhood')
+    await readAllS()
+    await busRun(true)
+    // EPISODE 05
+    await placed('company_lobby')
+    await p.waitForTimeout(2600)
+    await readAllS()
+    await standS('lobby-lift', 'right')
+    await readAllS()
+    await placed('company_office')
+    await readAllS()
+    await standS('my-desk', 'right')
+    await readAllS()
+    await p.waitForSelector('[data-inspect="work-pc"]', { timeout: 10000 })
+    await spotS('mail')
+    await closeAll()
+    await standS('npc:yuna', 'right')
+    await readAllS()
+    await standS('my-desk', 'left')
+    await spotS('data')
+    await spotS('raw')
+    await turnS('data')
+    await turnS('desktop')
+    await spotS('report')
+    await turnS('desktop')
+    await spotS('history')
+    await closeAll()
+    await connectS('report-table', 'data-raw')
+    await connectS('numbers-off', 'history-blank-row')
+    await standS('my-desk', 'left')
+    await spotS('report')
+    await spotS('fix')
+    await spotS('print')
+    await closeAll()
+    await standS('printer', 'right')
+    await spotS('cover')
+    await spotS('paper')
+    await spotS('close')
+    await readAllS()
+    await standS('meeting-door', 'right')
+    await placed('company_meeting_room')
+    await readAllS(['shift', 'desk'])
+    await placed('company_office')
+    await readAllS()
+    await standS('my-desk', 'left')
+    for (const k of ['minutes', 'final', 'retest']) await spotS(k)
+    await readAllS()
+    const st = await progressOf()
+    if (!st.flags['office:done']) throw new Error('the working day did not end')
+    await standS('office-lift', 'left')
+    await readAllS()
+    await placed('company_lobby')
+    await standS('lobby-door', 'left')
+    await readAllS()
+    // EPISODE 06: his message comes; straight home tonight
+    await placed('industrial_district_stop')
+    await p.waitForTimeout(2600)
+    await readAllS()
+    await standS('go-home', 'left')
+    await readAllS(['home'])
+    await p.waitForSelector('.nh-notice', { timeout: 10000 })
+    const end = await progressOf()
+    log.memories = Object.keys(end.memories).length
+    if (!end.flags['evening:start'] || !end.flags['home:done']) throw new Error('the evening did not come round')
   }
   try {
     if (run.shop) {
@@ -678,6 +893,7 @@ for (const run of RUNS) {
     await p.waitForSelector('.nh-stage[data-mode="dialogue"]')
     for (let i = 0; i < 6 && (await p.locator('.nh-talk').count()); i++) (run.touch ? await p.tap('.nh-talk__text') : await p.keyboard.press('Space'), await p.waitForTimeout(400))
     await p.waitForFunction((k) => JSON.parse(localStorage.getItem(k)).progress.scene === 'hallway', KEY, { timeout: 30000 })
+    if (run.story) await storyOn()
     log.done = true
   } catch (e) {
     if (e === null) {

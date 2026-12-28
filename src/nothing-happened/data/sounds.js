@@ -64,6 +64,14 @@ export const SOUNDS = {
   shutter: { bus: 'sfx', gain: 0.4 },
   // the song arranged for the sunset hill (scripts/nothing-happened-music.py --sunset): piano, then strings
   theme_unknown_song_sunset: { bus: 'bgm', loop: true, gain: 0.7 },
+  // EPISODE 05: the office
+  'office-hum': { bus: 'ambient', loop: true, gain: 0.28 },
+  keys: { bus: 'ambient', gain: 0.32 },
+  'pc-on': { bus: 'sfx', gain: 0.3 },
+  printer: { bus: 'sfx', gain: 0.4 },
+  'printer-jam': { bus: 'sfx', gain: 0.32 },
+  coffee: { bus: 'sfx', gain: 0.38 },
+  elevator: { bus: 'sfx', gain: 0.3 },
 }
 
 // Every sound used now is TEMPORARY: made in game/tempSounds.js, or (the song)

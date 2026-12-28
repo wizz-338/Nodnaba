@@ -130,6 +130,21 @@ export const ART = {
   'objects/crossing-lamp-on': s(30, 12),
   'objects/crossing-lamp-off': s(30, 12),
   'objects/train-car': s(210, 62),
+  // EPISODE 05: the office (backgrounds/office-2026, the team, the close-ups)
+  'backgrounds/office-2026/lobby': s(1100, 360),
+  'backgrounds/office-2026/lobby-outside': s(300, 240),
+  'backgrounds/office-2026/office': s(1400, 360),
+  'backgrounds/office-2026/office-front': s(1400, 360),
+  'backgrounds/office-2026/office-outside': s(320, 200),
+  'backgrounds/office-2026/meeting': s(800, 360),
+  'backgrounds/office-2026/meeting-front': s(800, 360),
+  'backgrounds/office-2026/meeting-outside': s(240, 200),
+  'backgrounds/office-2026/break': s(800, 360),
+  'backgrounds/office-2026/break-front': s(800, 360),
+  'backgrounds/office-2026/break-outside': s(220, 200),
+  'backgrounds/office-2026/roof': s(1000, 480),
+  'backgrounds/office-2026/roof-far': s(1000, 200),
+  ...Object.fromEntries(['jihoon', 'team-lead', 'yuna', 'seojun'].flatMap((k) => [[`characters/${k}`, s(384, 480)], [`characters/${k}-sit`, s(384, 480)]])),
   'characters/friend-minseok': s(384, 480),
   'characters/friend-minseok-sit': s(384, 480),
 }
@@ -153,4 +168,10 @@ export const ART_FOR = {
   railway_crossing: [...prefix('backgrounds/evening-2026/', 'backgrounds/crossing-2026/', 'objects/crossing-', 'objects/train-car', 'characters/protagonist', 'characters/friend-minseok'), 'characters/walker'],
   riverside_walk: [...prefix('backgrounds/evening-2026/', 'backgrounds/river-2026/', 'characters/protagonist', 'characters/friend-minseok'), 'characters/guardian'],
   sunset_hill: prefix('backgrounds/hill-2026/', 'characters/protagonist', 'characters/friend-minseok'),
+  // EPISODE 05
+  company_lobby: prefix('backgrounds/office-2026/lobby', 'characters/protagonist'),
+  company_office: prefix('backgrounds/office-2026/office', 'characters/protagonist', 'characters/jihoon', 'characters/team-lead', 'characters/yuna', 'characters/seojun'),
+  company_meeting_room: prefix('backgrounds/office-2026/meeting', 'characters/protagonist', 'characters/jihoon', 'characters/team-lead', 'characters/yuna', 'characters/seojun'),
+  company_break_room: prefix('backgrounds/office-2026/break', 'characters/protagonist', 'characters/yuna'),
+  company_rooftop: [...prefix('backgrounds/office-2026/roof', 'characters/protagonist'), ...['sky', 'clouds-far', 'clouds-near'].map((k) => `backgrounds/neighborhood-2026/${k}`)],
 }

@@ -133,7 +133,7 @@ export default function NothingHappened({ exitHref = '#/' }) {
           </p>
         )}
         {mode === 'scenic' && (
-          <div className="nh-scenic" data-phase={ui.scenic?.phase || ''}>
+          <div className="nh-scenic" data-phase={ui.scenic?.phase || ''} data-ready={ui.scenic?.ready ? 'yes' : 'no'}>
             {ui.gazeLine && (
               <p className="nh-gaze-line" aria-live="polite">
                 {ui.gazeLine}
@@ -141,10 +141,10 @@ export default function NothingHappened({ exitHref = '#/' }) {
             )}
             {!menu && (
               <div className="nh-scenic__bar">
-                <button type="button" className="nh-scenic__btn" tabIndex={-1} data-scenic="photo" aria-label="사진 찍기" onClick={() => engine.takePhoto()}>
+                <button type="button" className="nh-scenic__btn" tabIndex={-1} data-scenic="photo" aria-label="사진 찍기" disabled={!ui.scenic?.ready} onClick={() => engine.takePhoto()}>
                   사진
                 </button>
-                <button type="button" className="nh-scenic__btn" tabIndex={-1} data-scenic="exit" aria-label="돌아가기" onClick={() => engine.endScenic()}>
+                <button type="button" className="nh-scenic__btn" tabIndex={-1} data-scenic="exit" aria-label="돌아가기" disabled={!ui.scenic?.ready} onClick={() => engine.endScenic()}>
                   <kbd>E</kbd> 돌아가기
                 </button>
               </div>

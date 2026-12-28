@@ -317,3 +317,5 @@
 .nh-stage[data-touch='on'] .nh-compare__now { max-height: 27cqw; }
 .nh-stage[data-touch='on'] .nh-compare footer { min-height: 0; }
 .nh-stage[data-touch='on'] .nh-compare .nh-close__say { font-size: max(11px, 1.3cqw); }
+/* EPISODE 05: text on the work PC's screen */
+.nh-screen { position: absolute; margin: 0; color: #2e3550; font-family: ui-monospace, 'D2Coding', 'Nanum Gothic Coding', monospace; line-height: 1.35; white-space: pre-wrap; letter-spacing: -0.02em; }

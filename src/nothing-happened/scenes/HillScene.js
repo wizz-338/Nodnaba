@@ -12,6 +12,7 @@ const BENCH = { me: 712, he: 742 }
 const WATCH = [500, 920] // where standing still a while is watching the sky
 const ZOOM_OUT = 0.5
 const MUSIC = 'theme_unknown_song_sunset'
+const SCENIC_HOLD = 1.2 // seconds of game time before the view can be left (a key still held from the talk)
 // [key, world x, world y, x scroll, y scroll]: as scripts/nothing-happened-evening.py --preview
 const SKY = [
   [`${K}clouds-far`, -60, 90, 0.25, 0.12, 0.9],
@@ -105,14 +106,14 @@ export default class HillScene extends EveningScene {
     engine.input.clear()
     this.why = why
     this.scenicAt = this.t // a key still held from the talk does not end it at once
-    engine.setUI({ mode: 'scenic', prompt: null, bark: null, scenic: { phase: this.sun.phaseName, photo: true } })
+    engine.setUI({ mode: 'scenic', prompt: null, bark: null, scenic: { phase: this.sun.phaseName, photo: true, ready: false } })
     this.progress.flags['sky:looked'] = true
     if (!this.c.with) this.engine.after(2.6, () => engine.ui.mode === 'scenic' && engine.setUI({ gazeLine: this.progress.flags['seen:hill-sky-alone'] ? null : '하늘이 넓다.' }))
   }
 
   endScenic() {
     const { engine } = this
-    if (engine.ui.mode !== 'scenic' || this.t - this.scenicAt < 1.2) return
+    if (engine.ui.mode !== 'scenic' || this.t - this.scenicAt < SCENIC_HOLD) return
     engine.setUI({ mode: 'play', scenic: null, gazeLine: null })
     this.progress.flags['seen:hill-sky-alone'] = true
     const S = this.story
@@ -201,6 +202,8 @@ export default class HillScene extends EveningScene {
     this.sun.update(dt)
     const { engine } = this
     if (engine.ui.scenic && engine.ui.scenic.phase !== this.sun.phaseName) engine.setUI({ scenic: { ...engine.ui.scenic, phase: this.sun.phaseName } })
+    // the way back works once the view has had its moment: the buttons say so (data-ready)
+    if (engine.ui.scenic && !engine.ui.scenic.ready && this.t - this.scenicAt >= SCENIC_HOLD) engine.setUI({ scenic: { ...engine.ui.scenic, ready: true } })
     if (this.player.pose === 'sit' && this.free && engine.input.axis) this.stand()
     // the moment: sitting with him, or standing still a while where the sky opens
     if (this.free && this.companion && this.story.events.is(HILL, 'arrived') && !this.watched) {

@@ -1283,3 +1283,8 @@ if __name__ == '__main__':
     _m = importlib.util.module_from_spec(_s)
     _s.loader.exec_module(_m)
     _m.main()
+    # EPISODE 05 (after DEV 0.0.7): the office
+    _s = importlib.util.spec_from_file_location('nh_office', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'nothing-happened-office.py'))
+    _m = importlib.util.module_from_spec(_s)
+    _s.loader.exec_module(_m)
+    _m.main()

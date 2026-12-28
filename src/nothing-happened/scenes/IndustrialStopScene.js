@@ -4,7 +4,7 @@ import BusStopScene from './BusStopScene.js'
 import RoomScene from './RoomScene.js'
 
 // The company's stop (DEV 0.0.5): off the 23, which pulls away; people on
-// their way in; the company's door is as far as this version goes.
+// their way in; the company's door leads in to work (EPISODE 05), and back out after.
 export default class IndustrialStopScene extends RoomScene {
   static map = 'industrial_district_stop'
 
@@ -51,8 +51,33 @@ export default class IndustrialStopScene extends RoomScene {
     BusStopScene.prototype.moveCars.call(this, dt)
   }
 
+  // the company's door: in to work in the morning. After work it is shut, except for one
+  // who came here from a save made before the office existed (DEV 0.0.7): that day can be had
+  // now, from a copy of the save, and afterwards the evening goes on where it was.
+  companyDoor() {
+    const f = this.progress.flags
+    if (!f['evening:start']) {
+      f['company:arrived'] = true
+      return this.say('company-door', [{ sound: 'door' }, { travel: { scene: 'company_lobby', entry: 'door' } }])
+    }
+    if (f['office:missed'] && !f['office:done']) return this.say(f['minseok:with'] ? 'office-replay-busy' : 'office-replay-ask')
+    this.say('company-door-evening')
+  }
+
+  officeReplay() {
+    const p = this.progress
+    const copy = this.engine.save.copy('office-replay')
+    p.objects.officeReplay = { scene: 'industrial_district_stop', entry: 'company', minutes: p.time.minutes, copy }
+    p.flags['office:replay'] = true
+    p.time.minutes = this.time.minutes = 8 * 60 + 52
+    this.engine.commit()
+    this.engine.travel({ scene: 'company_lobby', entry: 'door' })
+  }
+
   // DEV 0.0.7: going straight home after work (the evening is never forced)
   act(what) {
+    if (what === 'company-door') return this.companyDoor()
+    if (what === 'office-replay') return this.officeReplay()
     if (what !== 'go-home') return
     const f = this.progress.flags
     if (!f['minseok:met']) this.story.run([{ event: ['event_minseok_meet_2026', 'skipped'] }])

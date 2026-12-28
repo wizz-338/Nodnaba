@@ -439,6 +439,53 @@ Object.assign(MAKERS, {
     }
     return out
   },
+  // EPISODE 05: the office. The air conditioning and far voices; keys; the PC; the printer
+  'office-hum': () =>
+    looped(7, (raw) => {
+      const r = noise(301)
+      let a = 0
+      let b = 0
+      for (let i = 0; i < raw.length; i++) {
+        const t = i / RATE
+        a += (r() - a) * 0.03
+        b += (a - b) * 0.08
+        raw[i] = (b * 1.6 + Math.sin(TAU * 100 * t) * 0.03) * (0.92 + 0.08 * Math.sin(TAU * 0.2 * t))
+      }
+    }),
+  keys: () => {
+    const out = new Float32Array(Math.floor(1.4 * RATE))
+    const r = noise(307)
+    for (let k = 0; k < 9; k++) {
+      const at = Math.floor((k * 0.13 + r() * 0.03 + 0.05) * RATE)
+      for (let i = 0; i < 260 && at + i < out.length; i++) out[at + i] += r() * Math.exp(-i / 40) * 0.5
+    }
+    return out
+  },
+  'pc-on': () => notes([[0, F.C5], [0.12, F.G5]], 0.9, 9),
+  printer: () => {
+    const out = new Float32Array(Math.floor(2.4 * RATE))
+    const r = noise(311)
+    let a = 0
+    for (let i = 0; i < out.length; i++) {
+      const p = i / out.length
+      a += (r() - a) * 0.2
+      out[i] = (a * 0.6 + Math.sin((TAU * 180 * i) / RATE) * 0.06) * Math.sin(Math.PI * p) ** 0.3 * (0.7 + 0.3 * Math.sign(Math.sin((TAU * 3 * i) / RATE)))
+    }
+    return out
+  },
+  'printer-jam': () => notes([[0, F.A4], [0.25, F.A4], [0.5, F.A4]], 1.1, 14),
+  coffee: () => {
+    const out = new Float32Array(Math.floor(2.6 * RATE))
+    const r = noise(313)
+    let a = 0
+    for (let i = 0; i < out.length; i++) {
+      const p = i / out.length
+      a += (r() - a) * (p < 0.4 ? 0.35 : 0.06)
+      out[i] = a * (p < 0.4 ? 0.5 : 0.9) * Math.sin(Math.PI * p) ** 0.4
+    }
+    return out
+  },
+  elevator: () => notes([[0, F.E5], [0.35, F.C5]], 1.6, 3),
   // a phone camera's shutter
   shutter: () => {
     const out = new Float32Array(Math.floor(0.16 * RATE))

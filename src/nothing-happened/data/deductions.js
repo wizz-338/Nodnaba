@@ -25,4 +25,20 @@ export const DEDUCTIONS = [
     if: { not: { puzzle: 'puzzle_childhood_place_2026' } },
     do: [{ solve: 'puzzle_childhood_place_2026' }, { event: ['event_childhood_place_2026', 'found'] }, { record: ['event_childhood_place_2026', 'solvedWith', needs] }, { act: ['found'] }],
   })),
+  // EPISODE 05 (needed for the meeting): the table against the measurements shows that it is
+  // off; that, with why (the history, the compare tool or 서준), says what happened
+  { id: 'report-off', needs: ['report-table', 'data-raw'], text: '표 3의 값이 원본과 한 줄씩 어긋나 있다.', puzzle: 'puzzle_office_report_2026', do: [{ clue: 'numbers-off' }, { record: ['event_office_report_2026', 'offFound', true] }] },
+  ...[
+    ['numbers-off', 'history-blank-row'],
+    ['compare-shift', 'history-blank-row'],
+    ['numbers-off', 'seojun-said'],
+    ['compare-shift', 'seojun-said'],
+  ].map((needs, i) => ({
+    id: `report-cause-${i + 1}`,
+    needs,
+    text: '어제 표 3의 빈 줄을 지울 때 C의 줄까지 지워져, 그 아래 값이 한 칸씩 올라갔다. 원본대로 다시 맞추면 된다.',
+    puzzle: 'puzzle_office_report_2026',
+    if: { not: { puzzle: 'puzzle_office_report_2026' } },
+    do: [{ solve: 'puzzle_office_report_2026' }, { event: ['event_office_report_2026', 'found'] }, { record: ['event_office_report_2026', 'solvedWith', needs] }, { memory: 'memory_numbers_off' }],
+  })),
 ]

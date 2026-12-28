@@ -1163,10 +1163,11 @@ await test('the people who wait: the stop, the phone, the route map, the wallet,
     await stepTo(p, 'd', 'company-door')
     await useAt(p, 'company-door')
     await talkDone(p)
-    await panel(p, 'notice')
-    assert.ok((await p.locator('.nh-notice').innerText()).includes('EPISODE 05 — 오늘도 출근'))
-    await p.keyboard.press('Escape')
-    // DEV 0.0.7: closing it, the day goes by (after work): read that, then the notebook
+    // EPISODE 05: the door leads in to work now (no makers' note): the lobby and its title
+    await p.waitForFunction((k) => JSON.parse(localStorage.getItem(k)).progress.scene === 'company_lobby', KEY, { timeout: 15000 })
+    await p.waitForSelector('.nh-caption', { timeout: 10000 })
+    assert.equal(await p.locator('.nh-caption h2').innerText(), '오늘도 출근')
+    assert.equal(await p.locator('.nh-notice').count(), 0)
     await talkTill(p, '.nh-talk')
     await talkDone(p)
     await mode(p, 'play')
@@ -1251,7 +1252,8 @@ await test('the stop and the bus on a phone held sideways: the route map, the wa
   }
 })
 // ---- DEV 0.0.7: EPISODE 06, the evening after work
-const EVE_FLAGS = { ...BUS_FLAGS, 'stop:been': true, 'company:stop': true, 'company:arrived': true }
+// (the evening now starts on leaving the office: a save from just out of the lobby door)
+const EVE_FLAGS = { ...BUS_FLAGS, 'stop:been': true, 'company:stop': true, 'company:arrived': true, 'office:in': true, 'office:done': true, 'office:left': true, 'evening:start': true }
 const eveProgress = (extra = {}) => busProgress({ scene: 'industrial_district_stop', player: { x: 1030, facing: -1 }, ...extra, flags: { ...EVE_FLAGS, ...(extra.flags || {}) } })
 // walking with him, the photo given (each part of the evening starts from such a save)
 const along = (scene, x, extra = {}) => eveProgress({
@@ -1552,6 +1554,248 @@ await test('the evening on a phone held sideways: the comparison in tabs, the sc
     await q.context().close()
   }
 })
+// ---- EPISODE 05 (added after DEV 0.0.7): a day at the office
+const morningProgress = (extra = {}) => busProgress({ scene: 'industrial_district_stop', player: { x: 1000, facing: 1 }, ...extra, flags: { ...BUS_FLAGS, 'stop:been': true, 'company:stop': true, ...(extra.flags || {}) } })
+const connect = async (p, a, b) => {
+  await p.keyboard.press('n')
+  await panel(p, 'notebook')
+  await p.click(`[data-clue="${a}"]`)
+  await p.click(`[data-clue="${b}"]`)
+  await p.click('[data-do="connect"]')
+  await p.waitForTimeout(300)
+  const said = await p.locator('.nh-board span, .nh-board .is-ok').first().innerText()
+  await p.keyboard.press('Escape')
+  await p.waitForTimeout(200)
+  return said
+}
+const pcSpot = async (p, id) => (await spot(p, id), await p.waitForTimeout(250))
+await test('EPISODE 05: in to work, the PC, the mail, the data from 유나, the report, comparing files, the history, the notebook, the printer', async () => {
+  const p = await open({ width: 1920, height: 1080 })
+  try {
+    await openAt(p, morningProgress())
+    await walk(p, 'd', 'company-door')
+    await useAt(p, 'company-door')
+    await talkDone(p)
+    await placeIs(p, 'company_lobby')
+    await p.waitForSelector('.nh-caption', { timeout: 10000 })
+    assert.equal(await p.locator('.nh-caption h2').innerText(), '오늘도 출근')
+    await shot(p, 'E01-lobby-episode05')
+    await talkTill(p, '.nh-talk')
+    await talkDone(p)
+    await mode(p, 'play')
+    await walk(p, 'd', 'lobby-lift')
+    await useAt(p, 'lobby-lift')
+    await talkDone(p)
+    await placeIs(p, 'company_office')
+    await talkTill(p, '.nh-talk')
+    await talkDone(p)
+    await mode(p, 'play')
+    await shot(p, 'E02-office')
+    await walk(p, 'd', 'my-desk')
+    await useAt(p, 'my-desk')
+    await talkDone(p)
+    await panel(p, 'inspect')
+    await shot(p, 'E03-work-pc')
+    await pcSpot(p, 'mail')
+    await shot(p, 'E04-mail')
+    await p.click('[data-turn="desktop"]').catch(async () => p.locator('.nh-close button:has-text("바탕화면")').click())
+    await pcSpot(p, 'data')
+    await pcSpot(p, 'empty')
+    for (let i = 0; i < 4 && (await p.locator('.nh-stage').getAttribute('data-panel')); i++) await p.keyboard.press('Escape')
+    await mode(p, 'play')
+    // 유나: the original data, shared
+    await walk(p, 'd', 'npc:yuna')
+    await useAt(p, 'npc:yuna')
+    await talkDone(p)
+    await mode(p, 'play')
+    assert.ok((await saved(p)).progress.flags['office:data-shared'])
+    await walk(p, 'a', 'my-desk')
+    await useAt(p, 'my-desk')
+    await panel(p, 'inspect')
+    await pcSpot(p, 'data')
+    await pcSpot(p, 'raw')
+    await shot(p, 'E05-test-data')
+    await p.locator('.nh-close button:has-text("폴더로")').click()
+    await p.locator('.nh-close button:has-text("바탕화면")').click()
+    await pcSpot(p, 'report')
+    await shot(p, 'E06-report-table')
+    await p.locator('.nh-close button:has-text("바탕화면")').click()
+    await pcSpot(p, 'compare')
+    await shot(p, 'E07-document-compare')
+    await p.locator('.nh-close button:has-text("바탕화면")').click()
+    await pcSpot(p, 'history')
+    await shot(p, 'E08-file-history')
+    for (let i = 0; i < 4 && (await p.locator('.nh-stage').getAttribute('data-panel')); i++) await p.keyboard.press('Escape')
+    // a wrong pair costs nothing; the right ones work it out
+    assert.ok((await connect(p, 'lead-mail', 'data-raw')).startsWith('아직은 이어지지 않는다'))
+    assert.equal(await connect(p, 'report-table', 'data-raw'), '표 3의 값이 원본과 한 줄씩 어긋나 있다.')
+    await p.keyboard.press('n')
+    await panel(p, 'notebook')
+    await p.click('[data-clue="numbers-off"]')
+    await p.click('[data-clue="history-blank-row"]')
+    await shot(p, 'E09-notebook-report')
+    await p.click('[data-do="connect"]')
+    await p.waitForTimeout(300)
+    assert.ok((await p.locator('.nh-board .is-ok').innerText()).startsWith('어제 표 3의 빈 줄을 지울 때'))
+    await p.keyboard.press('Escape')
+    assert.ok(Object.keys((await saved(p)).progress.memories).includes('memory_numbers_off'))
+    // fixed and printed: the printer jams
+    await useAt(p, 'my-desk')
+    await panel(p, 'inspect')
+    await pcSpot(p, 'report')
+    await pcSpot(p, 'fix')
+    await pcSpot(p, 'print')
+    for (let i = 0; i < 4 && (await p.locator('.nh-stage').getAttribute('data-panel')); i++) await p.keyboard.press('Escape')
+    await walk(p, 'd', 'printer', 40000)
+    await useAt(p, 'printer')
+    await panel(p, 'inspect')
+    await shot(p, 'E10-printer-jam')
+    await pcSpot(p, 'cover')
+    await shot(p, 'E11-printer-open')
+    await pcSpot(p, 'paper')
+    await pcSpot(p, 'close')
+    await talkTill(p, '.nh-talk')
+    await talkDone(p)
+    await mode(p, 'play')
+    const st = (await saved(p)).progress
+    assert.ok(st.flags['office:printed'])
+    assert.ok(Object.keys(st.memories).includes('memory_broken_again'))
+  } finally {
+    await p.context().close()
+  }
+})
+const officeAt = (scene, x, extra = {}) => morningProgress({
+  scene, player: { x, facing: 1 }, time: { minutes: extra.minutes || 532, light: 0 },
+  flags: { 'company:arrived': true, 'office:in': true, 'office:gate': true, 'office:floor': true, 'office:desk': true, 'office:data-shared': true, 'office:fixed': true, 'office:printed': true, ...(extra.flags || {}) },
+  clues: { 'lead-mail': 'x', 'report-table': 'x', 'data-raw': 'x', 'numbers-off': 'x', 'history-blank-row': 'x' },
+  puzzles: { 'going-out': 'x', puzzle_office_report_2026: 'x' },
+  events: { event_office_report_2026: { state: 'fixed', history: [] }, event_office_printer_2026: { state: 'fixed', history: [] }, ...(extra.events || {}) },
+  objects: extra.objects || {},
+})
+await test('EPISODE 05: the meeting, lunch, coffee for two, the roof, the afternoon, "수고했어", and out into EPISODE 06', async () => {
+  const p = await open({ width: 1920, height: 1080 })
+  try {
+    await openAt(p, officeAt('company_office', 1200))
+    await walk(p, 'd', 'meeting-door')
+    await useAt(p, 'meeting-door')
+    await placeIs(p, 'company_meeting_room')
+    await talkTill(p, '[data-choice="shift"]')
+    await shot(p, 'E12-meeting')
+    await p.click('[data-choice="shift"]')
+    await talkTill(p, '[data-choice="stew"]')
+    await shot(p, 'E13-lunch-menu')
+    await p.click('[data-choice="stew"]')
+    await talkDone(p)
+    await placeIs(p, 'company_office')
+    assert.equal((await saved(p)).progress.time.minutes, 780)
+    assert.ok(Object.keys((await saved(p)).progress.memories).includes('memory_what_to_eat'))
+    await walk(p, 'a', 'break-door', 30000)
+    await useAt(p, 'break-door')
+    await placeIs(p, 'company_break_room')
+    await talkTill(p, '.nh-talk')
+    await talkDone(p)
+    await walk(p, 'd', 'npc:yuna')
+    await useAt(p, 'npc:yuna')
+    await talkTill(p, '[data-choice="make"]')
+    await p.click('[data-choice="make"]')
+    await talkDone(p)
+    await shot(p, 'E14-break-room-coffee')
+    assert.ok(Object.keys((await saved(p)).progress.memories).includes('memory_two_coffees'))
+    await walk(p, 'a', 'break-out')
+    await useAt(p, 'break-out')
+    await placeIs(p, 'company_office')
+    await walk(p, 'a', 'roof-door')
+    await useAt(p, 'roof-door')
+    await placeIs(p, 'company_rooftop')
+    await talkTill(p, '.nh-talk')
+    await talkDone(p)
+    await walk(p, 'd', 'roof-rail')
+    await useAt(p, 'roof-rail')
+    await talkDone(p)
+    await shot(p, 'E15-rooftop')
+    assert.ok(Object.keys((await saved(p)).progress.memories).includes('memory_rooftop_break'))
+    await walk(p, 'a', 'roof-out')
+    await useAt(p, 'roof-out')
+    await placeIs(p, 'company_office')
+    await walk(p, 'd', 'my-desk')
+    await useAt(p, 'my-desk')
+    await panel(p, 'inspect')
+    assert.equal(await p.locator('[data-inspect="work-pc"]').count() + (await p.locator('.nh-close').count()) > 0, true)
+    await shot(p, 'E16-afternoon-tasks')
+    for (const id of ['minutes', 'final', 'retest']) await pcSpot(p, id)
+    await talkTill(p, '.nh-talk')
+    // the afternoon goes by; 팀장님 says it from her desk
+    for (let i = 0; i < 30 && !(await p.locator('.nh-talk__text').innerText().catch(() => '')).includes('수고했어'); i++) (await p.keyboard.press('Space'), await p.waitForTimeout(300))
+    await p.waitForTimeout(600)
+    await shot(p, 'E17-good-work')
+    await talkDone(p)
+    await mode(p, 'play')
+    const st = (await saved(p)).progress
+    assert.ok(st.flags['office:done'])
+    assert.ok(Object.keys(st.memories).includes('memory_good_work'))
+    await walk(p, 'a', 'office-lift', 40000)
+    await useAt(p, 'office-lift')
+    await talkDone(p)
+    await placeIs(p, 'company_lobby')
+    await walk(p, 'a', 'lobby-door', 30000)
+    await useAt(p, 'lobby-door')
+    await talkDone(p)
+    await placeIs(p, 'industrial_district_stop')
+    await p.waitForSelector('.nh-caption', { timeout: 10000 })
+    assert.equal(await p.locator('.nh-caption h2').innerText(), '그냥 예뻐서')
+    await shot(p, 'E18-leaving-work')
+    await talkTill(p, '.nh-talk')
+    await talkDone(p)
+    assert.ok((await saved(p)).progress.flags['evening:start'])
+  } finally {
+    await p.context().close()
+  }
+})
+await test('EPISODE 05 on a phone held sideways: the PC and the printer by touch, an old DEV 0.0.7 evening save left as it was', async () => {
+  const p = await open({ width: 844, height: 390 }, { isMobile: true, hasTouch: true, deviceScaleFactor: 2 })
+  try {
+    await p.goto(SITE)
+    await p.evaluate(([k, v]) => localStorage.setItem(k, JSON.stringify({ version: 3, progress: v })), [KEY, officeAt('company_office', 500, { flags: { 'office:fixed': false, 'office:printed': false }, events: { event_office_report_2026: { state: 'found', history: [] }, event_office_printer_2026: { state: 'not_started', history: [] } } })])
+    await p.goto(`${SITE}${GAME}`)
+    await mode(p, 'title')
+    await settled(p)
+    await p.tap('text=이어하기')
+    await mode(p, 'play')
+    await settled(p)
+    await p.waitForSelector('.nh-prompt[data-target="my-desk"]')
+    await p.tap('[data-touch="interact"]')
+    await panel(p, 'inspect')
+    await p.tap('.nh-spot[data-spot="report"]')
+    await p.tap('.nh-spot[data-spot="fix"]')
+    await p.tap('.nh-spot[data-spot="print"]')
+    await shot(p, 'E19-mobile-pc')
+    for (const b of await p.locator('.nh-close button').all()) {
+      const r = await b.boundingBox()
+      if (r) assert.ok(r.x >= 0 && r.y >= 0 && r.x + r.width <= 845 && r.y + r.height <= 391, 'a button off the screen')
+    }
+    await p.tap('.nh-x')
+    await mode(p, 'play')
+    assert.ok((await saved(p)).progress.flags['office:fixed'])
+  } finally {
+    await p.context().close()
+  }
+  // a DEV 0.0.7 save on the hill with him (no office in it): it goes on there, nothing of the office given
+  const q = await open({ width: 1280, height: 720 })
+  try {
+    const old = along('sunset_hill', 600, { flags: { 'hill:arrived': true }, events: { event_just_beautiful_2026: { state: 'watched', history: [] } }, objects: { sunset: { t: 2.6 } } })
+    for (const f of Object.keys(old.flags)) if (f.startsWith('office:')) delete old.flags[f] // as DEV 0.0.7 saved it: no office yet
+    await openAt(q, old)
+    await talkDone(q)
+    const st = (await saved(q)).progress
+    assert.equal(st.scene, 'sunset_hill')
+    assert.ok(st.flags['office:missed'] && !st.flags['office:done'])
+    assert.ok(!Object.keys(st.memories).some((m) => ['memory_bad_joke', 'memory_good_work', 'memory_numbers_off'].includes(m)))
+    assert.ok(Math.abs(st.objects.sunset.t - 2.6) < 0.2)
+    await shot(q, 'E20-old-hill-save')
+  } finally {
+    await q.context().close()
+  }
+})
 await test('a DEV 0.0.1 save in the browser goes on; a new story clears this game only', async () => {
   const p = await open({ width: 1280, height: 720 })
   await p.goto(SITE)
@@ -1657,11 +1901,11 @@ await test('other screens: 16:9 is kept, and the card fits', async () => {
 })
 await test('performance: frames per second walking in the room, the street, the shop and the evening (measured, not judged)', async () => {
   await page.goto('about:blank') // the home page's animated sky would share the CPU with the measurement
-  for (const [scene, x] of [['bedroom', 600], ['neighborhood', 1300], ['convenience_store', 300], ['evening_shopping_street', 300], ['railway_crossing', 300], ['sunset_hill', 200]]) {
-    for (const [w, h] of scene.startsWith('evening') || scene === 'railway_crossing' || scene === 'sunset_hill' ? [[1920, 1080], [1280, 720], [844, 390]] : [[1920, 1080], [1280, 720]]) {
+  for (const [scene, x] of [['bedroom', 600], ['neighborhood', 1300], ['convenience_store', 300], ['evening_shopping_street', 300], ['back_alley_lot', 200], ['railway_crossing', 300], ['riverside_walk', 300], ['sunset_hill', 200], ['company_lobby', 150], ['company_office', 150], ['company_meeting_room', 120], ['company_break_room', 120], ['company_rooftop', 150]]) {
+    for (const [w, h] of ['bedroom', 'neighborhood', 'convenience_store'].includes(scene) ? [[1920, 1080], [1280, 720]] : [[1920, 1080], [1280, 720], [844, 390]]) {
       const p = await open({ width: w, height: h })
       await p.goto(SITE)
-      const prog = { scene, era: '2026', player: { x, facing: 1 }, stage: 'free', flags: { 'street:intro': true, 'street:been': true, 'episode1:title': true, openedPhone: true, 'store:been': true, 'store:greeted': true, 'evening:start': true, 'evening:intro': true, 'hill:arrived': true, 'seen:night-shops': true }, time: { minutes: 430, light: 20 } }
+      const prog = { scene, era: '2026', player: { x, facing: 1 }, stage: 'free', flags: { 'street:intro': true, 'street:been': true, 'episode1:title': true, openedPhone: true, 'store:been': true, 'store:greeted': true, 'evening:start': true, 'evening:intro': true, 'hill:arrived': true, 'seen:night-shops': true, 'office:in': true, 'office:floor': true, 'office:break': true, 'office:roof': true, 'office:lunch': true }, time: { minutes: 430, light: 20 } }
       // the shop with its radio playing (the heaviest it gets)
       if (scene === 'convenience_store') prog.objects = { radio: { cover: 'closed', old: 'out', contacts: 'clean', slot1: 'R', slot2: 'L', power: true, antenna: 'up', freq: 987, fixed: true, volume: 6 } }
       await p.evaluate(([k, v]) => localStorage.setItem(k, JSON.stringify({ version: 3, progress: v })), [KEY, prog])

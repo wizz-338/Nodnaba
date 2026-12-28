@@ -12,6 +12,7 @@ import AlleyScene from '../scenes/AlleyScene.js'
 import CrossingScene from '../scenes/CrossingScene.js'
 import RiverScene from '../scenes/RiverScene.js'
 import HillScene from '../scenes/HillScene.js'
+import { BreakRoomScene, LobbyScene, MeetingScene, RooftopScene, WorkOfficeScene } from '../scenes/OfficeScene.js'
 import PhotoMemorySystem from '../systems/PhotoMemorySystem.js'
 import { PHOTO_COMPARE } from '../data/photoCompare.js'
 import HallwayScene from '../scenes/HallwayScene.js'
@@ -25,7 +26,7 @@ import SaveManager from './SaveManager.js'
 import SceneManager from './SceneManager.js'
 import Story, { STORY_DATA } from './Story.js'
 
-export const SCENES = { title: TitleScene, bedroom: BedroomScene, hallway: HallwayScene, neighborhood: NeighborhoodScene, convenience_store: ConvenienceStoreScene, bus_stop: BusStopScene, city_bus: CityBusScene, industrial_district_stop: IndustrialStopScene, evening_shopping_street: ShoppingStreetScene, back_alley_lot: AlleyScene, railway_crossing: CrossingScene, riverside_walk: RiverScene, sunset_hill: HillScene }
+export const SCENES = { title: TitleScene, bedroom: BedroomScene, hallway: HallwayScene, neighborhood: NeighborhoodScene, convenience_store: ConvenienceStoreScene, bus_stop: BusStopScene, city_bus: CityBusScene, industrial_district_stop: IndustrialStopScene, evening_shopping_street: ShoppingStreetScene, back_alley_lot: AlleyScene, railway_crossing: CrossingScene, riverside_walk: RiverScene, sunset_hill: HillScene, company_lobby: LobbyScene, company_office: WorkOfficeScene, company_meeting_room: MeetingScene, company_break_room: BreakRoomScene, company_rooftop: RooftopScene }
 
 const EMPTY_UI = {
   mode: 'loading', // loading | title | intro | alarm | play | dialogue | cut (a moment without input) | gaze (at the sky)

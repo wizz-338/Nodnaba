@@ -26,6 +26,11 @@ const EVENT = 'event_grandmother_photo_2026'
 const talked = (npc, n = 1) => ({ talked: [npc, n] })
 const ev = (state) => ({ event: [EVENT, state] })
 
+// EPISODE 05: while the meeting is on (the papers printed, the meeting not yet over)
+const OFFICE_MEETING = { all: [{ flag: 'office:printed' }, { not: { event: ['event_office_meeting_2026', 'done'] } }] }
+// 유나 is at the coffee machine after lunch until she has asked (and the day is not over)
+const YUNA_COFFEE = { all: [{ flag: 'office:lunch' }, { event: ['event_office_coffee_2026', 'not_started'] }, { not: { flag: 'office:afternoon' } }] }
+
 export const NPCS = {
   grandma: {
     id: 'grandma',
@@ -340,6 +345,73 @@ export const NPCS = {
     id: 'river-walker', name: 'river-walker', display: '산책하는 사람', era: '2026', map: 'riverside_walk',
     art: 'characters/guardian', home: { x: 1900, facing: -1 }, area: [300, 2200], speed: 30, stride: 6.5, base: 'look',
     routine: [{ walk: 400 }, { look: [2, 4] }, { walk: 2100 }, { look: [3, 5] }], lane: -6, prompt: null,
+  },
+
+  // ---- EPISODE 05: the team on the 3rd floor of 온결테크 (drawn sitting at their desks;
+  // in the meeting room while the meeting is on). Their talk follows the day.
+  jihoon: {
+    id: 'jihoon', name: 'jihoon', display: '지훈', era: '2026', map: 'company_office',
+    art: 'characters/jihoon-sit', home: { x: 626, facing: -1 }, area: [620, 632], speed: 10, stride: 4, base: 'act',
+    routine: [{ act: [6, 11] }, { look: [1.5, 3] }, { act: [8, 14] }, { wait: [1, 2] }],
+    if: { not: OFFICE_MEETING }, core: true, prompt: '말 걸기', promptY: 120,
+    talk: [{ when: [
+      { if: { flag: 'office:afternoon' }, do: [{ talk: 'jihoon-evening' }] },
+      { if: { flag: 'office:lunch' }, do: [{ talk: 'jihoon-afternoon' }] },
+      { if: { event: ['event_office_printer_2026', 'jammed'] }, do: [{ talk: 'jihoon-printer' }] },
+      { if: { puzzle: 'puzzle_office_report_2026' }, do: [{ talk: 'jihoon-found' }] },
+      { if: { event: ['event_office_joke_2026', 'not_started'] }, do: [{ talk: 'jihoon-morning' }] },
+      { if: { all: [{ clue: 'lead-mail' }, { not: { clue: 'history-blank-row' } }] }, do: [{ talk: 'jihoon-history' }] },
+      { if: { talked: ['jihoon', 3] }, do: [{ talk: 'jihoon-idle-2' }] },
+      { do: [{ talk: 'jihoon-idle' }] },
+    ] }],
+    at: { company_meeting_room: { if: OFFICE_MEETING, home: { x: 330, facing: 1 }, area: [326, 334], promptY: 110 } },
+  },
+  'team-lead': {
+    id: 'team-lead', name: 'team-lead', display: '팀장님', era: '2026', map: 'company_office',
+    art: 'characters/team-lead-sit', home: { x: 1222, facing: -1 }, area: [1216, 1228], speed: 10, stride: 4, base: 'act',
+    routine: [{ act: [7, 12] }, { look: [2, 3] }, { act: [9, 15] }],
+    if: { not: OFFICE_MEETING }, core: true, prompt: '말 걸기', promptY: 120,
+    talk: [{ when: [
+      { if: { flag: 'office:afternoon' }, do: [{ when: [{ if: { event: ['event_office_day_2026', 'done'] }, do: [{ talk: 'lead-done' }] }, { do: [{ talk: 'lead-bye', then: [{ flag: 'office:done' }] }] }] }] },
+      { if: { flag: 'office:lunch' }, do: [{ talk: 'lead-afternoon' }] },
+      { if: { flag: 'office:fixed' }, do: [{ talk: 'lead-fixed' }] },
+      { if: { clue: 'lead-mail' }, do: [{ talk: 'lead-waiting' }] },
+      { do: [{ talk: 'lead-morning' }] },
+    ] }],
+    at: { company_meeting_room: { if: OFFICE_MEETING, home: { x: 230, facing: 1 }, area: [226, 234], promptY: 110 } },
+  },
+  yuna: {
+    id: 'yuna', name: 'yuna', display: '유나', era: '2026', map: 'company_office',
+    art: 'characters/yuna-sit', home: { x: 796, facing: -1 }, area: [790, 802], speed: 10, stride: 4, base: 'act',
+    routine: [{ act: [6, 12] }, { look: [1.5, 2.5] }, { act: [7, 12] }],
+    if: { all: [{ not: OFFICE_MEETING }, { not: YUNA_COFFEE }] }, core: true, prompt: '말 걸기', promptY: 120,
+    talk: [{ when: [
+      { if: { flag: 'office:lunch' }, do: [{ when: [{ if: { event: ['event_office_coffee_2026', 'not_started'] }, do: [{ talk: 'yuna-idle' }] }, { do: [{ talk: 'yuna-coffee-after' }] }] }] },
+      { if: { flag: 'office:fixed' }, do: [{ talk: 'yuna-after' }] },
+      { if: { all: [{ clue: 'lead-mail' }, { not: { flag: 'office:data-shared' } }] }, do: [{ talk: 'yuna-data' }] },
+      { if: { flag: 'office:data-shared' }, do: [{ talk: 'yuna-idle' }] },
+      { do: [{ talk: 'yuna-morning' }] },
+    ] }],
+    at: {
+      company_meeting_room: { if: OFFICE_MEETING, home: { x: 430, facing: -1 }, area: [426, 434], promptY: 110 },
+      // after lunch, by the coffee machine (until she has asked)
+      company_break_room: { if: YUNA_COFFEE, art: 'characters/yuna', home: { x: 236, facing: -1 }, area: [226, 250], speed: 18, stride: 5, promptY: 92, base: 'idle', routine: [{ wait: [3, 5] }, { look: [1.5, 2.5] }], talk: [{ talk: 'yuna-coffee' }] },
+    },
+  },
+  seojun: {
+    id: 'seojun', name: 'seojun', display: '서준', era: '2026', map: 'company_office',
+    art: 'characters/seojun-sit', home: { x: 922, facing: -1 }, area: [916, 928], speed: 10, stride: 4, base: 'act',
+    routine: [{ act: [5, 9] }, { look: [1.5, 3] }, { act: [6, 10] }],
+    if: { not: OFFICE_MEETING }, core: true, prompt: '말 걸기', promptY: 120,
+    talk: [{ when: [
+      { if: { flag: 'office:lunch' }, do: [{ talk: 'seojun-afternoon' }] },
+      { if: { flag: 'office:printed' }, do: [{ talk: 'seojun-idle' }] },
+      { if: { event: ['event_office_printer_2026', 'jammed'] }, do: [{ talk: 'seojun-printer' }] },
+      { if: { all: [{ clue: 'history-blank-row' }, { not: { clue: 'seojun-said' } }] }, do: [{ talk: 'seojun-history' }] },
+      { if: { talked: ['seojun', 1] }, do: [{ talk: 'seojun-idle' }] },
+      { do: [{ talk: 'seojun-morning' }] },
+    ] }],
+    at: { company_meeting_room: { if: OFFICE_MEETING, home: { x: 530, facing: -1 }, area: [526, 534], promptY: 110 } },
   },
 }
 

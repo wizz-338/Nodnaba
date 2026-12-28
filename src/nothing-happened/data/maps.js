@@ -401,8 +401,6 @@ const INDUSTRIAL = {
   spawn: { stand: 420 },
   entries: { start: { x: 420, facing: 1 }, bus: { x: 420, facing: 1 }, company: { x: 1030, facing: -1 }, shops: { x: 1320, facing: -1 } },
   sounds: ['wind-winter', 'car'],
-  // DEV 0.0.7: once the makers' note at the door is closed, the day goes by: after work
-  arrive: [{ x: 0, if: { all: [{ flag: 'company:arrived' }, { not: { flag: 'evening:start' } }] }, do: [{ flag: 'evening:start' }, { travel: { scene: 'industrial_district_stop', entry: 'company' } }] }],
   emitters: [
     { sound: 'traffic', x: 700, range: 1300, every: [8, 15] },
     { sound: 'footstep', x: 900, range: 500, every: [3, 6] },
@@ -421,7 +419,9 @@ const INDUSTRIAL = {
   ],
   objects: [
     { id: 'industrial-sign', use: { at: 340, range: 14, label: '정류장 표지판', promptY: 316, do: [{ talk: 'industrial-sign' }] } },
-    { id: 'company-door', use: { at: 1060, range: 26, label: '온결테크 본관 입구', promptY: 330, do: [{ talk: 'company-door', then: [{ flag: 'company:arrived' }, { notice: 'ep5-dev' }] }] } },
+    // EPISODE 05: in to work (after work, the door only offers the day not had, if one came
+    // here from a save made before the office existed)
+    { id: 'company-door', use: { at: 1060, range: 26, label: '온결테크 본관 입구', promptY: 330, do: [{ act: ['company-door'] }] } },
     { id: 'estate-map', use: { at: 760, range: 16, label: '단지 안내도', promptY: 330, do: [{ inspect: 'estate-map' }] } },
     { id: 'estate-sky', use: { at: 600, range: 22, label: '하늘 보기', promptY: 330, do: [{ gaze: true }] } },
     // DEV 0.0.7: after work, the way to the shops; or straight home
@@ -625,7 +625,160 @@ const HILL = {
   eras: { 2026: {} },
 }
 
-export const MAPS = { bedroom: BEDROOM, hallway: HALLWAY, neighborhood: NEIGHBORHOOD, convenience_store: CONVENIENCE_STORE, bus_stop: BUS_STOP, city_bus: CITY_BUS, industrial_district_stop: INDUSTRIAL, evening_shopping_street: SHOPS, back_alley_lot: ALLEY, railway_crossing: CROSSING, riverside_walk: RIVER, sunset_hill: HILL }
+
+// ---- EPISODE 05: 온결테크 본관 (the lobby, the 3rd floor office, the meeting room, the
+// break room, the roof). Indoors like the shop: 360 tall, people stand at 322; what is seen
+// through each room's one window is its own small picture behind the room's cut-out.
+const OF = 'backgrounds/office-2026/'
+const OFFICE_FLOOR = 322
+const LOBBY = {
+  id: 'company_lobby',
+  name: '온결테크 본관 로비',
+  width: 1100,
+  floorY: OFFICE_FLOOR,
+  bounds: { min: 70, max: 1060 },
+  window: { x: 40, y: 40, w: 261, h: 211 },
+  lights: [{ x: 60, w: 110 }, { x: 180, w: 110 }],
+  spawn: { stand: 110 },
+  entries: { start: { x: 110, facing: 1 }, door: { x: 110, facing: 1 }, lift: { x: 950, facing: -1 } },
+  sounds: ['office-hum'],
+  emitters: [{ sound: 'footstep', x: 600, range: 500, every: [5, 9] }, { sound: 'elevator', x: 980, range: 400, every: [24, 40] }],
+  layers: [
+    { id: 'outside', depth: 1, art: `${OF}lobby-outside`, x: 30, y: 30, scroll: 1, window: true },
+    { id: 'room', depth: 5, art: `${OF}lobby`, y: 0, scroll: 1 },
+  ],
+  npcs: [],
+  objects: [
+    { id: 'lobby-door', use: { at: 90, range: 22, label: '밖으로 나가기', promptY: 150, do: [{ act: ['lobby-exit'] }] } },
+    { id: 'lobby-window', use: { at: 200, range: 40, label: '유리문 밖', promptY: 170, do: [{ talk: 'lobby-window' }] } },
+    { id: 'lobby-desk', use: { at: 500, range: 30, label: '안내 데스크', promptY: 170, do: [{ talk: 'lobby-desk' }] } },
+    { id: 'lobby-board', use: { at: 675, range: 14, label: '층별 안내', promptY: 100, do: [{ talk: 'lobby-board' }] } },
+    { id: 'lobby-gate', use: { at: 790, range: 18, label: '출입 게이트', promptY: 210, do: [{ flag: 'office:gate' }, { talk: 'lobby-gate' }] } },
+    { id: 'lobby-lift', use: { at: 950, range: 24, label: '엘리베이터 (3층)', promptY: 150, do: [{ act: ['lift-up'] }] } },
+  ],
+  eras: { 2026: {} },
+}
+const OFFICE = {
+  id: 'company_office',
+  name: '3층 시험평가팀',
+  width: 1400,
+  floorY: OFFICE_FLOOR,
+  bounds: { min: 70, max: 1360 },
+  window: { x: 1060, y: 44, w: 281, h: 153 },
+  lights: [{ x: 1080, w: 120 }, { x: 1210, w: 120 }],
+  spawn: { stand: 100 },
+  entries: { start: { x: 100, facing: 1 }, lift: { x: 100, facing: 1 }, stairs: { x: 156, facing: 1 }, break: { x: 400, facing: 1 }, meeting: { x: 1340, facing: -1 } },
+  sounds: ['office-hum'],
+  emitters: [{ sound: 'keys', x: 760, range: 600, every: [4, 9] }, { sound: 'paper', x: 900, range: 500, every: [14, 26] }, { sound: 'voices', x: 1000, range: 700, every: [18, 30] }],
+  layers: [
+    { id: 'outside', depth: 1, art: `${OF}office-outside`, x: 1040, y: 20, scroll: 1, window: true },
+    { id: 'room', depth: 5, art: `${OF}office`, y: 0, scroll: 1 },
+    { id: 'chairs', depth: 9, art: `${OF}office-front`, y: 0, scroll: 1, front: true },
+  ],
+  npcs: ['jihoon', 'team-lead', 'yuna', 'seojun'],
+  objects: [
+    { id: 'office-lift', use: { at: 70, range: 18, label: '엘리베이터 (1층)', promptY: 150, do: [{ act: ['lift-down'] }] } },
+    { id: 'roof-door', use: { at: 150, range: 16, label: '계단 · 옥상', promptY: 150, do: [{ act: ['roof'] }] } },
+    { id: 'office-water', use: { at: 211, range: 10, label: '정수기', promptY: 170, do: [{ talk: 'office-water' }] } },
+    { id: 'office-whiteboard', use: { at: 300, range: 30, label: '화이트보드', promptY: 90, do: [{ talk: 'office-whiteboard' }] } },
+    { id: 'break-door', use: { at: 400, range: 18, label: '휴게실', promptY: 150, do: [{ sound: 'door' }, { travel: { scene: 'company_break_room', entry: 'door' } }] } },
+    { id: 'my-desk', use: { at: 500, range: 22, label: '내 자리 (업무용 PC)', promptY: 178, do: [{ act: ['desk'] }] } },
+    { id: 'office-plant', use: { at: 646, range: 8, label: '선인장', promptY: 200, do: [{ talk: 'office-plant' }] } },
+    { id: 'office-clock', use: { at: 702, range: 10, label: '벽시계', promptY: 50, do: [{ talk: 'office-clock' }] } },
+    { id: 'printer', use: { at: 1010, range: 22, label: '프린터', promptY: 178, do: [{ act: ['printer'] }] } },
+    { id: 'office-window', use: { at: 1110, range: 26, label: '창밖', promptY: 120, do: [{ talk: 'office-window' }] } },
+    { id: 'meeting-door', use: { at: 1360, range: 16, label: '회의실', promptY: 150, do: [{ sound: 'door' }, { travel: { scene: 'company_meeting_room', entry: 'door' } }] } },
+  ],
+  eras: { 2026: {} },
+}
+const MEETING_ROOM = {
+  id: 'company_meeting_room',
+  name: '3층 회의실',
+  width: 800,
+  floorY: OFFICE_FLOOR,
+  bounds: { min: 70, max: 760 },
+  window: { x: 560, y: 50, w: 201, h: 151 },
+  lights: [{ x: 580, w: 160 }],
+  spawn: { stand: 90 },
+  entries: { start: { x: 90, facing: 1 }, door: { x: 90, facing: 1 } },
+  sounds: ['office-hum'],
+  emitters: [],
+  layers: [
+    { id: 'outside', depth: 1, art: `${OF}meeting-outside`, x: 540, y: 30, scroll: 1, window: true },
+    { id: 'room', depth: 5, art: `${OF}meeting`, y: 0, scroll: 1 },
+    { id: 'chairs', depth: 9, art: `${OF}meeting-front`, y: 0, scroll: 1, front: true },
+  ],
+  npcs: ['team-lead', 'jihoon', 'yuna', 'seojun'],
+  // with the papers printed, the meeting starts as one comes in
+  arrive: [{ x: 0, if: { all: [{ flag: 'office:printed' }, { event: ['event_office_meeting_2026', 'not_started'] }] }, do: [{ act: ['meeting'] }] }],
+  objects: [
+    { id: 'meeting-out', use: { at: 82, range: 18, label: '사무실로', promptY: 150, do: [{ sound: 'door' }, { travel: { scene: 'company_office', entry: 'meeting' } }] } },
+    { id: 'meeting-screen', use: { at: 210, range: 40, label: '화면', promptY: 80, do: [{ when: [{ if: { event: ['event_office_meeting_2026', 'done'] }, do: [{ talk: 'meeting-over' }] }, { if: { flag: 'office:printed' }, do: [{ talk: 'meeting-room-empty' }] }, { do: [{ talk: 'meeting-not-ready' }] }] }] } },
+    { id: 'meeting-window', use: { at: 680, range: 30, label: '창밖', promptY: 120, do: [{ talk: 'office-window' }] } },
+  ],
+  eras: { 2026: {} },
+}
+const BREAK_ROOM = {
+  id: 'company_break_room',
+  name: '3층 휴게실',
+  width: 800,
+  floorY: OFFICE_FLOOR,
+  bounds: { min: 70, max: 760 },
+  window: { x: 470, y: 50, w: 181, h: 141 },
+  lights: [{ x: 490, w: 140 }],
+  spawn: { stand: 90 },
+  entries: { start: { x: 90, facing: 1 }, door: { x: 90, facing: 1 } },
+  sounds: ['office-hum', 'fridge'],
+  emitters: [],
+  layers: [
+    { id: 'outside', depth: 1, art: `${OF}break-outside`, x: 450, y: 30, scroll: 1, window: true },
+    { id: 'room', depth: 5, art: `${OF}break`, y: 0, scroll: 1 },
+    { id: 'chairs', depth: 9, art: `${OF}break-front`, y: 0, scroll: 1, front: true },
+  ],
+  npcs: ['yuna'],
+  objects: [
+    { id: 'break-out', use: { at: 82, range: 18, label: '사무실로', promptY: 150, do: [{ sound: 'door' }, { travel: { scene: 'company_office', entry: 'break' } }] } },
+    { id: 'coffee-machine', use: { at: 175, range: 18, label: '커피 머신', promptY: 140, do: [{ inspect: 'coffee-machine' }] } },
+    { id: 'break-board', use: { at: 390, range: 24, label: '게시판', promptY: 76, do: [{ talk: 'break-board' }] } },
+    { id: 'break-window', use: { at: 560, range: 30, label: '창밖', promptY: 120, do: [{ talk: 'break-window' }] } },
+    { id: 'break-fridge', use: { at: 700, range: 18, label: '공용 냉장고', promptY: 100, do: [{ talk: 'break-fridge' }] } },
+    { id: 'break-vending', use: { at: 756, range: 14, label: '자판기', promptY: 90, do: [{ talk: 'break-vending' }] } },
+  ],
+  eras: { 2026: {} },
+}
+const ROOF = {
+  id: 'company_rooftop',
+  name: '본관 옥상',
+  width: 1000,
+  height: 480,
+  floorY: 446,
+  outdoor: true,
+  camera: { y: 120, top: -230, deadZone: 18, lookAhead: 40 },
+  bounds: { min: 60, max: 960 },
+  spawn: { stand: 130 },
+  entries: { start: { x: 130, facing: 1 }, door: { x: 130, facing: 1 } },
+  sounds: ['wind-soft'],
+  emitters: [{ sound: 'traffic', x: 500, range: 1600, every: [10, 18] }],
+  layers: [
+    { id: 'sky', depth: 1, art: `${N.replace('{era}', '2026')}sky`, y: 0, scroll: 0 },
+    { id: 'clouds-far', depth: 2, art: `${N.replace('{era}', '2026')}clouds-far`, y: 30, scroll: 0.03, drift: -1.1, tile: true },
+    { id: 'clouds-near', depth: 3, art: `${N.replace('{era}', '2026')}clouds-near`, y: -20, scroll: 0.1, drift: -2.6, tile: true },
+    { id: 'far', depth: 4, art: `${OF}roof-far`, y: 70, scroll: 0.4, tile: true },
+    { id: 'roof', depth: 5, art: `${OF}roof`, y: 0, scroll: 1 },
+  ],
+  npcs: [],
+  objects: [
+    { id: 'roof-out', use: { at: 85, range: 20, label: '계단 내려가기', promptY: 330, do: [{ sound: 'door' }, { travel: { scene: 'company_office', entry: 'stairs' } }] } },
+    { id: 'roof-unit', use: { at: 362, range: 34, label: '실외기', promptY: 360, do: [{ talk: 'roof-unit' }] } },
+    { id: 'roof-rail', use: { at: 480, range: 40, label: '난간', promptY: 330, do: [{ when: [{ if: { event: ['event_office_rooftop_2026', 'visited'] }, do: [{ talk: 'roof-rail-again' }] }, { do: [{ talk: 'roof-rail' }] }] }] } },
+    { id: 'roof-chair', use: { at: 578, range: 16, label: '낡은 의자', promptY: 370, do: [{ talk: 'roof-bench' }] } },
+    { id: 'roof-pots', use: { at: 724, range: 34, label: '스티로폼 화분', promptY: 380, do: [{ talk: 'roof-pots' }] } },
+    { id: 'roof-sky', use: { at: 880, range: 30, label: '하늘 보기', promptY: 330, do: [{ gaze: true }] } },
+  ],
+  eras: { 2026: {} },
+}
+
+export const MAPS = { bedroom: BEDROOM, hallway: HALLWAY, neighborhood: NEIGHBORHOOD, convenience_store: CONVENIENCE_STORE, bus_stop: BUS_STOP, city_bus: CITY_BUS, industrial_district_stop: INDUSTRIAL, evening_shopping_street: SHOPS, back_alley_lot: ALLEY, railway_crossing: CROSSING, riverside_walk: RIVER, sunset_hill: HILL, company_lobby: LOBBY, company_office: OFFICE, company_meeting_room: MEETING_ROOM, company_break_room: BREAK_ROOM, company_rooftop: ROOF }
 export const ERAS = ['2026', '2029', '2033', '2037', '2041'] // planned; only 2026 has a map yet
 
 const override = (list, by = {}) =>

@@ -388,6 +388,7 @@ const BUS = {
   // the company's stop
   'industrial-first': [me('한빛산업단지. 바람이 골목보다 조금 더 차다.'), me('사람들이 모두 같은 쪽으로 걷고 있다.')],
   'company-door': [me('온결테크 본관.'), me('오늘도 출근이다.')],
+  'company-door-evening': [me('오늘은 퇴근했다.'), me('본관 불이 하나둘 꺼지고 있다.')],
   'woman-industrial': woman({ text: '그럼 수고하세요.', act: 'talk' }),
   'man-industrial': man({ text: '저는 저쪽 건물이에요. 좋은 하루 보내세요.', act: 'talk' }),
   'industrial-sign': thought('한빛산업단지 정류장. 23번이 막 떠났다.'),
@@ -398,6 +399,7 @@ const BUS = {
 }
 
 import { EVENING } from './dialogue-evening.js'
+import { OFFICE } from './dialogue-office.js'
 
 export const DIALOGUE = {
   window: thought('오늘은 하늘이 맑다.'),
@@ -412,4 +414,5 @@ export const DIALOGUE = {
   ...STREET,
   ...BUS,
   ...EVENING,
+  ...OFFICE,
 }

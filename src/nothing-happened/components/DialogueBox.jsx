@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { moveFocus } from './MenuList.jsx'
+import { noGhost } from './TouchControls.jsx'
 
 export default function DialogueBox({ view, onAdvance, onChoose }) {
   const box = useRef(null)
@@ -9,13 +10,14 @@ export default function DialogueBox({ view, onAdvance, onChoose }) {
     if (view.choices) box.current.querySelector('button')?.focus({ preventScroll: true })
   }, [view.choices])
   // a key or a tap that was meant to read on must not pick an answer:
-  // nothing is taken in the first moment the answers are there
+  // nothing is taken in the first moment the answers are there (and a finger's tap
+  // also loses its own trailing click: noGhost, which the timer alone missed on a slow phone)
   const pick = (e, id) => {
     if (performance.now() - shown.current < 450) return
     onChoose(id)
   }
   return (
-    <div className={`nh-talk nh-talk--${view.kind}`} role="dialog" aria-label="대화" ref={box} onPointerDown={view.choices ? undefined : onAdvance}>
+    <div className={`nh-talk nh-talk--${view.kind}`} role="dialog" aria-label="대화" ref={box} onPointerDown={view.choices ? undefined : (e) => (noGhost(e), onAdvance(e))}>
       {view.speaker && <p className="nh-talk__who">{view.speaker}</p>}
       {/* the whole line is laid out from the start, so words never jump to the next row */}
       <p className="nh-talk__text">

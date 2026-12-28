@@ -39,4 +39,13 @@ export const CLUES = {
   'match-tree': { title: '같은 나무', text: '훨씬 커졌지만 오른쪽으로 기운 줄기가 사진 속 어린 나무 그대로다.', match: true },
   'match-shop': { title: '문구점이 있던 자리', text: '같은 아치형 창문과 둥근 간판 걸이. 꽃집 간판 아래 ‘행운문구’ 자국.', match: true },
   'match-stairs': { title: '같은 계단', text: '철길 너머 언덕으로 오르는 계단. 지금도 그대로 있다.', match: true },
+  // EPISODE 05 (the office): the report's table 3, one row off
+  'lead-mail': { title: '팀장님의 메일', text: '“회의 전에 시험 보고서 3번 표 한 번만 봐 줘. 숫자가 좀 이상한 것 같은데.”' },
+  'report-table': { title: '보고서 v3의 표 3', text: '기준 42.0 이하 합격. A 41.2 · B 39.8 · C 43.9 (불합격) · D 38.7 · E 40.1 · F (빈칸).' },
+  'data-raw': { title: '원본 측정값 (유나)', text: 'A 41.2 · B 39.8 · C 40.5 · D 43.9 · E 38.7 · F 40.1. 기준을 넘는 것은 D 하나.' },
+  'data-old': { title: '지난달 시험 데이터', text: '다른 제품의 지난달 측정값. A 40.9 · B 41.6 · C 39.2 · D 40.0. 이번 보고서와는 상관없다.' },
+  'history-blank-row': { title: '파일 수정 이력', text: 'v3 어제 17:52 서준 ‘표 3 빈 줄 정리’ · v2 어제 16:30 유나 ‘측정값 입력’ · v1 그저께 나 ‘표 틀 만들기’.' },
+  'compare-shift': { title: '문서 비교 (v2 ↔ v3)', text: 'v3에서 C의 줄(40.5)이 사라지고, 그 아래 D·E·F 값이 한 줄씩 위로 올라갔다. 마지막 줄이 비었다.' },
+  'seojun-said': { title: '서준의 말', text: '“어제 3번 표에 빈 줄이 하나 있길래 지웠는데요….”' },
+  'numbers-off': { title: '어긋난 숫자', text: '표 3의 C부터 아래 값이 원본보다 한 줄씩 위에 있다. 그래서 C가 불합격으로, F가 빈칸으로 나왔다.' },
 }

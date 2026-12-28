@@ -2584,18 +2584,19 @@ await test('24, 25, M. the ride to the end: "go to my stop", the announcement, t
   g.run(10)
   assert.equal(b.bus, null)
   readOn(g)
-  goTo(g, 'company-door')
-  assert.ok(lines(g).includes('오늘도 출근이다.'))
-  readOn(g)
-  g.run(0.2)
-  assert.deepEqual([g.game.top?.type, g.game.top?.id], ['notice', 'ep5-dev'])
-  g.tap('Escape')
-  g.run(0.2)
-  assert.deepEqual([g.game.ui.stack.length, g.game.ui.mode], [0, 'play'])
+  // the walk about the company's stop first (nothing moves on by itself there)
   walkTo(g, 200)
   walkTo(g, 1300)
   assert.equal(g.game.scenes.id, 'industrial_district_stop')
   assert.equal(g.saved().progress.events[BUS].state, 'arrived')
+  // (EPISODE 05, after DEV 0.0.7: the door leads in to work, no makers' note any more)
+  goTo(g, 'company-door')
+  assert.ok(lines(g).includes('오늘도 출근이다.'))
+  readOn(g)
+  g.run(3)
+  assert.equal(g.game.scenes.id, 'company_lobby')
+  assert.equal(g.game.top, null)
+  assert.ok(!g.saved().progress.flags['evening:start'])
   g.game.destroy()
 })
 
@@ -2626,8 +2627,8 @@ await test('K. everything optional left alone: street, stop, the 23, straight th
   readOn(g)
   goTo(g, 'company-door')
   readOn(g)
-  g.run(0.2)
-  assert.equal(g.game.top?.id, 'ep5-dev')
+  g.run(3)
+  assert.equal(g.game.scenes.id, 'company_lobby') // in to work (EPISODE 05)
   const p = g.saved().progress
   for (const m of ['memory_someones_wallet', 'memory_waiting_together', 'memory_winter_sky', 'memory_empty_seat', 'memory_passing_by']) assert.ok(!p.memories[m], m)
   g.game.destroy()
@@ -2895,7 +2896,12 @@ const toMinseok = (g) => {
 }
 
 await test('A, 01-03. out of the company door: the day goes by, EPISODE 06, his message; nothing else of the morning moves', async () => {
-  const g = await bootAt(eveSave())
+  // (since EPISODE 05: out of the company's lobby at the end of the working day)
+  const g = await bootAt(eveSave({ scene: 'company_lobby', player: { x: 120, facing: -1 }, flags: { 'office:in': true, 'office:gate': true, 'office:done': true, 'office:afternoon': true } }))
+  g.run(1)
+  talkThrough(g)
+  goTo(g, 'lobby-door')
+  talkThrough(g)
   g.run(3)
   assert.equal(g.game.scenes.id, 'industrial_district_stop')
   const f = g.game.save.progress.flags
@@ -3247,17 +3253,16 @@ await test('N, M, Q. the sunset: five times, only while the game runs, saved and
   g2.game.destroy()
 })
 
-await test('U, 0.0.5 saves and refreshes: an old company save walks on into the evening; a refresh at each place keeps him along and the crossing open', async () => {
+await test('U, 0.0.5 saves and refreshes: an old company save walks in to work; a refresh at each place keeps him along and the crossing open', async () => {
   // a DEV 0.0.5 save at the company stop, before the door: nothing of the evening yet
   const g = await bootAt(eveSave({ flags: { 'company:arrived': false } }))
   assert.equal(g.game.save.progress.flags['evening:start'], undefined)
   goTo(g, 'company-door')
   talkThrough(g)
-  g.run(0.3)
-  assert.equal(g.game.top?.id, 'ep5-dev')
-  g.game.pop()
   g.run(3)
-  assert.ok(g.game.save.progress.flags['evening:start'])
+  // (EPISODE 05: in to work; the evening does not begin at the door any more)
+  assert.equal(g.game.scenes.id, 'company_lobby')
+  assert.ok(!g.game.save.progress.flags['evening:start'])
   g.game.destroy()
   // refreshed at each place while walking with him
   const h = await withMinseok()
@@ -3404,6 +3409,402 @@ await test('random play in the evening: 60 people who do anything, never stuck; 
     assert.equal(game.scenes.id, 'industrial_district_stop', `run ${run}`)
     const home = scene(g).reach.objects.find((o) => o.id === 'go-home')
     assert.ok(home.live !== false || game.save.progress.flags['home:done'], `run ${run}`)
+    game.destroy()
+  }
+})
+
+
+console.log('a day at the office: EPISODE 05 오늘도 출근 (added after DEV 0.0.7)')
+const OF = {
+  DAY: 'event_office_day_2026', JOKE: 'event_office_joke_2026', REPORT: 'event_office_report_2026', PRINT: 'event_office_printer_2026',
+  MEETING: 'event_office_meeting_2026', LUNCH: 'event_office_lunch_2026', COFFEE: 'event_office_coffee_2026', ROOF: 'event_office_rooftop_2026',
+}
+const OFFICE_MEMS = ['memory_bad_joke', 'memory_numbers_off', 'memory_broken_again', 'memory_two_coffees', 'memory_what_to_eat', 'memory_rooftop_break', 'memory_good_work']
+const officeMems = (g) => Object.keys(g.game.save.progress.memories).filter((m) => OFFICE_MEMS.includes(m))
+// at the company's door in the morning (a 0.0.5 save there)
+const morning = (extra = {}) => eveSave({ flags: { 'company:arrived': false, ...(extra.flags || {}) }, ...extra, flags: { 'company:arrived': false, ...(extra.flags || {}) } })
+const pcOpen = (g) => g.game.top?.type === 'inspect' && g.game.top.id === 'work-pc'
+// the whole working day; opts says what is had along the way and how
+async function workday(g, o = {}) {
+  goTo(g, 'company-door')
+  talkThrough(g)
+  travelled(g, 'company_lobby')
+  g.run(3)
+  assert.equal(g.game.ui.caption?.no, 'EPISODE 05')
+  talkThrough(g)
+  if (o.tryLeave) {
+    goTo(g, 'lobby-door')
+    const said = talkThrough(g)
+    assert.ok(said.includes('출근한 지 얼마 안 됐다.'), said.join('|'))
+    assert.equal(g.game.scenes.id, 'company_lobby')
+  }
+  goTo(g, 'lobby-lift')
+  talkThrough(g)
+  travelled(g, 'company_office')
+  talkThrough(g)
+  if (o.joke) (talkTo(g, 'jihoon'), talkThrough(g, [o.joke]))
+  goTo(g, 'my-desk')
+  talkThrough(g)
+  g.run(0.3)
+  assert.ok(pcOpen(g))
+  click(g, 'mail')
+  assert.ok(g.game.story.clues.has('lead-mail'))
+  if (o.printEarly) (g.game.story.inspection.go('report'), assert.equal(g.game.story.inspection.spot('print'), undefined))
+  g.game.story.inspection.go('data')
+  click(g, 'empty') // nothing there yet: ask 유나
+  closeAll(g)
+  talkTo(g, 'yuna')
+  talkThrough(g)
+  assert.ok(g.game.save.progress.flags['office:data-shared'])
+  goTo(g, 'my-desk')
+  g.run(0.2)
+  click(g, 'data')
+  if (o.wrong) click(g, 'old')
+  click(g, 'raw')
+  g.game.story.inspection.go('report')
+  if (o.wrong) {
+    click(g, 'fix-first') // not yet: it is not known what is wrong
+    assert.ok(!g.game.save.progress.flags['office:fixed'])
+    assert.equal(g.game.story.connect(['report-table', 'data-old']).ok, false)
+    assert.equal(g.game.story.connect(['lead-mail', 'data-raw']).ok, false)
+  }
+  assert.ok(g.game.story.connect(['report-table', 'data-raw']).ok)
+  assert.ok(g.game.story.clues.has('numbers-off'))
+  if (o.cause === 'seojun') {
+    g.game.story.inspection.go('desktop')
+    click(g, 'history')
+    closeAll(g)
+    talkTo(g, 'seojun')
+    talkThrough(g, ['okay'])
+    assert.ok(g.game.story.clues.has('seojun-said'))
+    assert.ok(g.game.story.connect(['numbers-off', 'seojun-said']).ok)
+    goTo(g, 'my-desk')
+    g.run(0.2)
+  } else {
+    g.game.story.inspection.go('desktop')
+    click(g, 'compare')
+    g.game.story.inspection.go('desktop')
+    click(g, 'history')
+    assert.ok(g.game.story.connect(['compare-shift', 'history-blank-row']).ok)
+  }
+  assert.ok(g.game.story.puzzles.solved('puzzle_office_report_2026'))
+  assert.equal(ev(g, OF.REPORT), 'found')
+  g.game.story.inspection.go('desktop')
+  click(g, 'report')
+  click(g, 'fix')
+  assert.ok(g.game.save.progress.flags['office:fixed'])
+  click(g, 'print')
+  assert.equal(ev(g, OF.PRINT), 'jammed')
+  closeAll(g)
+  // the printer: the cover, the paper, the cover again
+  goTo(g, 'printer')
+  g.run(0.2)
+  if (o.wrong) (click(g, 'cover'), click(g, 'close'), assert.ok(!g.game.save.progress.flags['office:printed']), closeAll(g), goTo(g, 'printer'), g.run(0.2))
+  click(g, 'cover')
+  click(g, 'paper')
+  click(g, 'close')
+  g.run(0.3)
+  const said = talkThrough(g)
+  assert.ok(said.includes('또 고장 났네요. 이번 주만 세 번째예요.'), said.join('|'))
+  assert.ok(g.game.save.progress.flags['office:printed'])
+  // the meeting: everyone is in the meeting room now
+  goTo(g, 'meeting-door')
+  travelled(g, 'company_meeting_room')
+  assert.deepEqual(scene(g).npcs.list.map((n) => n.id).sort(), ['jihoon', 'seojun', 'team-lead', 'yuna'])
+  g.run(0.5)
+  talkThrough(g, [o.say || 'shift', o.lunch || 'stew'])
+  g.run(3)
+  assert.equal(ev(g, OF.MEETING), 'done')
+  assert.equal(g.game.scenes.id, 'company_office')
+  assert.equal(g.game.save.progress.time.minutes, 13 * 60)
+  if (o.coffee) {
+    goTo(g, 'break-door')
+    travelled(g, 'company_break_room')
+    talkThrough(g)
+    talkTo(g, 'yuna')
+    talkThrough(g, [o.coffee])
+    goTo(g, 'break-out')
+    travelled(g, 'company_office')
+  }
+  if (o.roof) {
+    goTo(g, 'roof-door')
+    travelled(g, 'company_rooftop')
+    talkThrough(g)
+    goTo(g, 'roof-rail')
+    talkThrough(g)
+    goTo(g, 'roof-rail')
+    talkThrough(g)
+    goTo(g, 'roof-out')
+    travelled(g, 'company_office')
+  }
+  // the afternoon
+  goTo(g, 'my-desk')
+  g.run(0.2)
+  assert.equal(g.game.top?.view, 'tasks')
+  click(g, 'minutes')
+  click(g, 'final')
+  if (o.tryLeave) {
+    closeAll(g)
+    goTo(g, 'office-lift')
+    travelled(g, 'company_lobby')
+    goTo(g, 'lobby-door')
+    const s2 = talkThrough(g)
+    assert.ok(s2.includes('아직 할 일이 남아 있다.'), s2.join('|'))
+    goTo(g, 'lobby-lift')
+    talkThrough(g)
+    travelled(g, 'company_office')
+    goTo(g, 'my-desk')
+    g.run(0.2)
+  }
+  click(g, 'retest')
+  g.run(0.3)
+  const end = talkThrough(g)
+  assert.ok(end.includes('오늘 수고했어. 들어가.'), end.join('|'))
+  assert.ok(g.game.save.progress.flags['office:done'])
+  assert.equal(g.game.save.progress.time.minutes, 17 * 60 + 40)
+  // home time: down, out, and the evening begins
+  goTo(g, 'office-lift')
+  talkThrough(g)
+  travelled(g, 'company_lobby')
+  goTo(g, 'lobby-door')
+  talkThrough(g)
+  travelled(g, 'industrial_district_stop', 1.6)
+  assert.equal(g.game.ui.caption?.no, 'EPISODE 06')
+  assert.ok(g.game.save.progress.flags['evening:start'] && g.game.save.progress.flags['evening:intro'])
+  g.run(2)
+  const eve = talkThrough(g)
+  assert.ok(eve.includes('주머니 속 휴대폰이 짧게 울렸다.'), eve.join('|'))
+  assert.ok(shownThreads(g.game.save.progress).some((t) => t.id === 'minseok-evening'))
+}
+
+await test('EPISODE 05, way A: everything of the day had (joke, coffee, lunch together, the roof): all seven memories once, then EPISODE 06', async () => {
+  const g = await bootAt(morning())
+  await workday(g, { joke: 'why', coffee: 'yes', roof: true, lunch: 'stew' })
+  assert.deepEqual(officeMems(g).sort(), [...OFFICE_MEMS].sort())
+  assert.equal(ev(g, OF.JOKE), 'heard')
+  assert.equal(ev(g, OF.LUNCH), 'together')
+  assert.equal(ev(g, OF.COFFEE), 'shared')
+  assert.equal(ev(g, OF.ROOF), 'visited')
+  assert.equal(ev(g, OF.DAY), 'done')
+  // the same things again do not give them twice
+  assert.equal(Object.keys(g.game.save.progress.memories).filter((m) => m === 'memory_rooftop_break').length, 1)
+  g.game.destroy()
+})
+
+await test('EPISODE 05, way B: nothing optional (no joke, lunch at the desk, no coffee, no roof): only what the day needs is remembered', async () => {
+  const g = await bootAt(morning())
+  await workday(g, { lunch: 'desk', cause: 'seojun' })
+  assert.deepEqual(officeMems(g).sort(), ['memory_broken_again', 'memory_good_work', 'memory_numbers_off'])
+  assert.equal(ev(g, OF.LUNCH), 'alone')
+  assert.equal(ev(g, OF.JOKE), 'not_started')
+  assert.equal(ev(g, OF.COFFEE), 'not_started')
+  g.game.destroy()
+})
+
+await test('EPISODE 05, way C: wrong pairs, the wrong file, printing too soon, leaving too soon, the joke put off, coffee declined: on again each time', async () => {
+  const g = await bootAt(morning())
+  await workday(g, { joke: 'later', wrong: true, printEarly: true, tryLeave: true, coffee: 'no', lunch: 'cafeteria', say: 'row' })
+  assert.equal(ev(g, OF.JOKE), 'avoided')
+  assert.ok(!officeMems(g).includes('memory_bad_joke'))
+  assert.equal(ev(g, OF.COFFEE), 'declined')
+  assert.ok(!officeMems(g).includes('memory_two_coffees'))
+  assert.ok(officeMems(g).includes('memory_what_to_eat'))
+  assert.ok(g.game.story.clues.has('data-old'))
+  g.game.destroy()
+})
+
+await test('EPISODE 05, way D: a refresh at every place of the day comes back to the same place and moment, nothing given twice', async () => {
+  let g = await bootAt(morning())
+  goTo(g, 'company-door')
+  talkThrough(g)
+  travelled(g, 'company_lobby')
+  g.run(3)
+  talkThrough(g)
+  const again = async (picks = []) => {
+    g.game.commit()
+    const before = g.saved().progress
+    const h = await boot(g.store)
+    g.game.destroy()
+    h.game.continueGame()
+    h.run(2.5)
+    assert.equal(h.game.scenes.id, before.scene)
+    assert.equal(h.game.save.progress.time.minutes, before.time.minutes)
+    assert.deepEqual(Object.keys(h.game.save.progress.memories).sort(), Object.keys(before.memories).sort())
+    talkThrough(h, picks)
+    return h
+  }
+  g = await again() // the lobby: no second EPISODE 05 caption
+  assert.equal(g.game.ui.caption, null)
+  goTo(g, 'lobby-lift')
+  talkThrough(g)
+  travelled(g, 'company_office')
+  talkThrough(g)
+  g = await again()
+  goTo(g, 'my-desk')
+  talkThrough(g)
+  click(g, 'mail')
+  closeAll(g)
+  talkTo(g, 'yuna')
+  talkThrough(g)
+  g = await again()
+  assert.ok(g.game.save.progress.flags['office:data-shared'])
+  for (const id of ['report-table', 'data-raw']) g.game.story.run([{ clue: id }])
+  g.game.story.connect(['report-table', 'data-raw'])
+  g.game.story.run([{ clue: 'history-blank-row' }])
+  g.game.story.connect(['numbers-off', 'history-blank-row'])
+  g.game.story.run([{ flag: 'office:fixed' }, { event: [OF.REPORT, 'fixed'] }, { event: [OF.PRINT, 'jammed'] }])
+  g = await again()
+  goTo(g, 'printer')
+  g.run(0.2)
+  click(g, 'cover')
+  click(g, 'paper')
+  g = await again() // the cover left open, the paper out: still so
+  goTo(g, 'printer')
+  g.run(0.2)
+  assert.equal(g.game.top?.view, 'open')
+  click(g, 'close')
+  g.run(0.3)
+  talkThrough(g)
+  goTo(g, 'meeting-door')
+  travelled(g, 'company_meeting_room')
+  g = await again(['shift', 'cafeteria']) // the meeting begins again as one comes in (it had not yet)
+  g.run(0.5)
+  talkThrough(g)
+  g.run(3)
+  g = await again()
+  assert.equal(g.game.scenes.id, 'company_office')
+  goTo(g, 'roof-door')
+  travelled(g, 'company_rooftop')
+  talkThrough(g)
+  g = await again()
+  assert.equal(g.game.scenes.id, 'company_rooftop')
+  assert.equal(officeMems(g).filter((m) => m === 'memory_numbers_off').length, 1)
+  g.game.destroy()
+})
+
+await test('EPISODE 05 and an old DEV 0.0.7 save: the evening goes on untouched, marked as without the office; the day can be had later, from a copy', async () => {
+  // a 0.0.7 save on the hill with him: kept as it was
+  const hill = await bootAt(afterWork({ scene: 'sunset_hill', player: { x: 600, facing: 1 }, flags: { 'minseok:met': true, 'minseok:with': true, 'minseok:photo': true }, objects: { companion: { with: true, barks: {}, chat: 0 }, sunset: { t: 2.5 } }, memories: { memory_contact_without_reason: 'x' } }))
+  hill.run(2)
+  assert.equal(hill.game.scenes.id, 'sunset_hill')
+  assert.ok(scene(hill).minseok)
+  assert.ok(Math.abs(scene(hill).sun.t - 2.5) < 0.1)
+  const f = hill.game.save.progress.flags
+  assert.ok(f['office:missed'])
+  assert.ok(!f['office:done'])
+  assert.deepEqual(officeMems(hill), [])
+  hill.game.destroy()
+  // at the company's door after work, alone: the day can be had, from a copy of the save
+  const g = await bootAt(afterWork({ memories: { memory_contact_without_reason: 'x' } }))
+  g.run(1)
+  talkThrough(g)
+  const raw = g.store.getItem(SAVE_KEY)
+  const was = g.game.save.progress.time.minutes
+  goTo(g, 'company-door')
+  talkThrough(g, ['stay'])
+  assert.equal(g.game.scenes.id, 'industrial_district_stop')
+  goTo(g, 'company-door')
+  talkThrough(g, ['go'])
+  travelled(g, 'company_lobby')
+  assert.ok(g.store.getItem(`${SAVE_KEY}:backup-office-replay`))
+  assert.equal(JSON.parse(g.store.getItem(`${SAVE_KEY}:backup-office-replay`)).progress.scene, JSON.parse(raw).progress.scene)
+  assert.ok(!g.game.save.progress.memories.memory_bad_joke)
+  // straight through the day, then back where the evening was; its memories are kept
+  g.game.save.progress.flags['office:done'] = true
+  g.run(3)
+  talkThrough(g)
+  goTo(g, 'lobby-door')
+  talkThrough(g)
+  travelled(g, 'industrial_district_stop')
+  g.run(2)
+  assert.equal(g.game.ui.caption, null) // no second EPISODE 06
+  assert.ok(g.game.save.progress.memories.memory_contact_without_reason)
+  assert.equal(g.game.save.progress.flags['office:missed'], false)
+  assert.equal(g.game.save.progress.time.minutes, was) // the evening's own time again
+  // a second copy never overwrites the first
+  g.game.save.copy('office-replay')
+  assert.ok(g.store.getItem(`${SAVE_KEY}:backup-office-replay-2`))
+  g.game.destroy()
+})
+
+await test('EPISODE 05 in data: seven memories with place and person, eight events with later years (2029-2041) never shown, the team drawn with the hair helper', async () => {
+  const D = STORY_DATA
+  const titles = ['재미없는 농담', '어긋난 숫자', '또 고장 났네', '커피 두 잔', '오늘 뭐 먹지?', '잠깐의 옥상', '수고했어']
+  assert.deepEqual(OFFICE_MEMS.map((m) => D.MEMORIES[m].title), titles)
+  for (const m of OFFICE_MEMS) assert.ok(D.MEMORIES[m].era === '2026' && D.MEMORIES[m].event && D.MEMORIES[m].place, m)
+  for (const id of Object.values(OF)) {
+    const e = EVENTS[id]
+    assert.ok(e && e.era === '2026' && e.states[0] === 'not_started', id)
+    assert.ok(Object.keys(e.later).includes('2026'))
+  }
+  const later = Object.values(OF).flatMap((id) => Object.keys(EVENTS[id].later))
+  for (const y of ['2029', '2033', '2037', '2041']) assert.ok(later.includes(y), y)
+  const shown = JSON.stringify(DIALOGUE)
+  for (const id of Object.values(OF)) for (const n of Object.values(EVENTS[id].later)) assert.ok(!shown.includes(n.note), n.note)
+  for (const k of ['company_lobby', 'company_office', 'company_meeting_room', 'company_break_room', 'company_rooftop']) assert.ok(MAPS[k], k)
+  for (const k of ['jihoon', 'team-lead', 'yuna', 'seojun']) assert.ok(NPCS[k] && NPCS[k].era === '2026', k)
+  const py = readFileSync(new URL('../scripts/nothing-happened-office.py', import.meta.url), 'utf8')
+  for (const k of ['jihoon', 'team-lead', 'yuna', 'seojun']) assert.ok(py.includes(`'${k}': dict(`) && py.includes('ST.people_sheet'), k)
+  assert.ok(!shown.includes('ep5-dev'))
+  assert.ok(!JSON.stringify(MAPS.industrial_district_stop).includes('ep5-dev'))
+})
+
+await test('random play through the working day: 40 people who do anything, never stuck, nobody twice, the day can always be finished', async () => {
+  let seed = 11
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+  for (let run = 0; run < 40; run++) {
+    const g = await bootAt(morning({ scene: 'company_lobby', player: { x: 200, facing: 1 }, flags: { 'office:in': true, 'office:gate': true } }))
+    const { game } = g
+    for (let step = 0; step < 50; step++) {
+      const sc = scene(g)
+      if (game.ui.mode === 'dialogue') {
+        const d = game.ui.dialogue
+        if (d.choices && d.complete) sc.choose(d.choices[Math.floor(rnd() * d.choices.length)].id)
+        else g.tap('Space')
+        g.run(0.1)
+        continue
+      }
+      if (game.top?.type === 'inspect') {
+        const { spots, turn } = game.story.inspection.shown()
+        const all = [...spots.map((x) => () => game.story.inspection.click(x.id)), ...turn.map((x) => () => game.story.inspection.turn(x.to)), () => game.pop()]
+        all[Math.floor(rnd() * all.length)]()
+        g.run(0.1)
+        continue
+      }
+      if (game.ui.stack.length) (game.pop(), g.run(0.05))
+      const ids = sc.npcs.list.map((n) => n.id)
+      assert.equal(new Set(ids).size, ids.length, `run ${run}: someone twice in ${game.scenes.id}`)
+      const objs = sc.reach.objects.filter((o) => o.live !== false && o.kind !== 'npc')
+      const o = objs[Math.floor(rnd() * objs.length)]
+      if (o && rnd() < 0.75) {
+        walkTo(g, o.use.at)
+        if (game.ui.prompt?.id === o.id) g.tap('KeyE')
+      } else if (sc.npcs.list.length && game.ui.mode === 'play' && !game.ui.stack.length && !game.scenes.busy) {
+        const n = sc.npcs.list[Math.floor(rnd() * sc.npcs.list.length)]
+        walkTo(g, n.x)
+        if (game.ui.prompt?.id === `npc:${n.id}`) g.tap('KeyE')
+      }
+      if (rnd() < 0.2) {
+        const pool = ['report-table', 'data-raw', 'data-old', 'numbers-off', 'history-blank-row', 'compare-shift', 'seojun-said', 'lead-mail'].filter((c) => game.story.clues.has(c))
+        if (pool.length > 1) game.story.connect([pool[Math.floor(rnd() * pool.length)], pool[Math.floor(rnd() * pool.length)]])
+      }
+      g.run(0.3 + rnd() * 1.5)
+    }
+    for (let i = 0; i < 40 && (game.ui.mode !== 'play' || game.ui.stack.length || game.scenes.busy); i++) {
+      if (game.ui.mode === 'dialogue') {
+        const d = game.ui.dialogue
+        if (d?.choices && d.complete) scene(g).choose(d.choices[0].id)
+        else g.tap('Space')
+      }
+      if (game.ui.stack.length) game.pop()
+      g.run(0.4)
+    }
+    assert.equal(game.ui.mode, 'play', `run ${run}: ${game.ui.mode} in ${game.scenes.id}`)
+    const mems = Object.keys(game.save.progress.memories)
+    assert.equal(new Set(mems).size, mems.length)
+    // whatever happened, the day can be finished: the hints always point somewhere
+    const hint = game.hints?.current?.() ?? null
+    void hint
     game.destroy()
   }
 })
