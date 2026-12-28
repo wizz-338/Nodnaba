@@ -53,12 +53,11 @@ export class Director {
           k.face = -1
           this.talk(
             [
-              ['호조', '전하, 무슨 일이십니까?'],
-              ['왕', '내가 서야 자네가 따라붙는군.'],
-              ['호조', '뒤를 살피느라 그만.'],
+              ['왕', '호조야. 이리 좀 와 봐.'],
+              ['호조', '예, 전하.'],
               [
                 '왕',
-                '여긴 비가 안 들네.',
+                '이쪽으로 걷게. 어깨가 다 젖었어.',
                 () => {
                   h.x += 19
                   k.st = 'parry'
@@ -67,14 +66,16 @@ export class Director {
               ],
               [
                 '원령',
-                '아버지, 소매 다 젖었어요.',
+                '아버지도요. 여기 보세요.',
                 () => {
                   A.waterDrop()
                   k.st = 'idle'
                   k.face = 1
                 },
               ],
-              ['왕', '……이쪽도 새는구나.'],
+              ['왕', '……그러네.'],
+              ['원령', '호조, 오늘은 안까지 같이 가요.'],
+              ['호조', '문 앞까지만 모시겠습니다.'],
             ],
             () => {
               p.face = 1
@@ -95,9 +96,9 @@ export class Director {
         A.doorSlam()
         this.talk(
           [
-            ['지휘관', '어명이 있어도 문을 열지 마라.'],
+            ['지휘관', '빗장 걸어. 아무도 들이지 마라.'],
             ['왕', '누구의 명이냐.'],
-            ['지휘관', '이미 폐위되셨습니다.'],
+            ['지휘관', '이제 전하의 명을 받는 자는 없습니다.'],
             ['호조', '누구의 명이냐고 물으셨다.'],
             [
               '원령',
@@ -159,16 +160,16 @@ export class Director {
             ],
             ['호조', '예. 잠시만 기다리십시오.'],
             ['호조', '아까 왜 날 막았지?'],
-            ['낯선 이', '데려갈 사람이 너였거든.'],
+            ['낯선 이', '널 데리러 왔으니까.'],
             ['호조', '어디로.'],
             ['낯선 이', '무화비즘.'],
-            ['호조', '자네 이름은.'],
+            ['호조', '넌 누구지?'],
             ['스루이', '스루이.'],
-            ['호조', '내가 자넬 따라가면, 왕자님은 누가 지키나.'],
+            ['호조', '내가 가면 왕자님은 누가 지키지?'],
             ['스루이', '내가.'],
-            ['호조', '저 문을 나서는 순간부터야.'],
+            ['호조', '내가 저 문을 나서면 네가 곁에 있어야 해.'],
             ['스루이', '약속하지.'],
-            ['호조', '그럼 나도 가지.'],
+            ['호조', '그럼 가자. 왕자님부터 모셔다 드리고.'],
           ],
           () => this.reset(6),
         )
@@ -181,8 +182,20 @@ export class Director {
           this.walk(940, () =>
             this.talk(
               [
-                ['원령', '오늘도 문 앞까지예요?'],
-                ['호조', '예.'],
+                [
+                  '원령',
+                  '오늘도 문 앞까지예요?',
+                  () => {
+                    this.party[1].face = -1
+                  },
+                ],
+                [
+                  '호조',
+                  '예.',
+                  () => {
+                    this.party[2].face = 1
+                  },
+                ],
               ],
               () => {
                 this.phase = 2
@@ -261,7 +274,7 @@ export class Director {
     if (this.until > this.time) return this.message
     if (this.enemy && ['down', 'recover', 'skid'].includes(this.enemy.st))
       return touch ? '다가가서 타격' : '접근 후 K 타격'
-    return touch ? '금빛 신호에 반격' : '이동 WASD · 금빛에 J 반격 · K 타격'
+    return touch ? '타격 두 번 · 금빛에 반격' : 'WASD 이동 · K 두 번 연타 · 금빛에 J 반격'
   }
   update(dt: number, input: Intent) {
     this.time += dt
@@ -273,9 +286,16 @@ export class Director {
         h.x += dt * 42
       }
       if (this.scene === 6) {
-        h.x -= dt * 158
-        k.x += dt * 128
-        p.x += dt * 181
+        // The same interval behind Wonryeong that Hojo kept in the corridor.
+        if (this.timer < 4) h.x -= dt * 158
+        if (this.timer < 3.45) {
+          k.face = 1
+          k.x += dt * 115
+        }
+        if (this.timer < 3.2) {
+          p.x = Math.min(k.x - 70, p.x + dt * 230)
+          this.cam += (k.x - 80 - this.cam) * dt * 2
+        }
       }
       if ((this.timer -= dt) <= 0) this.next()
     } else if (this.mode === 'walk') {
@@ -296,10 +316,7 @@ export class Director {
       const moving = dist > 0.03 && dist < 12 && ['move', 'idle', 'aside', 'return', 'yield'].includes(e.st)
       const d = moving ? (old?.d ?? 0) + dist : 0
       e.stride = moving ? d / 9 : undefined
-      if (
-        (e.role === 'hojo' || e.role === 'stranger') &&
-        Math.floor(d / 36) > Math.floor((old?.d ?? 0) / 36)
-      )
+      if ((e.role === 'hojo' || e.role === 'stranger') && Math.floor(d / 36) > Math.floor((old?.d ?? 0) / 36))
         A.step(e.role === 'hojo' ? 'hojo' : 'boot')
       this.last.set(e.id, { x: e.x, y: e.y, d })
     }
@@ -352,7 +369,7 @@ export class Director {
           {
             wall: '벽 충돌',
             domino: '연쇄 충돌',
-            block: '방어 중 · 반격을 노려라',
+            block: '막힘 · 한 번 더',
             hurt: '피격',
             hit: '적중',
             parry: '반격',

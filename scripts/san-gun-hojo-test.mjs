@@ -138,5 +138,14 @@ for (const [name, pick] of [['always â†', () => ({ x: -1, y: 0 })], ['always â†
   ok(s.result === 'lose' || s.result === 'done', `standing still: ${s.result} at ${s.stats.time.toFixed(1)} s`)
 }
 
+{
+  const s = new Sim(S03)
+  const enemy = s.active()
+  const hp = enemy.hp
+  for(let i=0;i<Math.round(.46/dt);i++) s.update(dt,{...NO_INPUT,strike:i===0||i===Math.round(.13/dt)})
+  ok(s.chain===2 && enemy.hp<=hp-2, 'queued second hit breaks guard')
+  for(let i=0;i<Math.round(1/dt);i++) s.update(dt)
+  ok(s.t>s.chainUntil, 'combo window expires')
+}
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

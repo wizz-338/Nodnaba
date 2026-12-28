@@ -71,6 +71,11 @@ const FIXED: St[] = ['stagger']
 const ACTIVE: Role[] = ['blocker', 'commander', 'stranger']
 
 export class Sim {
+  kick = false
+  chain = 0
+  chainUntil = 0
+  private lastContact = -1
+  private queued = false
   def: FightDef
   t = 0
   ents: Ent[] = []
@@ -124,6 +129,7 @@ export class Sim {
   update(dt: number, inp: Intent = NO_INPUT) {
     for (const e of this.ents) { e.flash = Math.max(0, e.flash - dt); e.anim += dt }
     if (this.result) this.endT += dt
+    if(inp.strike && this.hojo.st==='strike' && this.hojo.t>.04) this.queued=true
     if (this.hitstop > 0) { this.hitstop -= dt; return }
     let wdt = dt
     if (this.choose) { this.chooseStep(dt, inp); wdt = dt * C.choose.slow }
@@ -167,8 +173,17 @@ export class Sim {
       case 'dead': return
     }
     if (h.st !== 'idle' && h.st !== 'move') return
-    if (h.buf > 0) { h.buf = 0; this.set(h, 'parry'); h.vx = h.vy = 0; this.ev('guard', h.x, h.y); return }
-    if (inp.strike && fighting) { this.set(h, 'strike'); h.done = false; h.vx = h.vy = 0; this.ev('swingStart', h.x, h.y); return }
+    if (h.buf > 0) { this.queued=false; h.buf = 0; this.set(h, 'parry'); h.vx = h.vy = 0; this.ev('guard', h.x, h.y); return }
+    if ((inp.strike || this.queued) && fighting) {
+      this.queued=false
+      this.kick=this.chain===1 && this.t<=this.chainUntil
+      const target=this.active()
+      if(target && !['flung','back'].includes(target.st) && Math.abs(target.x-h.x)<145 && Math.abs(target.y-h.y)<56 && inp.mx*(target.x-h.x)>=0){
+        h.face=target.x<h.x?-1:1
+        h.x+=h.face*Math.min(38,Math.max(0,Math.abs(target.x-h.x)-58))
+        h.y+=Math.max(-21,Math.min(21,target.y-h.y))
+      }
+      this.set(h, 'strike'); h.done = false; h.vx = h.vy = 0; this.ev('swingStart', h.x, h.y); return }
     const m = Math.hypot(inp.mx, inp.my)
     const sp = this.result === 'open' ? C.walkSpeed : C.hojo.speed
     if (m > 0.15) {
@@ -187,7 +202,7 @@ export class Sim {
     const h = this.hojo
     let best: Ent | null = null, bestScore = 1e9
     for (const e of this.foes()) {
-      if (e.st === 'flung' || e.st === 'yield' || e.st === 'aside') continue
+      if (['flung','yield','aside','post','back','return'].includes(e.st)) continue
       const dx = (e.x - h.x) * h.face, dy = Math.abs(e.y - h.y)
       if (dx < -12 || dx > C.hojo.strikeReach + e.r || dy > C.hojo.strikeDepth) continue
       const open = e.st === 'down' || e.st === 'recover'
@@ -196,6 +211,27 @@ export class Sim {
     }
     if (!best) { this.ev('swing', h.x + h.face * 50, h.y, { dx: h.face }); return }
     const e = best
+    if(e.role!=='troop'){
+      this.chain=this.kick && this.lastContact===e.id ? 2 : 1
+      this.lastContact=e.id
+      this.chainUntil=this.t+.78
+      const interrupt=this.chain===2 && (e.st==='move'||(e.st==='windup' && e.t<.36))
+      if(interrupt){
+        this.lesson=3
+        this.ev('hit',e.x,e.y,{id:e.id,n:2,dx:h.face})
+        if(e.role==='stranger'){
+          this.set(e,'reel'); e.vx=h.face*195; this.duel.pushes++
+        }else{
+          this.hurtFoe(e,2)
+          if(e.hp<=0)this.giveWay(e)
+          else{
+            this.set(e,'flung');e.vx=h.face*850;e.vy=0
+            e.hit=[];e.chain=0;e.slam=false
+          }
+        }
+        return
+      }
+    }
     if (e.role === 'stranger') {
       if (e.st === 'recover' || e.st === 'skid') {
         this.set(e, 'reel'); e.vx = h.face * 160
@@ -223,6 +259,7 @@ export class Sim {
     const h = this.hojo
     if (h.inv > 0 || h.st === 'dead' || h.st === 'choose' || h.st === 'push' || this.result) return false
     h.hp -= 1
+    this.queued=false;this.chain=0
     this.stats.hurt++
     h.inv = C.hojo.invuln
     h.flash = 0.25

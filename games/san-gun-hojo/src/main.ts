@@ -40,6 +40,7 @@ function sync() {
   show('end', d.mode === 'lost' || d.mode === 'end')
   show('say', !!d.line && !paused)
   show('hint', playable)
+  label(el('chain'), playable && d.sim?.chain === 2 && d.sim.t < d.sim.chainUntil ? '2연타' : '')
   el('pad').classList.toggle('walk', walking || open)
   document.body.classList.toggle('prompt', d.ready)
   document.querySelector('header')!.hidden = !canPause() || paused
@@ -84,6 +85,12 @@ function pause(on: boolean) {
   input.clear()
   A.suspendAudio(on)
   sync()
+}
+el('pauseBtn').onpointerdown = (ev) => {
+  if (ev.pointerType === 'mouse') return
+  ev.preventDefault()
+  ev.stopPropagation()
+  pause(true)
 }
 el('pauseBtn').onclick = () => pause(true)
 el('resume').onclick = () => {
@@ -155,9 +162,9 @@ function draw() {
   const target = d.enemy
   const actors = d.actors.sort((a, b) => a.y - b.y)
   for (const actor of actors) {
-    st.actor(actor, d.time, actor === target)
+    st.actor(actor, d.time, actor === target, !!s && !s.result, s?.kick)
     const x = st.sx(actor.x),
-      y = st.sy(actor.y) - 52
+      y = st.sy(actor.y) - 93
     if (actor === target && target) {
       if (target.role !== 'stranger') {
         st.rect(x - 13, y, 26, 4, '#121223')
@@ -182,8 +189,8 @@ function draw() {
   }
   if (s?.choose) {
     const x = st.sx(s.hojo.x),
-      y = st.sy(s.hojo.y) - 21
-    st.rect(x - 20, y - 40, (40 * s.choose.t) / s.choose.max, 2, '#79ffe4')
+      y = st.sy(s.hojo.y) - 54
+    st.rect(x - 20, y - 54, (40 * s.choose.t) / s.choose.max, 2, '#79ffe4')
     for (let i = 1; i < 8; i++)
       st.rect(x + i * 5 * s.choose.aim.x, y + i * 5 * s.choose.aim.y, 3, 3, '#99ffed')
   }
@@ -198,7 +205,7 @@ function draw() {
           offset = side * (i - 24)
         st.rect(
           x + offset,
-          y - 31 + j * 7 - 6 * Math.sin(t * 2.6),
+          y - 62 + j * 7 - 6 * Math.sin(t * 2.6),
           1,
           1 + 2 * t,
           j === 1 ? '#2561e6' : '#59e7ff',
@@ -211,7 +218,7 @@ function draw() {
       const r = (16 + (i % 4) * 8) * a
       st.rect(
         st.sx(q.x) + Math.cos(i * 2.4) * r,
-        st.sy(q.y) - 22 + Math.sin(i * 2.4) * r,
+        st.sy(q.y) - 51 + Math.sin(i * 2.4) * r,
         4 - 3 * a,
         2 - a,
         q.color,

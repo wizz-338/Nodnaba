@@ -403,3 +403,109 @@ body.prompt #b-parry {
     min-height: 34px;
   }
 }
+#start {
+  background:
+    linear-gradient(90deg, #02061780, transparent 70%),
+    url('../art/pixel/tiger.webp') center/cover no-repeat #010416;
+  padding-left: 7vw;
+}
+#start h1 {
+  font-size: min(12.8vh, 9vw);
+  font-weight: 900;
+  letter-spacing: -0.09em;
+  text-shadow: 0 5px 0 #170e25;
+  color: #fff2d2;
+}
+#start small {
+  color: #ffaa5d;
+  letter-spacing: 0.31em;
+}
+#start p {
+  color: #d4dfec;
+  font-size: clamp(13px, 2.3vmin, 22px);
+}
+#start #go {
+  background: #ff6626;
+  color: #140d19;
+  border: 0;
+}
+#start .buttons button {
+  border-radius: 2px;
+  min-width: 9em;
+  clip-path: polygon(0 0, 100% 0, 100% 78%, 93% 100%, 0 100%);
+}
+#start #quick {
+  background: #10192ad9;
+  color: #c7eefa;
+}
+#say {
+  border: 0;
+  border-top: 1px solid #eac17f99;
+  background: linear-gradient(110deg, #0a101fef, #0d1c2ef5);
+  box-shadow: 0 6px 25px #08091277;
+  min-height: 14vh;
+  justify-content: flex-start;
+  gap: 1em;
+  line-height: 1.5;
+}
+#say b {
+  color: #ffe2a8;
+  letter-spacing: 0.15em;
+}
+#hp {
+  color: #60f3ee;
+  text-shadow: 0 1px 4px #002329;
+}
+#chain {
+  position: absolute;
+  top: 22%;
+  right: 6%;
+  font: bold italic clamp(18px, 5vmin, 42px) system-ui;
+  color: #ffd28a;
+  text-shadow: 0 3px 0 #4f1814;
+  pointer-events: none;
+}
+@media (max-aspect-ratio: 1/1) {
+  #start {
+    background:
+      linear-gradient(0deg, #040818 28%, transparent 65%),
+      url('../art/pixel/tiger.webp') 85% top/auto 64% no-repeat #040818;
+    justify-content: flex-end;
+    padding: 0 1vw 14vh;
+  }
+  #start h1 {
+    font-size: min(15vw, 8.6vh);
+    margin: 0.04em 0;
+  }
+  #start .buttons {
+    position: static;
+  }
+  #start p {
+    margin: 1vh 0 3vh;
+  }
+  #start .buttons button {
+    min-width: 8em;
+    padding: 0 0.9em;
+  }
+  #say {
+    bottom: 6%;
+    gap: 0.4em;
+  }
+  #chain {
+    top: 30%;
+  }
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  #start .buttons button {
+    min-width: 7em;
+  }
+  #start {
+    padding-left: 5vw;
+  }
+  #start p {
+    font-size: 12px;
+  }
+  #say {
+    min-height: 17vh;
+  }
+}
