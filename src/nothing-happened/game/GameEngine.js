@@ -7,10 +7,18 @@ import BusStopScene from '../scenes/BusStopScene.js'
 import CityBusScene from '../scenes/CityBusScene.js'
 import ConvenienceStoreScene from '../scenes/ConvenienceStoreScene.js'
 import IndustrialStopScene from '../scenes/IndustrialStopScene.js'
+import ShoppingStreetScene from '../scenes/ShoppingStreetScene.js'
+import AlleyScene from '../scenes/AlleyScene.js'
+import CrossingScene from '../scenes/CrossingScene.js'
+import RiverScene from '../scenes/RiverScene.js'
+import HillScene from '../scenes/HillScene.js'
+import { BreakRoomScene, LobbyScene, MeetingScene, RooftopScene, WorkOfficeScene } from '../scenes/OfficeScene.js'
+import PhotoMemorySystem from '../systems/PhotoMemorySystem.js'
+import { PHOTO_COMPARE } from '../data/photoCompare.js'
 import HallwayScene from '../scenes/HallwayScene.js'
 import NeighborhoodScene from '../scenes/NeighborhoodScene.js'
 import TitleScene from '../scenes/TitleScene.js'
-import { THREADS, shownThreads } from '../data/phone.js'
+import { THREADS, findReply, replyChain, shownThreads } from '../data/phone.js'
 import { clockLabel } from '../systems/TimeSystem.js'
 import AudioManager from './AudioManager.js'
 import InputManager from './InputManager.js'
@@ -18,7 +26,7 @@ import SaveManager from './SaveManager.js'
 import SceneManager from './SceneManager.js'
 import Story, { STORY_DATA } from './Story.js'
 
-export const SCENES = { title: TitleScene, bedroom: BedroomScene, hallway: HallwayScene, neighborhood: NeighborhoodScene, convenience_store: ConvenienceStoreScene, bus_stop: BusStopScene, city_bus: CityBusScene, industrial_district_stop: IndustrialStopScene }
+export const SCENES = { title: TitleScene, bedroom: BedroomScene, hallway: HallwayScene, neighborhood: NeighborhoodScene, convenience_store: ConvenienceStoreScene, bus_stop: BusStopScene, city_bus: CityBusScene, industrial_district_stop: IndustrialStopScene, evening_shopping_street: ShoppingStreetScene, back_alley_lot: AlleyScene, railway_crossing: CrossingScene, riverside_walk: RiverScene, sunset_hill: HillScene, company_lobby: LobbyScene, company_office: WorkOfficeScene, company_meeting_room: MeetingScene, company_break_room: BreakRoomScene, company_rooftop: RooftopScene }
 
 const EMPTY_UI = {
   mode: 'loading', // loading | title | intro | alarm | play | dialogue | cut (a moment without input) | gaze (at the sky)
@@ -36,6 +44,8 @@ const EMPTY_UI = {
   intro: null,
   hint: null,
   skip: false, // a moment that any key skips (the first look at the street)
+  bark: null, // DEV 0.0.7: a short thing someone walking along says: { id, text }
+  scenic: null, // DEV 0.0.7: the scenic view is open: { phase, photo }
 }
 
 const RADIO_ACTIONS = ['power', 'openCover', 'closeCover', 'removeOld', 'clean', 'insert', 'flip', 'take', 'antenna', 'tune', 'setFreq', 'volume']
@@ -46,9 +56,10 @@ const TOOLS = ['phone', 'inventory', 'notebook', 'hint']
 // The whole game without React. React (NothingHappened.jsx) only shows `ui`
 // and calls the methods below; onUI tells it that `ui` or the save changed.
 export default class GameEngine {
-  constructor({ canvas, art, storage, audioUrls, onUI = () => {}, onFade = () => {}, onPrompt = () => {}, win = window, doc = document, AudioContext, reducedMotion = false, storyData = STORY_DATA }) {
+  constructor({ canvas, art, storage, audioUrls, onUI = () => {}, onFade = () => {}, onPrompt = () => {}, onBark = () => {}, win = window, doc = document, AudioContext, reducedMotion = false, storyData = STORY_DATA }) {
     Object.assign(this, { canvas, art, onUI, onFade, win, doc, reducedMotion, storyData })
     this.movePrompt = onPrompt
+    this.moveBark = onBark
     this.ctx = canvas.getContext('2d')
     this.scale = 1
     this.snap = (v) => Math.round(v * this.scale) / this.scale // to a canvas pixel
@@ -169,6 +180,11 @@ export default class GameEngine {
   // ---- keys
   action(name, repeat) {
     if (this.scenes.busy) return true
+    // DEV 0.0.7: Esc leaves the scenic view, as E does
+    if (name === 'pause' && this.ui.mode === 'scenic' && !this.ui.menu && !this.ui.stack.length) {
+      if (!repeat) this.scenes.current?.endScenic?.()
+      return true
+    }
     if (name === 'pause') {
       if (!repeat) this.back()
       return true
@@ -434,6 +450,50 @@ export default class GameEngine {
     this.scenes.current?.ride?.(n)
   }
 
+  // DEV 0.0.7: the old photo beside what is there now (data/photoCompare.js).
+  // -> { ok, text }: a pair that is the same thing gives its match clue; any other
+  // pair is only told why not (by shape, never by colour alone). Nothing is lost.
+  comparePhoto(spotId, nowId) {
+    const p = this.save.progress
+    const spot = PHOTO_COMPARE.spots.find((s) => s.id === spotId)
+    if (!p || !spot || !this.story.clues.has(nowId)) return null
+    const ev = PHOTO_COMPARE.event
+    this.story.run([{ append: [ev, 'compared', `${spotId}+${nowId}`] }])
+    if (spot.match === nowId) {
+      const fresh = !this.story.clues.has(spot.gives)
+      this.story.run([{ clue: spot.gives }])
+      this.audio.play(fresh ? 'link' : 'tap')
+      this.commit()
+      return { ok: true, text: spot.why, fresh }
+    }
+    this.audio.play('wrong')
+    const r = this.story.events.ensure(ev)
+    if (r) r.tries = (r.tries || 0) + 1
+    this.commit()
+    return { ok: false, text: PHOTO_COMPARE.no[`${spotId}+${nowId}`] || PHOTO_COMPARE.different }
+  }
+
+  // DEV 0.0.7: the scenic view (the hill): out of it, and a photo of it
+  endScenic() {
+    this.scenes.current?.endScenic?.()
+  }
+
+  takePhoto() {
+    return this.scenes.current?.photo?.() || null
+  }
+
+  get photos() {
+    const p = this.save.progress
+    if (!p) return null
+    if (this.photoBook?.p !== p) this.photoBook = new PhotoMemorySystem(this.save.storage, p)
+    return this.photoBook
+  }
+
+  // DEV 0.0.7: what only this place's scene does ({ act: [what, arg] } in the story)
+  act(what, arg) {
+    this.scenes.current?.act?.(what, arg)
+  }
+
   // the bus's sway: 'normal' or 'calm' (kept with the settings, like the volumes)
   setMotion(m) {
     this.save.motion = m === 'calm' ? 'calm' : 'normal'
@@ -545,14 +605,19 @@ export default class GameEngine {
     this.setUI({})
   }
 
-  reply(threadId, optionId) {
+  // replyId (DEV 0.0.7): which reply of the thread, when it has follow-ups (else its first)
+  reply(threadId, optionId, replyId = null) {
     const p = this.save.progress
-    const r = THREADS.find((t) => t.id === threadId)?.reply
+    const thread = THREADS.find((t) => t.id === threadId)
+    const r = thread && (replyId ? findReply(thread, replyId) : thread.reply)
     const now = r && p?.choices[r.id]
     // an answer once sent stays sent; "later" can still become an answer
     if (!p || !r?.options.some((o) => o.id === optionId) || (now && r.options.find((o) => o.id === now.id)?.sends)) return
+    // a follow-up only once the answer before it was sent
+    if (replyId && !replyChain(p, thread).some((x) => x.reply.id === r.id)) return
     p.choices[r.id] = { id: optionId, first: now?.first || optionId }
     this.audio.play('tap')
+    this.story.run(r.options.find((o) => o.id === optionId)?.do)
     this.commit()
     this.setUI({})
   }

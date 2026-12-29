@@ -1,5 +1,5 @@
 // NOTHING HAPPENED: the numbers and names everything else reads.
-export const VERSION = 'DEV 0.0.5'
+export const VERSION = 'DEV 0.0.7'
 export const TITLE_KO = '아무 일도 없었다'
 export const TITLE_EN = 'NOTHING HAPPENED'
 export const DESCRIPTION = [
@@ -50,6 +50,9 @@ export const EPISODE_3 = { no: 'EPISODE 03', title: '고장 난 라디오', subt
 export const EPISODE_4 = { no: 'EPISODE 04', title: '기다리는 사람들', subtitle: 'THE PEOPLE WHO WAIT' }
 // the next one: only its name, on the makers' note at the company door
 export const EPISODE_5 = { no: 'EPISODE 05', title: '오늘도 출근' }
+// DEV 0.0.7: the evening after work (DEV 0.0.6, the company's inside, is still to come)
+export const EPISODE_6 = { no: 'EPISODE 06', title: '그냥 예뻐서', subtitle: "JUST BECAUSE IT'S BEAUTIFUL" }
+export const EPISODE_7 = { no: 'EPISODE 07', title: '별다를 것 없는 하루' }
 // DEV 0.0.5: the fictional company and bus routes (no real company, address or line)
 export const COMPANY = { name: '온결테크', address: '한빛산업단지 3로 12, 온결테크 본관' }
 

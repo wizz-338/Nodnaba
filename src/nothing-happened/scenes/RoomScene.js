@@ -268,6 +268,8 @@ export default class RoomScene {
       const now = this.talk.view
       if (now && (now.shown !== before?.shown || now.complete !== before?.complete || now.text !== before?.text)) engine.setUI({ dialogue: now })
     }
+    // a thing with `if` can be reached only while it holds (DEV 0.0.7)
+    for (const o of this.reach.objects) if (o.if) o.live = this.story.check(o.if)
     if (free) {
       const come = this.map.arrive?.find((a) => this.player.x >= a.x && this.story.check(a.if))
       if (come) this.story.run(come.do)

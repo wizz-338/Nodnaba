@@ -64,6 +64,20 @@ const RUNS = JSON.parse(process.env.RUNS || 'null') || [
   { name: 'bus-plain', bus: true }, { name: 'bus-trips', bus: true, trips: 30 }, { name: 'bus-cpu4', bus: true, cpu: 4 },
   { name: 'bus-slow-pictures', bus: true, slow: 1500 }, { name: 'bus-refresh', bus: true, reload: true },
   { name: 'bus-everything', bus: true, cpu: 4, slow: 800, rapid: true, reload: true }, { name: 'bus-touch', bus: true, touch: true, rotate: true },
+  // DEV 0.0.7: the evening with Minseok (trips, the photo panel and the scenic view pressed again and again,
+  // refreshes with a train at the crossing and mid-sunset), and five minutes on the hill
+  { name: 'eve-plain', eve: true }, { name: 'eve-trips', eve: true, trips: 30 }, { name: 'eve-cpu4', eve: true, cpu: 4 },
+  { name: 'eve-refresh', eve: true, reload: true }, { name: 'eve-slow-pictures', eve: true, slow: 1500 }, { name: 'eve-touch', eve: true, touch: true },
+  { name: 'eve-hill-5min', eve: true, hill: 300 },
+  // the touch run again and again, and around the view: slow, pictures late, taps hammered, paused,
+  // turned, focus lost, a tap right where a talk ends (DEV 0.0.7 recheck)
+  ...Array.from({ length: 20 }, (_, i) => ({ name: `eve-touch-${i + 1}`, eve: true, touch: true, repeat: true })),
+  { name: 'eve-touch-cpu4', eve: true, touch: true, cpu: 4 }, { name: 'eve-touch-slow-pictures', eve: true, touch: true, slow: 1500 },
+  { name: 'eve-touch-spam', eve: true, touch: true, spam: true }, { name: 'eve-touch-pause', eve: true, touch: true, pauseIn: true },
+  { name: 'eve-touch-rotate', eve: true, touch: true, rotate: true }, { name: 'eve-touch-blur', eve: true, touch: true, blur: true },
+  { name: 'eve-touch-edge', eve: true, touch: true, edge: true },
+  // the whole story from a new save: by keys, by touch only, refreshed at every place
+  { name: 'story-keys', story: true }, { name: 'story-touch', story: true, touch: true }, { name: 'story-refresh', story: true, refresh: true },
 ]
 const results = []
 for (const run of RUNS) {
@@ -77,7 +91,15 @@ for (const run of RUNS) {
   if (run.cpu) await (await ctx.newCDPSession(p)).send('Emulation.setCPUThrottlingRate', { rate: run.cpu })
   const log = { run: run.name, wrongOpen: [], drawerShown: false, done: false, errors, ms: 0 }
   const t0 = Date.now()
-  const tap = (sel) => (run.touch ? p.tap(sel) : p.click(sel))
+  const tap = async (sel) => {
+    try {
+      return await (run.touch ? p.tap(sel) : p.click(sel))
+    } catch (e) {
+      // what the page showed when a tap could not land (for the log)
+      log.tapFail = await p.evaluate((q) => ({ sel: q, found: document.querySelectorAll(q.startsWith('text=') ? 'button' : q).length, mode: document.querySelector('.nh-stage')?.dataset.mode, line: document.querySelector('.nh-talk__text')?.textContent || null, choices: [...document.querySelectorAll('[data-choice]')].map((c) => c.dataset.choice) }), sel).catch(() => null)
+      throw e
+    }
+  }
   const press = async (key, touchSel) => (run.touch && touchSel ? p.tap(touchSel) : p.keyboard.press(key))
   const closeTop = async () => {
     if (run.touch) {
@@ -142,7 +164,8 @@ for (const run of RUNS) {
     await stand(id, dir)
     if (log.wrongOpen.length > n) throw new Error(`E at ${id} opened ${JSON.stringify(log.wrongOpen.at(-1))}`)
   }
-  async function busRun() {
+  async function busRun(fromStreet = false) {
+    if (fromStreet) return busOn()
     const prog = { scene: 'neighborhood', era: '2026', player: { x: 2324, facing: 1 }, stage: 'free', flags: { 'street:intro': true, 'street:been': true, 'street:bus': true, 'episode1:title': true, openedPhone: true }, time: { minutes: 430, light: 20 }, puzzles: { 'going-out': 'x' }, items: { 'door-key': { at: '', when: '', used: true } } }
     await p.goto(`${SITE}?r=${run.name}#/game/nothing-happened`)
     await p.waitForSelector('.nh-stage[data-mode="title"]', { timeout: 60000 })
@@ -151,8 +174,12 @@ for (const run of RUNS) {
     await p.waitForSelector('.nh-stage[data-mode="title"]', { timeout: 60000 })
     await tap('text=이어하기')
     await playing()
+    return busOn()
+  }
+  async function busOn() {
     const toStop = async () => {
-      await standAt('to-bus-stop', 'right')
+      if (run.story) await standS('to-bus-stop', 'right')
+      else await standAt('to-bus-stop', 'right')
       await p.waitForFunction((k) => JSON.parse(localStorage.getItem(k)).progress.scene === 'bus_stop', KEY, { timeout: 30000 })
       await p.waitForFunction(() => Number(document.querySelector('.nh-cover').style.opacity) === 0)
     }
@@ -264,8 +291,9 @@ for (const run of RUNS) {
     await playing()
     await standAt('company-door', 'right')
     await talkThrough()
-    await p.waitForSelector('.nh-notice', { timeout: 10000 })
-    await closeAll()
+    // (EPISODE 05: in to work, no makers' note any more)
+    await p.waitForFunction((k) => JSON.parse(localStorage.getItem(k)).progress.scene === 'company_lobby', KEY, { timeout: 30000 })
+    if (run.story) return
     log.done = true
   }
 
@@ -406,6 +434,381 @@ for (const run of RUNS) {
     await leave()
     log.done = true
   }
+  // ---- DEV 0.0.7: the evening with Minseok
+  const eveSave = (scene, x, extra = {}) => ({
+    scene, era: '2026', player: { x, facing: 1 }, stage: 'free', time: { minutes: 1060, light: 0 }, puzzles: { 'going-out': 'x' },
+    flags: { 'street:intro': true, 'street:been': true, 'episode1:title': true, openedPhone: true, 'street:bus': true, 'stop:been': true, 'company:stop': true, 'company:arrived': true, 'evening:start': true, 'evening:intro': true, 'minseok:met': true, 'minseok:with': true, 'minseok:photo': true, 'food:asked': true, ...(extra.flags || {}) },
+    items: { 'door-key': { at: '', when: '', used: true }, 'old-photo': { at: '', when: '', used: false } },
+    clues: { 'old-photo': 'x', 'now-tank': 'x', 'now-stairs': 'x' },
+    choices: { 'minseok-evening': { id: 'meet', first: 'meet' } },
+    events: { event_minseok_meet_2026: { state: 'met', history: [] }, event_street_food_2026: { state: 'together', history: [] }, event_old_photo_2026: { state: 'shown', history: [] }, ...(extra.events || {}) },
+    objects: { companion: { with: true, barks: {}, chat: 0 }, ...(extra.objects || {}) },
+  })
+  const talkThroughE = async (picks = []) => {
+    for (let i = 0; i < 40; i++) {
+      if (!(await p.locator('.nh-talk').count())) {
+        await p.waitForTimeout(250)
+        if (!(await p.locator('.nh-talk').count())) return
+      }
+      if (await p.locator('[data-choice]').count()) {
+        let done = false
+        for (const c of picks) if (!done && (await p.locator(`[data-choice="${c}"]`).count())) (await p.waitForTimeout(500), await tap(`[data-choice="${c}"]`), (done = true))
+        if (!done) (await p.waitForTimeout(500), await tap('[data-choice]'))
+      } else if (run.touch) await p.tap('.nh-talk__text')
+      else await p.keyboard.press('Space')
+      await p.waitForTimeout(300)
+    }
+  }
+  const sceneIs = (id) => p.waitForFunction(([k, s]) => JSON.parse(localStorage.getItem(k)).progress.scene === s, [KEY, id], { timeout: 30000 })
+  const settledE = () => p.waitForFunction(() => Number(document.querySelector('.nh-cover').style.opacity) === 0, null, { timeout: 30000 })
+  // he may say something as they pass (a dialogue stops the walk): read it, walk on
+  const standE = async (id, dir) => {
+    for (let k = 0; ; k++) {
+      try {
+        return await stand(id, dir)
+      } catch (e) {
+        if (k >= 3 || !String(e.message).startsWith('walked past')) throw e
+        await talkThroughE(['river', 'short', 'stay'])
+        const x = (await progressOf()).player.x
+        const at = { 'to-crossing': 1752, 'to-shops': 46, crossing: 940, 'hill-view': 560 }[id]
+        if (at !== undefined) dir = x < at ? 'right' : 'left'
+      }
+    }
+  }
+  const eveRun = async () => {
+    // live sound sources, and listeners, counted in the page (what a long stay could leave behind)
+    await p.addInitScript(() => {
+      const live = (window.__eve = { sources: 0, listeners: 0 })
+      const AC = window.AudioContext
+      if (AC) {
+        const make = AC.prototype.createBufferSource
+        AC.prototype.createBufferSource = function () {
+          const s = make.call(this)
+          const start = s.start.bind(s)
+          s.start = (...a) => (live.sources++, s.addEventListener('ended', () => live.sources--), start(...a))
+          return s
+        }
+      }
+      const add = EventTarget.prototype.addEventListener
+      const remove = EventTarget.prototype.removeEventListener
+      EventTarget.prototype.addEventListener = function (...a) {
+        if (this === window || this === document) live.listeners++
+        return add.apply(this, a)
+      }
+      EventTarget.prototype.removeEventListener = function (...a) {
+        if (this === window || this === document) live.listeners--
+        return remove.apply(this, a)
+      }
+    })
+    const start = run.hill ? eveSave('sunset_hill', 560, { flags: { 'hill:arrived': true }, events: { event_just_beautiful_2026: { state: 'watched', history: [] } }, objects: { sunset: { t: 0.2 } } }) : eveSave('evening_shopping_street', 1500)
+    await p.goto(`${SITE}?r=${run.name}#/`)
+    await p.evaluate(([k, v]) => localStorage.setItem(k, JSON.stringify({ version: 3, progress: v })), [KEY, start])
+    await p.goto(`${SITE}?r=${run.name}#/game/nothing-happened`)
+    await p.waitForSelector('.nh-stage[data-mode="title"]', { timeout: 60000 })
+    await tap('text=이어하기')
+    await p.waitForSelector('.nh-stage[data-mode="play"], .nh-stage[data-mode="dialogue"]', { timeout: 30000 })
+    await settledE()
+    await talkThroughE()
+    if (run.hill) {
+      // five minutes on the hill: the evening goes all the way by; the view now and then
+      const cdp = await ctx.newCDPSession(p)
+      await cdp.send('Performance.enable')
+      const metrics = async () => Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((m) => [m.name, m.value]))
+      const sample = async () => ({ t: Math.round((Date.now() - t0) / 1000), heapMB: +((await metrics()).JSHeapUsedSize / 1048576).toFixed(1), domNodes: (await metrics()).Nodes, ...(await p.evaluate(() => ({ ...window.__eve }))) })
+      log.samples = [await sample()]
+      for (let i = 0; i < run.hill / 30; i++) {
+        await p.waitForTimeout(24000)
+        if (await p.locator('.nh-prompt[data-target="hill-view"]').count()) {
+          await press('e', '[data-touch="interact"]')
+          await p.waitForTimeout(4000)
+          if (run.touch) await p.tap('[data-scenic="exit"]')
+          else await p.keyboard.press('e')
+        } else await p.waitForTimeout(4000)
+        await p.waitForTimeout(2000)
+        await talkThroughE(['stay'])
+        log.samples.push(await sample())
+      }
+      const prog = await progressOf()
+      log.sunset = prog.objects.sunset.t
+      if (prog.objects.sunset.t < 4) throw new Error(`the evening did not go by: ${prog.objects.sunset.t}`)
+      if (prog.scene !== 'sunset_hill') throw new Error('sent away from the hill')
+      const [a, z] = [log.samples[1], log.samples.at(-1)]
+      if (z.listeners > a.listeners + 2) throw new Error(`listeners grew ${a.listeners} -> ${z.listeners}`)
+      if (z.sources > 12) throw new Error(`${z.sources} sounds still live`)
+      log.done = true
+      return
+    }
+    // trips: the shops and the crossing, back and forth, him along every time
+    for (let i = 0; i < (run.trips || 4); i++) {
+      if (i % 2 === 0) (await standE('to-crossing', 'right'), await sceneIs('railway_crossing'))
+      else (await standE('to-shops', 'left'), await sceneIs('evening_shopping_street'))
+      await settledE()
+      await talkThroughE(['river'])
+      const prog = await progressOf()
+      if (!prog.flags['minseok:with']) throw new Error('he was left behind')
+    }
+    if ((await progressOf()).scene !== 'railway_crossing') (await standE('to-crossing', 'right'), await sceneIs('railway_crossing'), await settledE(), await talkThroughE())
+    // the photo and its comparison, opened and shut again and again
+    for (let i = 0; i < 10; i++) {
+      await press('i', '[data-touch="inventory"]')
+      await p.waitForSelector('[data-item="old-photo"]')
+      if ((await p.locator('[data-item="old-photo"]').getAttribute('aria-pressed')) !== 'true') await tap('[data-item="old-photo"]')
+      await tap('[data-do="look"]')
+      await p.waitForSelector('[data-inspect="old-photo"]')
+      await tap('.nh-spot[data-spot="compare"]')
+      await p.waitForSelector('.nh-compare')
+      await tap('[data-photo-spot="tank"]')
+      if (run.touch) await p.waitForTimeout(150)
+      await tap('[data-now="now-tank"]')
+      await closeAll()
+    }
+    // refreshed with a train going by: the gates are up again after
+    if (run.reload) {
+      for (let i = 0; i < 160 && (await progressOf()).objects.crossing?.state !== 'DOWN'; i++) await p.waitForTimeout(250)
+      await p.waitForTimeout(5500)
+      await reloadContinue()
+      await talkThroughE()
+      const st = (await progressOf()).objects.crossing.state
+      await p.waitForTimeout(5500)
+      if ((await progressOf()).objects.crossing.state === 'DOWN' && st !== 'UP') throw new Error('the gates stayed down after a refresh')
+    }
+    // up the stairs; the moment, the view, and the view again
+    // (a train may come just then: "wait for it", and again once it has gone)
+    for (let tries = 0; tries < 4 && (await progressOf()).scene !== 'sunset_hill'; tries++) {
+      for (let i = 0; i < 160 && (await progressOf()).objects.crossing?.state !== 'UP'; i++) await p.waitForTimeout(250)
+      await p.waitForTimeout(900)
+      await talkThroughE() // (he may say something as the train goes)
+      if ((await prompt()) !== 'crossing') await standE('crossing', (await progressOf()).player.x < 940 ? 'right' : 'left')
+      else await press('e', '[data-touch="interact"]')
+      await p.waitForTimeout(400)
+      await talkThroughE(['short'])
+      await p.waitForTimeout(3500)
+    }
+    await sceneIs('sunset_hill')
+    await settledE()
+    await p.waitForTimeout(2600)
+    await talkThroughE()
+    await standE('hill-view', 'right')
+    // ---- the view, by the exact state of the page (data-mode, the buttons' data-ready), never by guessing a wait
+    const modeNow = () => p.evaluate(() => document.querySelector('.nh-stage')?.dataset.mode || null)
+    const menuNow = () => p.evaluate(() => document.querySelector('.nh-stage')?.dataset.menu || null)
+    const untilMode = (fn, ms = 20000) => p.waitForFunction((f) => new Function('m', `return ${f}`)(document.querySelector('.nh-stage')?.dataset.mode), fn, { timeout: ms })
+    const lineNow = () => p.evaluate(() => document.querySelector('.nh-talk__text')?.textContent || '')
+    // one line on (or a choice): then the line has changed, or the talk is over
+    const readOn = async (picks) => {
+      const before = await lineNow()
+      const choice = await p.locator('[data-choice]').count()
+      if (choice) {
+        let done = false
+        for (const c of picks) if (!done && (await p.locator(`[data-choice="${c}"]`).count())) (await tap(`[data-choice="${c}"]`), (done = true))
+        if (!done) await tap('[data-choice]')
+      } else if (run.touch) {
+        try {
+          await p.tap('.nh-talk__text', { timeout: 10000 })
+        } catch (e) {
+          // what was under the finger, for the log
+          log.tapMiss = await p.evaluate(() => {
+            const t = document.querySelector('.nh-talk__text')
+            if (!t) return 'no line'
+            const r = t.getBoundingClientRect()
+            const at = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)
+            return { rect: [r.x, r.y, r.width, r.height].map(Math.round), at: at && (at.className || at.tagName), mode: document.querySelector('.nh-stage')?.dataset.mode }
+          })
+          throw e
+        }
+      } else await p.keyboard.press('Space')
+      await p.waitForFunction((b) => document.querySelector('.nh-stage')?.dataset.mode !== 'dialogue' || (document.querySelector('.nh-talk__text')?.textContent || '') !== b || !!document.querySelector('[data-choice]'), before, { timeout: 8000 }).catch(() => {})
+    }
+    const readAll = async (picks = ['stay']) => {
+      for (let k = 0; k < 40 && (await modeNow()) === 'dialogue'; k++) await readOn(picks)
+    }
+    log.views = 0
+    const enterView = async () => {
+      for (let j = 0; j < 40 && (await modeNow()) !== 'scenic'; j++) {
+        const m = await modeNow()
+        if (await menuNow()) await tap('text=계속하기')
+        else if (m === 'dialogue') await readAll(['stay'])
+        else if (m === 'play' && (await prompt()) === 'hill-view') {
+          await press('e', '[data-touch="interact"]')
+          // exactly one of these comes: the view, or his line (the moment) if it began just then
+          await untilMode("m === 'scenic' || m === 'dialogue'", 4000).catch(() => {})
+        } else if (m === 'play') await standE('hill-view', (await progressOf()).player.x < 560 ? 'right' : 'left')
+        else await p.waitForTimeout(150)
+      }
+      await untilMode("m === 'scenic'", 5000)
+      log.views++
+    }
+    const leaveView = async (i) => {
+      // the way back is offered once it works (disabled until then); taps before that do nothing
+      if (run.spam) for (let k = 0; k < 6; k++) await p.locator('[data-scenic="exit"]').dispatchEvent('click').catch(() => {})
+      await p.waitForSelector('.nh-scenic[data-ready="yes"] [data-scenic="exit"]:not([disabled])', { timeout: 10000 })
+      if (run.pauseIn && i === 2) {
+        // the page hidden while looking: paused; back: still the view
+        await p.evaluate(() => (Object.defineProperty(document, 'hidden', { value: true, configurable: true }), document.dispatchEvent(new Event('visibilitychange'))))
+        await p.waitForSelector('.nh-stage[data-menu="pause"]', { timeout: 5000 })
+        await p.evaluate(() => (Object.defineProperty(document, 'hidden', { value: false, configurable: true }), document.dispatchEvent(new Event('visibilitychange'))))
+        await tap('text=계속하기')
+        await p.waitForFunction(() => !document.querySelector('.nh-stage')?.dataset.menu, null, { timeout: 5000 })
+        if ((await modeNow()) !== 'scenic') throw new Error('the view was lost to a pause')
+      }
+      if (run.blur && i === 1) await p.evaluate(() => window.dispatchEvent(new Event('blur')))
+      if (run.rotate && i === 3) {
+        await p.setViewportSize({ width: 390, height: 844 })
+        await p.waitForTimeout(300)
+        await p.setViewportSize({ width: 844, height: 390 })
+        await p.waitForTimeout(300)
+        const r = await p.locator('[data-scenic="exit"]').boundingBox()
+        if (!r || r.x + r.width > 845 || r.y + r.height > 391) throw new Error('the way back went off the screen after turning')
+      }
+      if (run.touch) await p.tap('[data-scenic="exit"]', { timeout: 5000 })
+      else await p.keyboard.press(i % 2 ? 'Escape' : 'e')
+      await untilMode("m !== 'scenic'", 5000)
+      if (run.edge) {
+        // right as the view ends his "shall we go?" may come: a tap on its first frame, then on as usual
+        await p.waitForTimeout(16)
+        if ((await modeNow()) === 'dialogue') await readOn(['stay'])
+      }
+      await readAll(['stay'])
+    }
+    for (let i = 0; i < (run.views || 8); i++) {
+      await enterView()
+      await leaveView(i)
+    }
+    if (run.reload) {
+      const before = (await progressOf()).objects.sunset.t
+      await p.waitForTimeout(5500)
+      await reloadContinue()
+      const after = (await progressOf()).objects.sunset.t
+      if (after + 0.2 < before) throw new Error(`the sunset went back: ${before} -> ${after}`)
+    }
+    if (await p.locator('.nh-stage[data-menu="pause"]').count()) throw new Error('Esc opened the pause menu from the view')
+    log.done = true
+  }
+  // ---- the whole story from a new save (EPISODE 01 -> 06): the escape room above, then on
+  // from the hallway: the street, the 23, the office day (only what it needs), the evening
+  // skipped, home. run.refresh: the page reloaded at every place on the way.
+  const placed = async (id) => {
+    await p.waitForFunction(([k, s]) => JSON.parse(localStorage.getItem(k)).progress.scene === s, [KEY, id], { timeout: 40000 })
+    await p.waitForFunction(() => Number(document.querySelector('.nh-cover').style.opacity) === 0, null, { timeout: 30000 })
+    log.places = [...(log.places || []), id]
+    if (run.refresh) {
+      await p.waitForTimeout(5600) // the autosave
+      // (not reloadContinue: some places talk at once, so there may be no 'play' to wait for)
+      await p.reload()
+      await p.waitForSelector('.nh-stage[data-mode="title"]', { timeout: 60000 })
+      await tap('text=이어하기')
+      await p.waitForSelector('.nh-stage:is([data-mode="play"], [data-mode="dialogue"])', { timeout: 30000 })
+      await p.waitForFunction(() => Number(document.querySelector('.nh-cover').style.opacity) === 0, null, { timeout: 30000 })
+      if ((await scene()) !== id) throw new Error(`refreshed at ${id}, came back at ${await scene()}`)
+    }
+  }
+  const readAllS = async (picks = []) => {
+    for (let k = 0; k < 60; k++) {
+      await p.waitForTimeout(250)
+      if (!(await p.locator('.nh-talk').count())) {
+        await p.waitForTimeout(400)
+        if (!(await p.locator('.nh-talk').count())) return
+      }
+      let done = false
+      if (await p.locator('[data-choice]').count()) {
+        for (const c of picks) if (!done && (await p.locator(`[data-choice="${c}"]`).count())) (await tap(`[data-choice="${c}"]`), (done = true))
+        if (!done) await tap('[data-choice]')
+      } else if (run.touch) await p.tap('.nh-talk__text')
+      else await p.keyboard.press('Space')
+    }
+  }
+  const spotS = async (id) => (await tap(`.nh-spot[data-spot="${id}"]`), await p.waitForTimeout(200))
+  const turnS = async (id) => (await tap(`[data-turn="${id}"]`), await p.waitForTimeout(200))
+  const connectS = async (a, b) => {
+    await press('n', '[data-touch="notebook"]')
+    await tap(`[data-clue="${a}"]`)
+    await tap(`[data-clue="${b}"]`)
+    await tap('[data-do="connect"]')
+    await p.waitForSelector('.nh-board .is-ok', { timeout: 5000 })
+    await closeAll()
+  }
+  // a line on the way stops the walk (the end of the street, a remark): read it, walk on
+  const standS = async (id, dir) => {
+    const other = dir === 'right' ? 'left' : 'right'
+    for (const [k, d] of [[0, dir], [1, dir], [2, other], [3, dir]]) {
+      try {
+        return await standAt(id, d)
+      } catch (e) {
+        if (k >= 3 || !String(e.message).startsWith('walked past')) throw e
+        await readAllS()
+      }
+    }
+  }
+  async function storyOn() {
+    await placed('hallway')
+    await readAllS()
+    await standS('stairs', 'right')
+    await readAllS()
+    await placed('neighborhood')
+    await readAllS()
+    await busRun(true)
+    // EPISODE 05
+    await placed('company_lobby')
+    await p.waitForTimeout(2600)
+    await readAllS()
+    await standS('lobby-lift', 'right')
+    await readAllS()
+    await placed('company_office')
+    await readAllS()
+    await standS('my-desk', 'right')
+    await readAllS()
+    await p.waitForSelector('[data-inspect="work-pc"]', { timeout: 10000 })
+    await spotS('mail')
+    await closeAll()
+    await standS('npc:yuna', 'right')
+    await readAllS()
+    await standS('my-desk', 'left')
+    await spotS('data')
+    await spotS('raw')
+    await turnS('data')
+    await turnS('desktop')
+    await spotS('report')
+    await turnS('desktop')
+    await spotS('history')
+    await closeAll()
+    await connectS('report-table', 'data-raw')
+    await connectS('numbers-off', 'history-blank-row')
+    await standS('my-desk', 'left')
+    await spotS('report')
+    await spotS('fix')
+    await spotS('print')
+    await closeAll()
+    await standS('printer', 'right')
+    await spotS('cover')
+    await spotS('paper')
+    await spotS('close')
+    await readAllS()
+    await standS('meeting-door', 'right')
+    await placed('company_meeting_room')
+    await readAllS(['shift', 'desk'])
+    await placed('company_office')
+    await readAllS()
+    await standS('my-desk', 'left')
+    for (const k of ['minutes', 'final', 'retest']) await spotS(k)
+    await readAllS()
+    const st = await progressOf()
+    if (!st.flags['office:done']) throw new Error('the working day did not end')
+    await standS('office-lift', 'left')
+    await readAllS()
+    await placed('company_lobby')
+    await standS('lobby-door', 'left')
+    await readAllS()
+    // EPISODE 06: his message comes; straight home tonight
+    await placed('industrial_district_stop')
+    await p.waitForTimeout(2600)
+    await readAllS()
+    await standS('go-home', 'left')
+    await readAllS(['home'])
+    await p.waitForSelector('.nh-notice', { timeout: 10000 })
+    const end = await progressOf()
+    log.memories = Object.keys(end.memories).length
+    if (!end.flags['evening:start'] || !end.flags['home:done']) throw new Error('the evening did not come round')
+  }
   try {
     if (run.shop) {
       await shop()
@@ -413,6 +816,10 @@ for (const run of RUNS) {
     }
     if (run.bus) {
       await busRun()
+      throw null
+    }
+    if (run.eve) {
+      await eveRun()
       throw null
     }
     await p.goto(`${SITE}?r=${run.name}#/game/nothing-happened`)
@@ -486,6 +893,7 @@ for (const run of RUNS) {
     await p.waitForSelector('.nh-stage[data-mode="dialogue"]')
     for (let i = 0; i < 6 && (await p.locator('.nh-talk').count()); i++) (run.touch ? await p.tap('.nh-talk__text') : await p.keyboard.press('Space'), await p.waitForTimeout(400))
     await p.waitForFunction((k) => JSON.parse(localStorage.getItem(k)).progress.scene === 'hallway', KEY, { timeout: 30000 })
+    if (run.story) await storyOn()
     log.done = true
   } catch (e) {
     if (e === null) {
@@ -502,7 +910,8 @@ for (const run of RUNS) {
   await ctx.close()
 }
 console.log(`${results.filter((r) => r.done).length} passed, ${results.filter((r) => !r.done).length} failed`)
-console.log(`done ${results.filter((r) => r.done).length}/${results.length}, drawer shown ${results.filter((r) => r.drawerShown).length}/${RUNS.filter((r) => !r.shop && !r.bus).length} escape-room runs, shop runs done ${results.filter((r, i) => RUNS[i].shop && r.done).length}/${RUNS.filter((r) => r.shop).length}, bus runs done ${results.filter((r, i) => RUNS[i].bus && r.done).length}/${RUNS.filter((r) => r.bus).length}, E opened something else ${results.reduce((n, r) => n + r.wrongOpen.length, 0)} times, page errors ${results.reduce((n, r) => n + r.errors.length, 0)}`)
+console.log(`evening runs done ${results.filter((r, i) => RUNS[i].eve && r.done).length}/${RUNS.filter((r) => r.eve).length}`)
+console.log(`done ${results.filter((r) => r.done).length}/${results.length}, drawer shown ${results.filter((r) => r.drawerShown).length}/${RUNS.filter((r) => !r.shop && !r.bus && !r.eve).length} escape-room runs, shop runs done ${results.filter((r, i) => RUNS[i].shop && r.done).length}/${RUNS.filter((r) => r.shop).length}, bus runs done ${results.filter((r, i) => RUNS[i].bus && r.done).length}/${RUNS.filter((r) => r.bus).length}, E opened something else ${results.reduce((n, r) => n + r.wrongOpen.length, 0)} times, page errors ${results.reduce((n, r) => n + r.errors.length, 0)}`)
 await browser.close()
 server.close()
 process.exit(results.every((r) => r.done) ? 0 : 1)

@@ -1,10 +1,10 @@
-import { VIEW } from '../data/gameConfig.js'
+import { EPISODE_6, VIEW } from '../data/gameConfig.js'
 import BusSystem from '../systems/BusSystem.js'
 import BusStopScene from './BusStopScene.js'
 import RoomScene from './RoomScene.js'
 
 // The company's stop (DEV 0.0.5): off the 23, which pulls away; people on
-// their way in; the company's door is as far as this version goes.
+// their way in; the company's door leads in to work (EPISODE 05), and back out after.
 export default class IndustrialStopScene extends RoomScene {
   static map = 'industrial_district_stop'
 
@@ -24,10 +24,24 @@ export default class IndustrialStopScene extends RoomScene {
     const first = !this.progress.flags['company:stop']
     this.progress.flags['company:stop'] = true
     if (first) this.engine.after(1.8, () => this.engine.scenes.current === this && this.free && this.say('industrial-first'))
+    // DEV 0.0.7: out of the company's door, the day gone by: EPISODE 06, then his message
+    const f = this.progress.flags
+    if (f['evening:start'] && !f['evening:intro']) {
+      f['evening:intro'] = true
+      this.progress.time.minutes = this.time.minutes = 17 * 60 + 40
+      this.engine.caption(EPISODE_6)
+      this.engine.after(2.2, () => this.engine.scenes.current === this && this.say('after-work', [{ sound: 'tap' }]))
+    }
     this.engine.commit()
   }
 
+  // DEV 0.0.7: after work, the light of a late afternoon
+  get evening() {
+    return !!this.progress.flags['evening:start']
+  }
+
   update(dt) {
+    if (this.evening && this.time.lightMinutes < 16 * 60) Object.defineProperty(this.time, 'lightMinutes', { get: () => 16 * 60 + 10, configurable: true })
     super.update(dt)
     if (this.leaveIn > 0) {
       this.leaveIn -= dt
@@ -35,6 +49,40 @@ export default class IndustrialStopScene extends RoomScene {
     }
     this.buses.update(dt, true)
     BusStopScene.prototype.moveCars.call(this, dt)
+  }
+
+  // the company's door: in to work in the morning. After work it is shut, except for one
+  // who came here from a save made before the office existed (DEV 0.0.7): that day can be had
+  // now, from a copy of the save, and afterwards the evening goes on where it was.
+  companyDoor() {
+    const f = this.progress.flags
+    if (!f['evening:start']) {
+      f['company:arrived'] = true
+      return this.say('company-door', [{ sound: 'door' }, { travel: { scene: 'company_lobby', entry: 'door' } }])
+    }
+    if (f['office:missed'] && !f['office:done']) return this.say(f['minseok:with'] ? 'office-replay-busy' : 'office-replay-ask')
+    this.say('company-door-evening')
+  }
+
+  officeReplay() {
+    const p = this.progress
+    const copy = this.engine.save.copy('office-replay')
+    p.objects.officeReplay = { scene: 'industrial_district_stop', entry: 'company', minutes: p.time.minutes, copy }
+    p.flags['office:replay'] = true
+    p.time.minutes = this.time.minutes = 8 * 60 + 52
+    this.engine.commit()
+    this.engine.travel({ scene: 'company_lobby', entry: 'door' })
+  }
+
+  // DEV 0.0.7: going straight home after work (the evening is never forced)
+  act(what) {
+    if (what === 'company-door') return this.companyDoor()
+    if (what === 'office-replay') return this.officeReplay()
+    if (what !== 'go-home') return
+    const f = this.progress.flags
+    if (!f['minseok:met']) this.story.run([{ event: ['event_minseok_meet_2026', 'skipped'] }])
+    f['home:done'] = true
+    this.say('home-going', [{ notice: 'ep7-dev' }])
   }
 
   drawHook(ctx, hook, cam, camY) {

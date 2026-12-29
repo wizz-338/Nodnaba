@@ -16,6 +16,23 @@ export function useTouch() {
   return touch
 }
 
+// A finger's tap ends in a click on whatever is under it by then. These buttons act on
+// pointerdown, so a panel they open (the notebook, the bag) would take that click: on a
+// phone, tapping 수첩 picked the note lying under the finger. The button itself may be
+// gone by the time the finger lifts, so the click is caught at the window: the one click
+// that follows this touch, within a moment, goes nowhere. (Also used by the talk box: a
+// tap that reads on must not pick the answer that appears under the finger.)
+export function noGhost(e) {
+  if (e.pointerType !== 'touch' || typeof window === 'undefined') return
+  const eat = (c) => {
+    if (c.target?.closest?.('.nh-touch')) return // a tap on a touch button itself is fine
+    c.preventDefault()
+    c.stopPropagation()
+  }
+  window.addEventListener('click', eat, { capture: true, once: true })
+  setTimeout(() => window.removeEventListener('click', eat, { capture: true }), 700)
+}
+
 function Hold({ engine, action, label, children }) {
   const held = useRef(false)
   const down = (e) => {
@@ -26,6 +43,7 @@ function Hold({ engine, action, label, children }) {
       /* no such pointer (some browsers, or a synthetic event): pointerleave still lets go */
     }
     held.current = true
+    noGhost(e)
     engine.audio.unlock()
     engine.input.press(action)
   }
@@ -52,8 +70,10 @@ function Tap({ engine, action, label, children }) {
       data-touch={action}
       onPointerDown={(e) => {
         e.preventDefault()
+        noGhost(e)
         engine.press(action)
       }}
+     
       onContextMenu={(e) => e.preventDefault()}
     >
       {children}

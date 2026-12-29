@@ -29,6 +29,7 @@ export const STORY_DATA = { ITEMS, RECIPES, CLUES, MEMORIES, DEDUCTIONS, PUZZLES
 //   { flag } { lock } { is: [thing, key, value] }
 //   { event: [id, state or [states]] } { talked: [npc, at least n times] } { era }
 //   { radio: 'playing' | 'works' | 'fixed' } (the shop's radio, systems/RadioSystem.js)
+//   DEV 0.0.7: { choice: [talk or reply id, option id or [ids]] } (what was answered)
 // Effects (`do`, `then`, `enter`, `onOpen`): a list, run in order:
 //   { give: item } { used: item } { clue } { memory } { solve: puzzle }
 //   { set: [thing, key, value] } { flag } { sound } { say: line(s) in the close-up }
@@ -43,6 +44,8 @@ export const STORY_DATA = { ITEMS, RECIPES, CLUES, MEMORIES, DEDUCTIONS, PUZZLES
 //   DEV 0.0.5: { pass: minutes } (time goes by at the bus stop) { append: [event, key, value] }
 //   { sit: spot } { stand: true } { bus: 'next' | 'door' | 'board' | 'bell' | 'seat' | 'window' | 'getoff' }
 //   { seat: 'lady' } (she sits down) { ride: n } (the ride goes on by n, of 100)
+//   DEV 0.0.7: { act: [what, arg?] } (something only the scene of this place does: the
+//   companion, the crossing, the sunset; elsewhere it does nothing)
 //
 // host: what the effects act on (GameEngine).
 export default class Story {
@@ -78,6 +81,10 @@ export default class Story {
     if (c.talked) return (this.progress.npcs[c.talked[0]]?.talked || 0) >= (c.talked[1] ?? 1)
     if (c.era) return this.progress.era === String(c.era)
     if (c.radio) return c.radio === 'fixed' ? !!this.progress.objects.radio?.fixed : !!this.radio[c.radio]
+    if (c.choice) {
+      const got = this.progress.choices?.[c.choice[0]]?.id
+      return Array.isArray(c.choice[1]) ? c.choice[1].includes(got) : got === c.choice[1]
+    }
     throw new Error(`unknown condition: ${JSON.stringify(c)}`)
   }
 
@@ -147,6 +154,7 @@ export default class Story {
     else if (e.bus) host.bus?.(e.bus)
     else if (e.seat) host.seat?.(e.seat)
     else if (e.ride !== undefined) host.ride?.(e.ride)
+    else if (e.act) host.act?.(...(Array.isArray(e.act) ? e.act : [e.act]))
     else if (e.when) {
       const hit = e.when.find((w) => this.check(w.if))
       for (const x of hit?.do || []) this.effect(x)

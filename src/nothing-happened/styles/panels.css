@@ -277,3 +277,45 @@
 /* DEV 0.0.5: a thought up in the sky (the bus stop) */
 .nh-gaze-line { position: absolute; left: 50%; top: 40%; margin: 0; padding: 0.5cqw 1.4cqw; background: rgba(42, 31, 73, 0.38); border-radius: 0.6cqw; font-size: 1.6cqw; color: #fdeef0; transform: translateX(-50%); animation: nh-in 1.4s both; }
 .nh-stage[data-touch='on'] .nh-gaze-line { font-size: max(15px, 1.8cqw); }
+
+/* ---- DEV 0.0.7: a short thing said while walking along; the scenic view */
+.nh-bark { position: absolute; margin: 0; padding: 0.35cqw 0.9cqw; background: rgba(253, 246, 240, 0.92); color: #3c2f5a; border-radius: 0.7cqw; font-size: 1.2cqw; white-space: nowrap; transform: translate(-50%, -100%); pointer-events: none; animation: nh-in 0.3s; box-shadow: 0 0.2cqw 0 rgba(42, 31, 73, 0.25); }
+.nh-bark::after { content: ''; position: absolute; left: 50%; bottom: -0.5cqw; border: 0.5cqw solid transparent; border-top-color: rgba(253, 246, 240, 0.92); border-bottom: 0; transform: translateX(-50%); }
+.nh-stage[data-touch='on'] .nh-bark { font-size: max(13px, 1.5cqw); }
+.nh-scenic { position: absolute; inset: 0; pointer-events: none; }
+.nh-scenic__bar { position: absolute; right: 2cqw; bottom: 2cqw; display: flex; gap: 0.8cqw; opacity: 0.55; pointer-events: auto; animation: nh-in 1s 2.5s both; }
+.nh-scenic__bar:hover, .nh-scenic__bar:focus-within { opacity: 1; }
+.nh-scenic__btn { min-width: 44px; min-height: 44px; padding: 0.3cqw 1cqw !important; background: rgba(42, 31, 73, 0.5) !important; color: #fdeef0; font-size: 1.1cqw !important; border-radius: 0.6cqw; }
+.nh-stage[data-touch='on'] .nh-scenic__btn { font-size: max(13px, 1.4cqw) !important; }
+.nh-compare { width: 78cqw; }
+.nh-compare__tabs { display: none; gap: 0.6cqw; margin-bottom: 0.6cqw; }
+.nh-compare__tabs button { flex: 1; padding: 0.4cqw !important; background: rgba(255, 255, 255, 0.08) !important; font-size: 1.1cqw !important; }
+.nh-compare__tabs button[aria-selected='true'] { background: rgba(255, 214, 206, 0.28) !important; }
+.nh-compare__body { display: grid; grid-template-columns: 1.25fr 1fr; gap: 1.2cqw; align-items: start; }
+.nh-compare__photo { position: relative; overflow: auto; max-height: 28cqw; }
+.nh-compare__photo .nh-close__frame { aspect-ratio: 240 / 150; }
+.nh-compare__zoom { position: sticky; left: 0; bottom: 0; margin-top: 0.5cqw; font-size: 1cqw !important; }
+.nh-compare .nh-spot.is-on { outline: 0.25cqw solid #ffd6a8; background: rgba(255, 214, 168, 0.25); }
+.nh-compare .nh-spot.is-done { outline: 0.18cqw dashed rgba(200, 255, 220, 0.8); }
+.nh-compare__now { display: flex; flex-direction: column; gap: 0.5cqw; max-height: 28cqw; margin: 0; padding: 0; overflow: auto; list-style: none; }
+.nh-compare__item { display: flex; flex-direction: column; gap: 0.2cqw; width: 100%; padding: 0.5cqw 0.8cqw !important; text-align: left; background: rgba(255, 255, 255, 0.07) !important; font-size: 1.05cqw !important; }
+.nh-compare__item small { opacity: 0.75; font-size: 0.92cqw; line-height: 1.35; }
+.nh-compare__empty { opacity: 0.7; font-size: 1.1cqw; }
+.nh-stage[data-touch='on'] .nh-compare { width: 92cqw; }
+.nh-stage[data-touch='on'] .nh-compare__tabs { display: flex; }
+.nh-stage[data-touch='on'] .nh-compare__tabs button, .nh-stage[data-touch='on'] .nh-compare__item { font-size: max(12px, 1.4cqw) !important; min-height: 40px; }
+.nh-stage[data-touch='on'] .nh-compare__body { grid-template-columns: 1fr; }
+.nh-stage[data-touch='on'] .nh-compare[data-tab='photo'] .nh-compare__now, .nh-stage[data-touch='on'] .nh-compare[data-tab='now'] .nh-compare__photo { display: none; }
+.nh-note__photo { image-rendering: auto !important; }
+.nh-note__nophoto { opacity: 0.7; font-size: 0.95cqw; }
+.nh-stage[data-touch='on'] .nh-compare { padding-top: 0.6cqw; }
+.nh-stage[data-touch='on'] .nh-compare header { padding-bottom: 0.3cqw; }
+.nh-stage[data-touch='on'] .nh-compare__photo { max-height: 27cqw; display: flex; flex-direction: column; align-items: center; }
+.nh-stage[data-touch='on'] .nh-compare__photo[data-zoom='1'] .nh-close__frame { width: 42cqw !important; flex: none; }
+.nh-stage[data-touch='on'] .nh-compare__photo[data-zoom='2'] { align-items: flex-start; }
+.nh-stage[data-touch='on'] .nh-compare__photo[data-zoom='2'] .nh-close__frame { width: 84cqw !important; flex: none; }
+.nh-stage[data-touch='on'] .nh-compare__now { max-height: 27cqw; }
+.nh-stage[data-touch='on'] .nh-compare footer { min-height: 0; }
+.nh-stage[data-touch='on'] .nh-compare .nh-close__say { font-size: max(11px, 1.3cqw); }
+/* EPISODE 05: text on the work PC's screen */
+.nh-screen { position: absolute; margin: 0; color: #2e3550; font-family: ui-monospace, 'D2Coding', 'Nanum Gothic Coding', monospace; line-height: 1.35; white-space: pre-wrap; letter-spacing: -0.02em; }

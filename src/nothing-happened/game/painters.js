@@ -7,7 +7,7 @@ export function drawLayer(ctx, art, layer, camX, t, snap, camY = 0) {
   const w = ART[layer.art]?.w
   if (!w) return
   const y = snap(layer.y - camY * (layer.scrollY ?? layer.scroll))
-  let x = -camX * layer.scroll + (layer.drift || 0) * t
+  let x = (layer.x || 0) - camX * layer.scroll + (layer.drift || 0) * t // (x: where it sits in the map, DEV 0.0.7 office windows)
   if (!layer.tile) return art.draw(ctx, layer.art, snap(x), y)
   x = snap((((x % w) + w) % w) - w)
   for (; x < VIEW.w; x += w) art.draw(ctx, layer.art, x, y)

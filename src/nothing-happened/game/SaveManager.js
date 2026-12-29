@@ -57,6 +57,17 @@ export const backupKey = (version) => `${SAVE_KEY}:backup-v${version}`
 const table = (o, ok, make = (v) => v) => Object.fromEntries(Object.entries(isObj(o) ? o : {}).filter(([, v]) => ok(v)).map(([k, v]) => [k, make(v)]))
 const text = (v) => typeof v === 'string'
 
+// EPISODE 05 came after DEV 0.0.7: a save already in the evening without the office day
+// keeps its evening, and is marked as not having had that day (nothing of it is given)
+function officeMissed(flags) {
+  if (flags['evening:start'] && !flags['office:in'] && !flags['office:done']) flags['office:missed'] = true
+  return flags
+}
+
+// a copy of the save kept before something changes it a lot (the day not had, played
+// later): under its own name, never over an earlier copy
+export const copyKey = (tag, n) => `${SAVE_KEY}:backup-${tag}${n > 1 ? `-${n}` : ''}`
+
 function cleanProgress(p) {
   if (!isObj(p)) return null
   const d = newProgress()
@@ -69,7 +80,7 @@ function cleanProgress(p) {
     era: typeof p.era === 'string' ? p.era : d.era,
     player: { x: num(p.player?.x, null), facing: p.player?.facing === -1 ? -1 : 1 },
     stage: STAGES.includes(p.stage) ? p.stage : d.stage,
-    flags: isObj(p.flags) ? { ...p.flags } : {},
+    flags: officeMissed(isObj(p.flags) ? { ...p.flags } : {}),
     time: { minutes: num(p.time?.minutes, d.time.minutes), light: num(p.time?.light, 0) },
     messages: { read: isObj(p.messages?.read) ? { ...p.messages.read } : {} },
     choices,
@@ -172,6 +183,20 @@ export default class SaveManager {
       return this.storage.getItem(backupKey(version)) === raw || !!this.storage.getItem(backupKey(version))
     } catch {
       return false // no room for a copy
+    }
+  }
+
+  // -> the key it was copied under, or null
+  copy(tag) {
+    try {
+      const raw = this.storage?.getItem(SAVE_KEY)
+      if (!raw) return null
+      let n = 1
+      while (this.storage.getItem(copyKey(tag, n))) n++
+      this.storage.setItem(copyKey(tag, n), raw)
+      return copyKey(tag, n)
+    } catch {
+      return null
     }
   }
 

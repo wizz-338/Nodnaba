@@ -59,5 +59,33 @@ export const HINTS = [
     done: { event: ['event_bus_route_2026', 'arrived'] },
     levels: ['창밖을 보거나, 자리에 앉거나, 그냥 가만히 있어도 된다.', '서둘러 내리고 싶으면 문 옆 노선 안내판에서 ‘목적지까지 이동한다’를 고르자.', '한빛산업단지 안내 방송이 나오면 하차 벨(빨간 버튼)을 누르고, 버스가 서면 가운데 뒷문으로 내리자.'],
   },
+  // EPISODE 05: the office. The day's work (the report, the printer, the meeting, the afternoon)
+  { id: 'office-desk', if: { flag: 'office:in' }, done: { any: [{ clue: 'lead-mail' }, { flag: 'office:done' }] }, levels: ['출근했으니 일단 자리로 가자.', '3층 사무실, 창가 쪽에서 두 번째 책상이 내 자리다.', '내 자리의 업무용 PC를 켜고 메일을 확인하자.'] },
+  { id: 'office-data', if: { clue: 'lead-mail' }, done: { any: [{ clue: 'data-raw' }, { flag: 'office:done' }] }, levels: ['표가 맞는지 보려면 비교할 것이 필요하다.', '원본 측정값은 유나 씨가 갖고 있다.', '유나 씨에게 말을 걸어 원본 데이터를 부탁한 뒤, PC의 ‘시험 데이터’ 폴더에서 열어 보자.'] },
+  { id: 'office-off', if: { clue: 'data-raw' }, done: { any: [{ clue: 'numbers-off' }, { puzzle: 'puzzle_office_report_2026' }, { flag: 'office:done' }] }, levels: ['표와 원본 숫자를 나란히 놓고 보자.', 'A와 B는 같다. C부터 보자.', '수첩(N)에서 ‘보고서 v3의 표 3’과 ‘원본 측정값’을 이어 보자.'] },
+  { id: 'office-cause', if: { clue: 'numbers-off' }, done: { any: [{ puzzle: 'puzzle_office_report_2026' }, { flag: 'office:done' }] }, levels: ['숫자가 왜 밀렸을까. 누가 언제 표를 고쳤는지 알 수 있다.', 'PC에서 파일 수정 이력을 보거나, 문서 비교로 v2와 v3을 비교하자. 서준 씨에게 물어봐도 된다.', '수첩에서 ‘어긋난 숫자’와 ‘파일 수정 이력’을 이어 보자.'] },
+  { id: 'office-fix', if: { puzzle: 'puzzle_office_report_2026' }, done: { any: [{ flag: 'office:printed' }, { flag: 'office:done' }] }, levels: ['원인을 알았으니 고치고 회의 자료를 준비하자.', 'PC의 보고서에서 ‘표 3 고치기’, 그다음 ‘인쇄’.', '프린터가 멈추면 프린터 앞에서 앞 덮개를 열고, 걸린 종이를 빼고, 덮개를 닫자.'] },
+  { id: 'office-meeting', if: { flag: 'office:printed' }, done: { any: [{ event: ['event_office_meeting_2026', 'done'] }, { flag: 'office:done' }] }, levels: ['회의 자료가 준비됐다.', '회의실은 사무실 오른쪽 끝 문이다.', '사무실 오른쪽 끝 회의실로 들어가자.'] },
+  { id: 'office-afternoon', if: { flag: 'office:lunch' }, done: { flag: 'office:afternoon' }, levels: ['오후 업무가 남아 있다. 휴게실이나 옥상에 들러도 된다.', '내 자리의 PC에서 오후 할 일을 확인하자.', 'PC의 ‘오후 할 일’에서 세 가지를 모두 끝내자: 회의록 메일, 최종본 저장, 재시험 일정.'] },
+  { id: 'office-leave', if: { flag: 'office:afternoon' }, done: { any: [{ flag: 'office:done' }, { flag: 'office:left' }] }, levels: ['오늘 일은 끝났다.', '팀장님께 인사하고 퇴근하자.', '팀장님 자리에서 인사한 뒤, 사무실 왼쪽 끝 엘리베이터로 내려가 로비 문으로 나가자.'] },
+  // DEV 0.0.7: the evening. Minseok, the photo, the hill (all of it can be left out)
+  {
+    id: 'minseok',
+    if: { all: [{ flag: 'evening:start' }, { not: { flag: 'home:done' } }] },
+    done: { any: [{ flag: 'minseok:met' }, { flag: 'home:done' }] },
+    levels: ['휴대폰에 민석의 메시지가 와 있다. 답장은 해도, 안 해도 된다.', '만나러 가려면 회사 앞 오른쪽 끝에서 상점거리 쪽으로 가자. 그냥 집에 가도 된다.', '상점거리 어묵 가게 앞에 민석이 있다. 피곤하다고 했다면, 메시지에서 다시 연락할 수 있다.'],
+  },
+  {
+    id: 'childhood-place',
+    if: { item: 'old-photo' },
+    done: { any: [{ puzzle: 'puzzle_childhood_place_2026' }, { event: ['event_just_beautiful_2026', ['arrived', 'watched', 'left']] }] },
+    levels: ['사진 속에 지금도 남아 있을 만한 것이 있다. 색보다 모양을 보자.', '상점거리 오른쪽 끝에서 철길 쪽으로 가 보자. 건널목, 꽃집, 계단, 언덕 위 물탱크를 하나씩 살펴보자.', '소지품의 사진을 열고 ‘지금 풍경과 비교’를 누르자. 건널목과 계단처럼 모양이 같은 두 가지를 맞춘 뒤, 수첩에서 이어 보자. 바로 건널목을 건너 계단을 올라가도 된다.'],
+  },
+  {
+    id: 'hill',
+    if: { item: 'old-photo' },
+    done: { event: ['event_just_beautiful_2026', ['arrived', 'watched', 'left']] },
+    levels: ['언덕으로 가는 길은 둘이다.', '철길 건널목을 건너 계단을 오르는 지름길, 아니면 하천을 따라 도는 길.', '건널목 앞에서 E(기차가 지나가면 잠깐 기다리자), 또는 오른쪽 끝 하천길로.'],
+  },
   { id: 'bus', done: { flag: 'street:bus' }, levels: ['골목을 천천히 둘러봐도 괜찮다. 출근은 버스로 한다.', '버스정류장은 골목 오른쪽 끝, 큰길 쪽에 있다.', '오른쪽 끝 버스정류장 표지판까지 걸어가자.'] },
 ]

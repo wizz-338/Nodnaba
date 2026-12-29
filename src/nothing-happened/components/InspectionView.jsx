@@ -32,7 +32,7 @@ export default function InspectionView({ engine, panel }) {
           <img key={`${l.art}${i}`} src={artUrl(l.art)} alt="" draggable="false" style={place(l)} />
         ))}
         {texts.map((t) => (
-          <p key={t.text} className="nh-hand" style={{ ...place(t), fontSize: `calc(var(--u) * ${t.size})`, transform: t.tilt && `rotate(${t.tilt}deg)` }}>
+          <p key={t.text} className={t.screen ? 'nh-screen' : 'nh-hand'} style={{ ...place(t), fontSize: `calc(var(--u) * ${t.size})`, transform: t.tilt && `rotate(${t.tilt}deg)` }}>
             {t.text}
           </p>
         ))}

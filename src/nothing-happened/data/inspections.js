@@ -568,4 +568,225 @@ export const INSPECTIONS = {
     start: 'front',
     views: { front: { art: 'inspect/estate-map', say: ['한빛산업단지 안내도.', '온결테크 본관은 정류장에서 오른쪽으로 조금만 가면 된다.'], texts: [{ text: '한빛산업단지\n3로 12  온결테크 본관 →', x: 20, y: 30, w: 200, size: 10 }] } },
   },
+  // DEV 0.0.7: the old photo (Minseok's, 2010) and what is there today
+  'old-photo': {
+    title: '오래된 사진 (2010)',
+    start: 'photo',
+    views: {
+      photo: {
+        art: 'inspect/old-photo-2010',
+        say: ['2010년 10월. 빛이 조금 바랬다.', '언덕 아래, 철길 건널목 앞에서 찍은 사진이다.'],
+        enter: [{ clue: 'old-photo' }, { memory: 'memory_old_photo' }, { event: ['event_old_photo_2026', 'looked'] }, { record: ['event_old_photo_2026', 'looked', true] }],
+        spots: [
+          { id: 'tank', label: '언덕 위 물탱크', x: 126, y: 4, w: 32, h: 44, do: [{ say: ['언덕 꼭대기의 빨간 물탱크.', '다리가 네 개, 오른쪽에 사다리가 붙어 있다.'] }] },
+          { id: 'crossing', label: '건널목', x: 66, y: 70, w: 64, h: 60, do: [{ say: ['X자 표지판, 줄무늬 차단기.', '경고등은 하나짜리다.'] }] },
+          { id: 'shop', label: '문구점', x: 12, y: 62, w: 80, h: 68, do: [{ say: ['‘행운문구’. 아치 모양 창문.', '오른쪽에 둥근 노란 간판이 걸려 있다.'] }] },
+          { id: 'tree', label: '어린 나무', x: 134, y: 52, w: 34, h: 70, do: [{ say: ['계단 아래 어린 나무. 줄기가 오른쪽으로 기울어 있다.'] }] },
+          { id: 'stairs', label: '계단', x: 168, y: 50, w: 60, h: 64, do: [{ say: ['철길 너머 언덕으로 오르는 계단.'] }] },
+          { id: 'compare', label: '지금 풍경과 비교', x: 178, y: 118, w: 58, h: 28, do: [{ panel: 'photo-compare' }] },
+        ],
+      },
+    },
+  },
+  'florist-sign': {
+    title: '온새 꽃집',
+    start: 'sign',
+    views: {
+      sign: {
+        art: 'inspect/florist-sign',
+        say: ['꽃집의 간판. 그 아래에 다른 글자 자국이 희미하게 남아 있다.', '행… 운… 문… 구.'],
+        enter: [{ clue: 'now-shop' }, { act: ['seen', 'shop'] }],
+        spots: [
+          { id: 'old-letters', label: '글자 자국', x: 56, y: 80, w: 120, h: 24, do: [{ say: '‘행운문구’. 예전 간판을 떼어 낸 자리다.' }] },
+          { id: 'bracket', label: '둥근 간판 걸이', x: 150, y: 24, w: 66, h: 46, do: [{ say: '둥근 간판 걸이. 걸이는 옛날 그대로인 것 같다.' }] },
+        ],
+      },
+    },
+  },
+  // ---- EPISODE 05: the work PC (one screen, its windows as views), the printer
+  'work-pc': {
+    title: '업무용 PC',
+    start: [{ if: { flag: 'office:lunch' }, view: 'tasks' }, { view: 'desktop' }],
+    views: {
+      desktop: {
+        art: 'inspect/pc-desktop',
+        say: '바탕화면. 아이콘이 너무 많다.',
+        enter: [{ event: ['event_office_day_2026', 'working'] }],
+        spots: [
+          { id: 'mail', label: '메일', x: 14, y: 14, w: 44, h: 40, do: [{ go: 'mail' }] },
+          { id: 'data', label: '시험 데이터', x: 66, y: 14, w: 44, h: 40, do: [{ go: 'data' }] },
+          { id: 'report', label: '보고서', x: 118, y: 14, w: 44, h: 40, do: [{ go: 'report' }] },
+          { id: 'compare', label: '문서 비교', x: 14, y: 62, w: 44, h: 40, do: [{ go: 'compare' }] },
+          { id: 'history', label: '파일 정보', x: 66, y: 62, w: 44, h: 40, do: [{ go: 'history' }] },
+          { id: 'tasks', label: '오후 할 일', x: 118, y: 62, w: 44, h: 40, if: { flag: 'office:lunch' }, do: [{ go: 'tasks' }] },
+        ],
+      },
+      mail: {
+        art: 'inspect/pc-window',
+        say: '받은 메일함.',
+        enter: [{ clue: 'lead-mail' }, { event: ['event_office_report_2026', 'asked'] }],
+        texts: [
+          { screen: true, text: '보낸 사람  팀장\n제목  시험 보고서 3번 표 확인 부탁\n\n회의 전에 3번 표 한 번만 봐 줘.\n숫자가 좀 이상한 것 같은데, 내가 볼 시간이 없어서.\n원본은 유나 씨가 갖고 있어.', x: 16, y: 26, w: 208, size: 7 },
+          { screen: true, text: '보낸 사람  총무팀\n제목  [안내] 12월 사내 탁구 대회', x: 16, y: 112, w: 208, size: 6.5 },
+        ],
+        turn: [{ label: '바탕화면', to: 'desktop' }],
+      },
+      data: {
+        art: 'inspect/pc-window',
+        say: '공유 폴더 ‘시험 데이터’.',
+        texts: [
+          { screen: true, text: '(비어 있음)\n원본은 유나 씨가 올려 주기로 했다.', x: 16, y: 40, w: 208, size: 7.5, if: { not: { flag: 'office:data-shared' } } },
+          { screen: true, text: '측정값_1217.csv        유나  어제 16:28\n측정값_지난달.csv      유나  11월 20일', x: 16, y: 28, w: 208, size: 7, if: { flag: 'office:data-shared' } },
+        ],
+        spots: [
+          { id: 'empty', label: '빈 폴더', x: 14, y: 34, w: 212, h: 50, if: { not: { flag: 'office:data-shared' } }, do: [{ say: ['원본 측정값이 있어야 비교할 수 있겠다.', '측정은 유나 씨가 했었지.'] }] },
+          { id: 'raw', label: '측정값_1217', x: 14, y: 26, w: 212, h: 14, if: { flag: 'office:data-shared' }, do: [{ go: 'raw' }] },
+          { id: 'old', label: '측정값_지난달', x: 14, y: 42, w: 212, h: 14, if: { flag: 'office:data-shared' }, do: [{ clue: 'data-old' }, { say: ['지난달 다른 제품의 측정값.', '이번 보고서와는 상관없다.'] }] },
+        ],
+        turn: [{ label: '바탕화면', to: 'desktop' }],
+      },
+      raw: {
+        art: 'inspect/pc-window',
+        say: ['측정값_1217.csv. 유나 씨가 어제 잰 값.', '기준은 42.0 이하.'],
+        enter: [{ clue: 'data-raw' }],
+        texts: [{ screen: true, text: '시료   측정값   판정\n A     41.2    합격\n B     39.8    합격\n C     40.5    합격\n D     43.9    불합격\n E     38.7    합격\n F     40.1    합격', x: 40, y: 24, w: 170, size: 8 }],
+        turn: [{ label: '폴더로', to: 'data' }],
+      },
+      report: {
+        art: 'inspect/pc-window',
+        say: '시험 보고서_v3.docx — 표 3. 내구 시험 결과 (기준 42.0 이하).',
+        enter: [{ clue: 'report-table' }],
+        texts: [
+          { screen: true, text: '표 3. 내구 시험 결과\n시료   측정값   판정\n A     41.2    합격\n B     39.8    합격\n C     43.9    불합격\n D     38.7    합격\n E     40.1    합격\n F       -       -', x: 30, y: 20, w: 150, size: 7.5, if: { not: { flag: 'office:fixed' } } },
+          { screen: true, text: '표 3. 내구 시험 결과\n시료   측정값   판정\n A     41.2    합격\n B     39.8    합격\n C     40.5    합격\n D     43.9    불합격\n E     38.7    합격\n F     40.1    합격', x: 30, y: 20, w: 150, size: 7.5, if: { flag: 'office:fixed' } },
+        ],
+        spots: [
+          { id: 'fix-first', label: '표 3 고치기', x: 178, y: 30, w: 50, h: 30, if: { all: [{ not: { puzzle: 'puzzle_office_report_2026' } }, { not: { flag: 'office:fixed' } }] }, do: [{ say: ['아직 어디가 틀렸는지 모른다.', '표와 원본을 나란히 놓고 보자.'] }] },
+          { id: 'fix', label: '표 3 고치기', x: 178, y: 30, w: 50, h: 30, if: { all: [{ puzzle: 'puzzle_office_report_2026' }, { not: { flag: 'office:fixed' } }] }, do: [{ flag: 'office:fixed' }, { event: ['event_office_report_2026', 'fixed'] }, { sound: 'keys' }, { say: ['표 3을 원본 측정값대로 다시 맞췄다.', 'A부터 F까지, 이번엔 한 줄도 밀리지 않았다.'] }] },
+          { id: 'print', label: '인쇄', x: 178, y: 70, w: 50, h: 30, if: { all: [{ flag: 'office:fixed' }, { not: { flag: 'office:printed' } }, { not: { event: ['event_office_printer_2026', 'jammed'] } }] }, do: [{ event: ['event_office_printer_2026', 'jammed'] }, { sound: 'printer-jam' }, { say: ['인쇄를 눌렀다.', '…프린터 쪽에서 삐 소리가 났다.'] }] },
+          { id: 'print-wait', label: '인쇄', x: 178, y: 70, w: 50, h: 30, if: { all: [{ event: ['event_office_printer_2026', 'jammed'] }, { not: { flag: 'office:printed' } }] }, do: [{ say: '프린터가 멈춰 있다. 가서 봐야겠다.' }] },
+          { id: 'printed', label: '인쇄', x: 178, y: 70, w: 50, h: 30, if: { flag: 'office:printed' }, do: [{ say: '회의 자료는 이미 네 부 뽑았다.' }] },
+        ],
+        turn: [{ label: '바탕화면', to: 'desktop' }],
+      },
+      compare: {
+        art: 'inspect/pc-window',
+        say: ['문서 비교: 시험 보고서_v2 ↔ v3.', '바뀐 곳이 노랗게 칠해져 있다.'],
+        enter: [{ clue: 'compare-shift' }],
+        texts: [{ screen: true, text: 'v2 (어제 16:30)      v3 (어제 17:52)\n A 41.2 합격          A 41.2 합격\n B 39.8 합격          B 39.8 합격\n (빈 줄)              C 43.9 불합격  ▲\n C 40.5 합격  ✕       D 38.7 합격    ▲\n D 43.9 불합격        E 40.1 합격    ▲\n E 38.7 합격          F  -    -\n F 40.1 합격', x: 14, y: 20, w: 214, size: 6.8 }],
+        turn: [{ label: '바탕화면', to: 'desktop' }],
+      },
+      history: {
+        art: 'inspect/pc-window',
+        say: '시험 보고서 — 파일 정보, 수정 이력.',
+        enter: [{ clue: 'history-blank-row' }],
+        texts: [{ screen: true, text: '버전  날짜          수정한 사람  메모\nv3    어제 17:52    서준       표 3 빈 줄 정리\nv2    어제 16:30    유나       측정값 입력\nv1    그저께 11:05  나         표 틀 만들기', x: 14, y: 30, w: 214, size: 7 }],
+        turn: [{ label: '바탕화면', to: 'desktop' }],
+      },
+      tasks: {
+        art: 'inspect/pc-window',
+        say: '오후 할 일.',
+        enter: [{ when: [{ if: { not: { flag: 'office:afternoon-told' } }, do: [{ flag: 'office:afternoon-told' }, { say: ['오후 업무.', '메일, 파일 정리, 다음 주 일정. 세 가지.'] }] }] }],
+        texts: [
+          { screen: true, text: '□ 회의록 메일 보내기', x: 24, y: 28, w: 150, size: 8, if: { not: { is: ['office', 'minutes', 'done'] } } },
+          { screen: true, text: '■ 회의록 메일 보내기', x: 24, y: 28, w: 150, size: 8, if: { is: ['office', 'minutes', 'done'] } },
+          { screen: true, text: '□ 보고서 최종본 저장', x: 24, y: 58, w: 150, size: 8, if: { not: { is: ['office', 'final', 'done'] } } },
+          { screen: true, text: '■ 보고서 최종본 저장', x: 24, y: 58, w: 150, size: 8, if: { is: ['office', 'final', 'done'] } },
+          { screen: true, text: '□ D 시료 재시험 일정 잡기', x: 24, y: 88, w: 150, size: 8, if: { not: { is: ['office', 'retest', 'done'] } } },
+          { screen: true, text: '■ D 시료 재시험 일정 잡기', x: 24, y: 88, w: 150, size: 8, if: { is: ['office', 'retest', 'done'] } },
+        ],
+        spots: [
+          { id: 'minutes', label: '회의록 메일', x: 20, y: 24, w: 160, h: 22, if: { not: { is: ['office', 'minutes', 'done'] } }, do: [{ set: ['office', 'minutes', 'done'] }, { sound: 'keys' }, { say: ['‘D만 재시험, 나머지는 그대로.’', '회의록을 팀에 보냈다.'] }, { act: ['task'] }] },
+          { id: 'final', label: '최종본 저장', x: 20, y: 54, w: 160, h: 22, if: { not: { is: ['office', 'final', 'done'] } }, do: [{ set: ['office', 'final', 'done'] }, { sound: 'keys' }, { say: '시험 보고서_최종.docx. 이번엔 이름을 제대로 붙였다.' }, { act: ['task'] }] },
+          { id: 'retest', label: '재시험 일정', x: 20, y: 84, w: 160, h: 22, if: { not: { is: ['office', 'retest', 'done'] } }, do: [{ set: ['office', 'retest', 'done'] }, { sound: 'keys' }, { say: ['다음 주 화요일 오전, D 시료 재시험.', '유나 씨 일정에도 넣었다.'] }, { act: ['task'] }] },
+          { id: 'desktop', label: '바탕화면', x: 186, y: 118, w: 46, h: 24, do: [{ go: 'desktop' }] },
+        ],
+      },
+    },
+  },
+  printer: {
+    title: '사무실 프린터',
+    start: [{ if: { is: ['printer', 'cover', 'open'] }, view: 'open' }, { view: 'front' }],
+    views: {
+      front: {
+        art: 'inspect/printer-front',
+        say: '사무실 프린터. 오래됐다.',
+        texts: [
+          { screen: true, text: '용지 걸림\n앞 덮개를 여세요', x: 92, y: 22, w: 60, size: 6, if: { all: [{ event: ['event_office_printer_2026', 'jammed'] }, { not: { flag: 'office:printed' } }] } },
+          { screen: true, text: '대기', x: 104, y: 26, w: 40, size: 6.5, if: { not: { event: ['event_office_printer_2026', 'jammed'] } } },
+          { screen: true, text: '대기', x: 104, y: 26, w: 40, size: 6.5, if: { flag: 'office:printed' } },
+        ],
+        spots: [
+          { id: 'screen', label: '작은 화면', x: 86, y: 16, w: 72, h: 30, do: [{ say: '작은 화면에 글자가 떠 있다.' }] },
+          { id: 'cover', label: '앞 덮개', x: 40, y: 60, w: 160, h: 50, do: [{ sound: 'drawer' }, { set: ['printer', 'cover', 'open'] }, { go: 'open' }] },
+          { id: 'tray', label: '용지함', x: 50, y: 116, w: 140, h: 24, do: [{ say: '용지는 넉넉하다.' }] },
+        ],
+      },
+      open: {
+        art: 'inspect/printer-open',
+        say: '앞 덮개를 열었다. 안쪽이 따뜻하다.',
+        layers: [{ art: 'inspect/printer-paper', x: 70, y: 52, w: 100, h: 40, if: { all: [{ event: ['event_office_printer_2026', 'jammed'] }, { not: { is: ['printer', 'paper', 'out'] } }] } }],
+        spots: [
+          { id: 'paper', label: '구겨진 종이', x: 70, y: 52, w: 100, h: 40, if: { all: [{ event: ['event_office_printer_2026', 'jammed'] }, { not: { is: ['printer', 'paper', 'out'] } }] }, do: [{ sound: 'paper' }, { set: ['printer', 'paper', 'out'] }, { say: ['구겨진 종이를 천천히 당겨 뺐다.', '찢어지지는 않았다.'] }] },
+          { id: 'inside', label: '안쪽', x: 40, y: 40, w: 160, h: 70, if: { any: [{ not: { event: ['event_office_printer_2026', 'jammed'] } }, { is: ['printer', 'paper', 'out'] }] }, do: [{ say: '토너 통. 아직 반쯤 남았다.' }] },
+          { id: 'close', label: '덮개 닫기', x: 40, y: 116, w: 160, h: 26, do: [{ sound: 'drawer' }, { set: ['printer', 'cover', 'closed'] }, { act: ['printer-close'] }, { go: 'front' }] },
+        ],
+      },
+    },
+  },
+  'coffee-machine': {
+    title: '커피 머신',
+    start: 'front',
+    views: {
+      front: {
+        art: 'inspect/coffee-machine',
+        say: '휴게실 커피 머신. ‘진하게’ 버튼만 닳아 있다.',
+        spots: [
+          { id: 'one', label: '한 잔', x: 70, y: 60, w: 46, h: 30, if: { not: { flag: 'office:coffee-had' } }, do: [{ flag: 'office:coffee-had' }, { sound: 'coffee' }, { record: ['event_office_coffee_2026', 'alone', true] }, { say: ['한 잔 내렸다.', '뜨겁다.'] }] },
+          { id: 'done', label: '한 잔', x: 70, y: 60, w: 46, h: 30, if: { flag: 'office:coffee-had' }, do: [{ say: '오늘 커피는 이미 충분하다.' }] },
+          { id: 'strong', label: '진하게', x: 124, y: 60, w: 46, h: 30, do: [{ say: '누가 이 버튼만 누르는 걸까. 아마 다들.' }] },
+        ],
+      },
+    },
+  },
+  // DEV 0.0.7: the paper cup of fishcake soup (only after it was had)
+  'fishcake-cup': {
+    title: '어묵 국물',
+    start: 'cup',
+    views: {
+      cup: {
+        art: 'inspect/fishcake-cup',
+        say: ['종이컵에 담긴 어묵 국물.', '손이 따뜻하다.'],
+        spots: [{ id: 'steam', label: '김', x: 80, y: 10, w: 80, h: 50, do: [{ say: '김이 천천히 올라간다.' }] }],
+      },
+    },
+  },
+  'grey-tank': {
+    title: '언덕 위 물탱크',
+    start: 'tank',
+    views: {
+      tank: {
+        art: 'inspect/grey-tank',
+        say: ['언덕 꼭대기의 회색 물탱크.', '아래쪽 칠이 벗겨진 자리에 빨간색이 비친다.'],
+        enter: [{ clue: 'now-tank' }, { act: ['seen', 'tank'] }],
+        spots: [
+          { id: 'legs', label: '다리', x: 70, y: 96, w: 100, h: 54, do: [{ say: '다리가 네 개.' }] },
+          { id: 'ladder', label: '사다리', x: 168, y: 26, w: 22, h: 124, do: [{ say: '오른쪽에 사다리.' }] },
+          { id: 'paint', label: '벗겨진 칠', x: 76, y: 78, w: 88, h: 18, do: [{ say: '회색 칠 아래로 빨간색이 보인다.' }] },
+        ],
+      },
+    },
+  },
+  'neighbourhood-board': {
+    title: '우리 동네 안내도',
+    start: 'board',
+    views: {
+      board: {
+        art: 'inspect/neighbourhood-board',
+        say: ['건널목을 건너 계단을 오르면 ‘노을 언덕’.', '하천을 따라 돌아가는 길도 언덕으로 이어진다.'],
+        enter: [{ clue: 'board-hill' }],
+        spots: [],
+      },
+    },
+  },
 }

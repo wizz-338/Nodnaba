@@ -62,7 +62,7 @@ export default class InspectionSystem {
   shown(panel = this.panel) {
     const v = this.viewOf(panel)
     const now = (list) => (list || []).filter((x) => this.story.check(x.if))
-    return { art: v.art, texts: v.texts || [], layers: now(v.layers), spots: now(v.spots), turn: now(v.turn) }
+    return { art: v.art, texts: now(v.texts), layers: now(v.layers), spots: now(v.spots), turn: now(v.turn) }
   }
 
   spot(id) {
