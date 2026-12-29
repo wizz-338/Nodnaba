@@ -1796,6 +1796,979 @@ await test('EPISODE 05 on a phone held sideways: the PC and the printer by touch
     await q.context().close()
   }
 })
+// ---------------------------------------------------------------- the whole story, played (DEV 0.0.7 release)
+// Two paths from a new story to the end of EPISODE 06, by keyboard and mouse, no save written
+// on the way: A takes everything that can be taken; C answers wrong, says no and goes the
+// wrong way first, then on. PATHS_KEEP=<dir> keeps a save after each part, PATHS_FROM=<part>
+// starts there (only for working on one part; the full run starts every path from nothing).
+const PATH_PARTS = ['room', 'street', 'shop', 'stop', 'bus', 'office', 'evening', 'hill']
+const pathLog = {}
+const inScene = async (p, id, timeout = 20000) => {
+  await p.waitForFunction(([k, s]) => JSON.parse(localStorage.getItem(k))?.progress.scene === s, [KEY, id], { timeout })
+  await settled(p)
+}
+const nowMode = (p) => p.evaluate(() => document.querySelector('.nh-stage')?.dataset.mode)
+const choicesNow = (p) => p.locator('[data-choice]').evaluateAll((b) => b.map((x) => x.dataset.choice))
+// read on until play; answers are given only as asked: a choice nobody asked for fails the path
+async function readTo(p, picks = [], { allow = [] } = {}) {
+  let gazed = 0
+  for (let i = 0; i < 120; i++) {
+    const m = await nowMode(p)
+    if (m === 'play' && !(await p.locator('.nh-talk').count())) {
+      await p.waitForTimeout(350)
+      if ((await nowMode(p)) === 'play' && !(await p.locator('.nh-talk').count())) return
+      continue
+    }
+    if (await p.locator('[data-choice]').count()) {
+      const offered = await choicesNow(p)
+      const pick = picks.find((c) => offered.includes(c)) || allow.find((c) => offered.includes(c))
+      if (!pick) throw new Error(`a choice nobody asked for: ${offered.join(', ')} ("${await p.locator('.nh-talk .nh-sr').innerText().catch(() => '')}")`)
+      await p.waitForTimeout(500) // answers take a moment before they answer
+      await p.click(`[data-choice="${pick}"]`)
+      const at = picks.indexOf(pick)
+      if (at >= 0) picks.splice(at, 1) // each asked-for answer is used once
+      await p.waitForTimeout(250)
+      continue
+    }
+    if (await p.locator('.nh-talk').count()) await p.keyboard.press('Space')
+    else if (m === 'gaze') {
+      // a sky looked at: a moment, then back (E)
+      gazed++
+      if (gazed > 8) (await p.keyboard.press('e'), (gazed = 0))
+    } else if (m === 'scenic') {
+      // the view again ("a little longer"): back out once the way back is offered
+      if (await p.locator('.nh-scenic[data-ready="yes"] [data-scenic="exit"]:not([disabled])').count()) (gazed++, gazed > 6 && (await p.keyboard.press('Escape'), (gazed = 0)))
+    } else if (m === 'cut') await p.waitForTimeout(200)
+    await p.waitForTimeout(260)
+  }
+  throw new Error(`the talk never ended (mode ${await nowMode(p)})`)
+}
+// talks that come by themselves on the way (him, a passer-by): read through, then walk on
+async function goTo(p, key, id, timeout = 100000) {
+  const t0 = Date.now()
+  let tries = 0
+  const at = () => p.evaluate(() => document.querySelector('.nh-prompt')?.dataset.target || null)
+  for (;;) {
+    if (Date.now() - t0 > timeout) throw new Error(`never reached ${id}`)
+    if (await p.locator('.nh-stage').getAttribute('data-panel')) await closePanels(p)
+    if ((await nowMode(p)) !== 'play') {
+      await readTo(p, [], { allow: ['stay', 'river', 'together'] })
+      continue
+    }
+    // 24 s of walking one way, uninterrupted, is more than the longest place (2400 px at
+    // about 180 px/s): it is behind
+    if (tries >= 6) (key = key === 'd' ? 'a' : 'd'), (tries = 0)
+    await p.keyboard.down(key)
+    let hit = false
+    let whole = true
+    for (const t1 = Date.now(); Date.now() - t1 < 4000; await p.waitForTimeout(25)) {
+      if ((await at()) === id) {
+        hit = true
+        break
+      }
+      if ((await nowMode(p)) !== 'play') {
+        whole = false
+        break
+      }
+    }
+    if (whole && !hit) tries++
+    await p.keyboard.up(key)
+    await p.waitForTimeout(300)
+    if (hit || (await p.locator(`.nh-prompt[data-target="${id}"]`).count())) return
+    if ((await nowMode(p)) === 'play' && (await p.locator('.nh-prompt em').count()) && (await reachable(p, id))) return
+    // went past it (a slow frame): small steps back
+    const back = key === 'd' ? 'a' : 'd'
+    for (let i = 0; i < 8 && (await nowMode(p)) === 'play'; i++) {
+      if ((await at()) === id || ((await p.locator('.nh-prompt em').count()) && (await reachable(p, id)))) return
+      await p.keyboard.down(back)
+      await p.waitForTimeout(60)
+      await p.keyboard.up(back)
+      await p.waitForTimeout(140)
+    }
+  }
+}
+const useOn = async (p, key, id) => (await goTo(p, key, id), await useAt(p, id))
+const closePanels = async (p) => {
+  for (let i = 0; i < 5 && (await p.locator('.nh-stage').getAttribute('data-panel')); i++) (await p.keyboard.press('Escape'), await p.waitForTimeout(200))
+}
+const mem = async (p) => Object.keys((await saved(p)).progress.memories || {})
+const ev = async (p, id) => (await saved(p)).progress.events?.[id]?.state
+const flagOf = async (p, f) => !!(await saved(p)).progress.flags?.[f]
+const pickInBag = async (p, item) => {
+  if ((await p.locator(`[data-item="${item}"]`).getAttribute('aria-pressed')) !== 'true') await p.click(`[data-item="${item}"]`)
+}
+const mixInBag = async (p, a, b) => (await pickInBag(p, a), await p.click('[data-do="pick-mix"]'), await p.click(`[data-item="${b}"]`), await p.click('[data-do="mix"]'))
+const linkNotes = async (p, a, b) => {
+  await p.click(`[data-clue="${a}"]`)
+  await p.click(`[data-clue="${b}"]`)
+  await p.click('[data-do="connect"]')
+  await p.waitForTimeout(300)
+}
+async function pathPlay(name, wrong) {
+  const p = await open({ width: 1920, height: 1080 })
+  const log = (pathLog[name] = { parts: [], memories: 0, wrongs: [], refused: [], errors: [] })
+  const from = process.env.PATHS_FROM ? PATH_PARTS.indexOf(process.env.PATHS_FROM) : 0
+  const part = async (id, fn) => {
+    if (PATH_PARTS.indexOf(id) < from) return
+    await fn()
+    log.parts.push(id)
+    if (process.env.PATHS_KEEP) {
+      await p.waitForTimeout(5600) // the autosave
+      writeFileSync(join(process.env.PATHS_KEEP, `${name}-${id}.json`), JSON.stringify(await saved(p)))
+    }
+  }
+  try {
+    await p.goto(SITE)
+    await p.evaluate(([o, k]) => { for (const [a, b] of Object.entries(o)) localStorage.setItem(a, b); localStorage.removeItem(k) }, [OTHERS, KEY])
+    if (from > 0) {
+      const keep = JSON.parse(readFileSync(join(process.env.PATHS_KEEP, `${name}-${PATH_PARTS[from - 1]}.json`), 'utf8'))
+      await p.evaluate(([k, v]) => localStorage.setItem(k, JSON.stringify(v)), [KEY, keep])
+      await p.goto(`${SITE}${GAME}`)
+      await mode(p, 'title')
+      await settled(p)
+      await p.click('text=이어하기')
+      await p.waitForSelector('.nh-stage:is([data-mode="play"], [data-mode="dialogue"])', { timeout: 20000 })
+      await settled(p)
+    } else {
+      await p.goto(`${SITE}${GAME}`)
+      await mode(p, 'title')
+      await settled(p)
+      await p.click('text=새로운 이야기')
+      await mode(p, 'intro')
+      await mode(p, 'alarm', 20000)
+      await p.waitForTimeout(300)
+      await p.keyboard.press('e')
+      await mode(p, 'play')
+      await settled(p)
+    }
+    // ---- EPISODE 01 평범한 아침
+    await part('room', async () => {
+      if (!wrong) {
+        // the phone: an answer to mother
+        await p.keyboard.press('Tab')
+        await p.waitForSelector('.nh-phone')
+        await p.click('[data-app="messages"]')
+        const threads = await p.locator('[data-thread]').evaluateAll((t) => t.map((x) => x.dataset.thread))
+        await p.click(`[data-thread="${threads.includes('mother') ? 'mother' : threads[0]}"]`)
+        if (await p.locator('[data-reply]').count()) await p.click('[data-reply]')
+        await p.keyboard.press('Tab')
+        // hints, all three
+        await p.click('[data-tool="hint"]')
+        for (let i = 0; i < 3; i++) await p.click('[data-do="ask"]')
+        await p.keyboard.press('h')
+        for (const [k, id] of [['a', 'bed'], ['d', 'phone'], ['d', 'window'], ['d', 'box'], ['d', 'clock']]) {
+          await useOn(p, k, id)
+          await p.waitForTimeout(400)
+          await closePanels(p)
+          await readTo(p)
+        }
+      }
+      await useOn(p, 'd', 'desk')
+      await panel(p, 'inspect')
+      await spot(p, 'drawer')
+      await spot(p, 'book')
+      await spot(p, 'brass-key')
+      await closePanels(p)
+      await p.keyboard.press('i')
+      await panel(p, 'inventory')
+      await pickInBag(p, 'brass-key')
+      await p.click('[data-do="hold"]')
+      await p.keyboard.press('i')
+      await useAt(p, 'desk')
+      await p.waitForSelector('[data-view="drawer"]')
+      for (const s of ['photo']) await spot(p, s)
+      await p.click('[data-turn="back"]')
+      await p.keyboard.press('Escape')
+      await spot(p, 'note')
+      await p.keyboard.press('Escape')
+      await spot(p, 'notebook')
+      await closePanels(p)
+      await useOn(p, 'd', 'sketchbook')
+      await p.click('[data-turn="page"]')
+      await p.click('[data-turn="last"]')
+      await closePanels(p)
+      if (!wrong) (await useOn(p, 'd', 'fridge'), await p.waitForTimeout(300), await closePanels(p), await readTo(p))
+      await p.keyboard.press('i')
+      await panel(p, 'inventory')
+      if (wrong) {
+        await mixInBag(p, 'family-photo', 'hand-note')
+        assert.match(await p.locator('.nh-bag__say').innerText(), /맞는 물건은 아닌/)
+        log.wrongs.push('room: two things that do not go together')
+      }
+      await p.keyboard.press('n')
+      await panel(p, 'notebook')
+      if (wrong) {
+        const other = (await p.locator('[data-clue]').evaluateAll((c) => c.map((x) => x.dataset.clue))).find((c) => !['photo-date', 'box-number'].includes(c))
+        await linkNotes(p, 'photo-date', other)
+        assert.ok((await p.locator('.nh-board span').innerText()).startsWith('아직은 이어지지 않는다'))
+        log.wrongs.push('room: a wrong pair of notes')
+      }
+      await linkNotes(p, 'photo-date', 'box-number')
+      await p.waitForSelector('.nh-board .is-ok')
+      await closePanels(p)
+      await useOn(p, 'a', 'box')
+      await spot(p, 'dial')
+      if (wrong) {
+        for (const k of '1234') await p.keyboard.press(`Digit${k}`)
+        await p.keyboard.press('Enter')
+        await p.waitForSelector('[data-state="wrong"]')
+        log.wrongs.push('room: the box, a wrong number')
+        await p.waitForTimeout(900)
+      }
+      for (const k of '0905') await p.keyboard.press(`Digit${k}`)
+      await p.keyboard.press('Enter')
+      await p.waitForSelector('[data-view="inside"]', { timeout: 10000 })
+      await spot(p, 'letter')
+      await p.keyboard.press('Escape')
+      await spot(p, 'drawing')
+      await p.keyboard.press('Space')
+      await p.keyboard.press('Escape')
+      await spot(p, 'door-key')
+      await closePanels(p)
+      await useOn(p, 'd', 'door')
+      await readTo(p)
+      await inScene(p, 'hallway', 30000)
+      if (!wrong) {
+        await useOn(p, 'd', 'neighbour')
+        await p.waitForTimeout(300)
+        await closePanels(p)
+        await readTo(p)
+        await useOn(p, 'd', 'window')
+        await p.waitForTimeout(300)
+        await closePanels(p)
+        await readTo(p)
+      } else {
+        // the wrong way: back home first, then out again
+        await useOn(p, 'a', 'home-door')
+        await inScene(p, 'bedroom')
+        await useAt(p, 'door')
+        await inScene(p, 'hallway')
+        log.wrongs.push('hallway: back home, out again')
+      }
+      await useOn(p, 'd', 'stairs')
+      await readTo(p)
+      await inScene(p, 'neighborhood', 30000)
+    })
+    // ---- EPISODE 02 잠깐이면 되는데
+    await part('street', async () => {
+      await readTo(p)
+      if (!wrong) for (const id of ['mailbox', 'alley', 'pole-notice', 'laundry-sign']) (await useOn(p, 'd', id), await p.waitForTimeout(300), await closePanels(p), await readTo(p))
+      for (let i = 0; i < 4; i++) {
+        await goTo(p, 'd', 'npc:grandma')
+        await useAt(p, 'npc:grandma')
+        await mode(p, 'dialogue')
+        await p.waitForTimeout(700)
+        if ((await p.locator('.nh-talk__who').innerText()) === '할머니') break
+        await readTo(p, [], { allow: ['whale', 'bye', 'nothing'] })
+      }
+      if (wrong) {
+        await readTo(p, ['decline'])
+        log.refused.push('grandma: no, the first time')
+        await p.keyboard.down('d')
+        await p.waitForTimeout(500)
+        await p.keyboard.up('d')
+        await goTo(p, 'a', 'npc:grandma')
+        await useAt(p, 'npc:grandma')
+        await talkTill(p, '[data-choice="help"]')
+        await p.click('[data-choice="help"]')
+      } else {
+        await talkTill(p, '[data-choice="what"]')
+        await p.click('[data-choice="what"]')
+        await talkTill(p, '[data-choice="help"]')
+        await p.click('[data-choice="help"]')
+      }
+      await talkTill(p, '.nh-album')
+      if (wrong) {
+        await p.click('[data-photo="red-umbrella"]')
+        await p.click('[data-pick]')
+        assert.match(await p.locator('.nh-album__say').innerText(), /아니, 그 사진 말고/)
+        await p.click('text=다른 사진 보기')
+        log.wrongs.push('grandma: the wrong photo')
+      }
+      await p.click('[data-photo="yellow-umbrella"]')
+      await p.click('[data-pick]')
+      await readTo(p)
+      assert.equal(await ev(p, 'event_grandmother_photo_2026'), 'completed')
+    })
+    // ---- EPISODE 03 고장 난 라디오
+    await part('shop', async () => {
+      await useOn(p, 'd', 'store-door')
+      await inScene(p, 'convenience_store')
+      await mode(p, 'dialogue', 12000) // his hello comes a moment after the door
+      await p.waitForTimeout(700)
+      if (wrong) {
+        await readTo(p, ['busy'])
+        log.refused.push('the shop: "busy", no help with the radio at first')
+        await goTo(p, 'd', 'npc:owner').catch(async () => goTo(p, 'a', 'npc:owner'))
+        await useAt(p, 'npc:owner')
+        await readTo(p, ['radio-again', 'fix'])
+      } else await readTo(p, ['old', 'fix'])
+      if (!wrong) for (const id of ['store-window', 'store-clock', 'store-shelf', 'store-photo']) (await useOn(p, 'd', id), await p.waitForTimeout(300), await closePanels(p), await readTo(p))
+      await useOn(p, 'd', 'battery-rack')
+      await panel(p, 'inspect')
+      await spot(p, 'aa-1')
+      await spot(p, 'aa-2')
+      await closePanels(p)
+      await useOn(p, 'd', 'radio')
+      await panel(p, 'inspect')
+      await spot(p, 'power')
+      await p.click('[data-turn="back"]')
+      await spot(p, 'memo')
+      await closePanels(p)
+      await useOn(p, 'd', 'toolbox')
+      await panel(p, 'inspect')
+      await spot(p, 'screwdriver')
+      await spot(p, 'cotton-swab')
+      await closePanels(p)
+      await useOn(p, 'd', 'coffee-corner')
+      await panel(p, 'inspect')
+      await spot(p, 'cloth')
+      await closePanels(p)
+      await p.keyboard.press('i')
+      await panel(p, 'inventory')
+      if (wrong) (await mixInBag(p, 'screwdriver', 'dry-cloth'), log.wrongs.push('the shop: screwdriver and cloth'))
+      await mixInBag(p, 'cotton-swab', 'dry-cloth')
+      await mixInBag(p, 'aa-battery-1', 'aa-battery-2')
+      await closePanels(p)
+      await useOn(p, 'a', 'radio')
+      await panel(p, 'inspect')
+      await p.click('[data-turn="back"]')
+      await spot(p, 'cover')
+      await spot(p, 'bay')
+      await panel(p, 'radio')
+      await p.click('[data-do="removeOld"]')
+      await p.click('[data-do="clean"]')
+      await p.click('[data-slot="slot1"] [data-do="insert"]')
+      await p.click('[data-slot="slot2"] [data-do="insert"]')
+      if (wrong) {
+        // a battery the wrong way round: no power, until it is turned
+        await p.click('[data-do="closeCover"]')
+        await p.click('[data-mode="front"]')
+        await p.click('[data-do="power"]')
+        assert.match(await p.locator('.nh-radio__say').innerText(), /방향/)
+        await p.click('[data-mode="bay"]')
+        await p.click('[data-do="openCover"]')
+        log.wrongs.push('the radio: a battery the wrong way round')
+      }
+      if ((await p.locator('[data-slot="slot2"]').getAttribute('data-dir')) !== 'L') await p.click('[data-slot="slot2"] [data-do="flip"]')
+      await p.click('[data-do="closeCover"]')
+      await p.click('[data-mode="antenna"]')
+      await p.click('[data-do="antenna"]')
+      await p.click('[data-mode="front"]')
+      await p.keyboard.press('p')
+      await p.waitForSelector('.nh-radio[data-playing="yes"]')
+      for (let k = 0; k < 7; k++) await p.keyboard.press(k < 2 ? 'Shift+ArrowLeft' : 'ArrowLeft')
+      await mode(p, 'dialogue', 10000)
+      await readTo(p, [wrong ? 'long' : 'listen'], { allow: ['listen'] })
+      assert.equal(await ev(p, 'event_radio_repair_2026'), 'repaired')
+      if (!wrong) {
+        await goTo(p, 'a', 'npc:owner')
+        await useAt(p, 'npc:owner')
+        await readTo(p, ['photo'])
+        log.parts.push('shop: the photo talk')
+      }
+      await goTo(p, 'a', 'npc:owner')
+      await useAt(p, 'npc:owner')
+      await readTo(p, ['ledger'])
+      await useOn(p, 'd', 'ledger')
+      await panel(p, 'inspect')
+      await p.click('[data-turn="receipts"]')
+      await p.click('[data-turn="page"]')
+      await spot(p, 'fix')
+      await panel(p, 'lock')
+      if (wrong) {
+        for (const k of '5500') await p.keyboard.press(`Digit${k}`)
+        await p.keyboard.press('Enter')
+        await p.waitForSelector('.nh-lock[data-state="wrong"]')
+        log.wrongs.push('the ledger: 5500')
+        await p.waitForTimeout(900)
+      }
+      for (const k of '6000') await p.keyboard.press(`Digit${k}`)
+      await p.keyboard.press('Enter')
+      await mode(p, 'dialogue', 8000)
+      await readTo(p)
+      assert.equal(await ev(p, 'event_store_ledger_2026'), 'completed')
+      await useOn(p, 'a', 'store-door')
+      await readTo(p)
+      await inScene(p, 'neighborhood')
+      await readTo(p)
+    })
+    // ---- the rest of the street, and EPISODE 04 기다리는 사람들 (the stop)
+    await part('stop', async () => {
+      if (!wrong) {
+        await useOn(p, 'd', 'sky')
+        await mode(p, 'gaze')
+        await p.waitForTimeout(2500)
+        await p.keyboard.press('e')
+        await mode(p, 'play')
+        await useOn(p, 'd', 'swing')
+        await p.waitForTimeout(400)
+        await closePanels(p)
+        await readTo(p)
+      }
+      await useOn(p, 'd', 'to-bus-stop')
+      await inScene(p, 'bus_stop')
+      await readTo(p)
+      if (wrong) {
+        // the wrong way: back to the street, then here again
+        await useOn(p, 'a', 'to-street')
+        await inScene(p, 'neighborhood')
+        await readTo(p)
+        await useOn(p, 'd', 'to-bus-stop')
+        await inScene(p, 'bus_stop')
+        await readTo(p)
+        log.wrongs.push('the stop: back to the street first')
+      }
+      if (!wrong) {
+        await p.keyboard.press('Tab')
+        await p.click('[data-app="messages"]')
+        await p.click('[data-thread="office"]')
+        await p.keyboard.press('Tab')
+      }
+      await useOn(p, 'd', 'route-map')
+      await panel(p, 'inspect')
+      await closePanels(p)
+      await useOn(p, 'd', 'wallet-spot')
+      if (wrong) {
+        await readTo(p, ['leave'])
+        log.refused.push('the wallet: left where it was')
+        await p.waitForTimeout(600)
+        await useAt(p, 'wallet-spot')
+        await readTo(p, ['pick'])
+      } else await readTo(p, ['pick'])
+      if (!wrong) {
+        await p.keyboard.press('i')
+        await panel(p, 'inventory')
+        await pickInBag(p, 'wallet')
+        await p.click('[data-do="look"]')
+        await panel(p, 'inspect')
+        for (const s of ['scratch', 'inside', 'cat']) await spot(p, s)
+        await closePanels(p)
+      }
+      await goTo(p, 'a', 'npc:commuter-man')
+      await useAt(p, 'npc:commuter-man')
+      // he has to say what it looks like before it is handed back
+      await readTo(p, ['describe'], { allow: ['return'] })
+      if (!(await saved(p)).progress.items?.wallet?.used) {
+        await goTo(p, 'a', 'npc:commuter-man')
+        await useAt(p, 'npc:commuter-man')
+        await readTo(p, ['return'])
+      }
+      assert.ok(!(await saved(p)).progress.items?.wallet || (await saved(p)).progress.items.wallet.used, 'the wallet went back')
+      await useOn(p, 'd', 'stop-bench')
+      if (wrong) (await readTo(p, ['stand']), log.refused.push('the bench: stood'))
+      else await readTo(p, ['sit', 'more', 'up'], { allow: ['up'] })
+      if (!wrong) (await useOn(p, 'd', 'stop-sky'), await mode(p, 'gaze'), await p.waitForTimeout(2500), await p.keyboard.press('e'), await mode(p, 'play'))
+      await useOn(p, wrong ? 'd' : 'a', 'stop-sign')
+      await readTo(p, ['wait'])
+      // a bus that is not the 23 may come first: not boarded
+      for (let i = 0; i < 10; i++) {
+        const s = await stopState(p)
+        if (s.bus?.state === 'STOPPED' && (await p.locator('.nh-prompt').count())) break
+        await p.waitForTimeout(1000)
+      }
+      await waitForBus(p, 23)
+      await useOn(p, 'a', 'bus-door')
+      if (wrong) {
+        await readTo(p, ['wait'])
+        log.refused.push('the 23: not yet (waited for the next one)')
+        await waitForBus(p, 23)
+        await goTo(p, 'a', 'bus-door').catch(() => goTo(p, 'd', 'bus-door'))
+        await useAt(p, 'bus-door')
+      }
+      await readTo(p, ['board'])
+      await inScene(p, 'city_bus')
+      await readTo(p)
+    })
+    await part('bus', async () => {
+      if (!wrong) {
+        await useOn(p, 'a', 'bus-window')
+        await mode(p, 'gaze')
+        await p.waitForTimeout(2500)
+        await p.keyboard.press('e')
+        await mode(p, 'play')
+      }
+      await useOn(p, 'a', 'bus-seat')
+      if (wrong) (await readTo(p, ['stand']), log.refused.push('the seat: stood'))
+      else {
+        await readTo(p, ['sit'])
+        for (let i = 0; i < 80 && !(await p.locator('[data-choice="yield"]').count()); i++) {
+          if (await p.locator('.nh-talk').count()) await p.keyboard.press('Space')
+          await p.waitForTimeout(300)
+        }
+        await readTo(p, ['yield'])
+      }
+      await useOn(p, 'd', 'route-board')
+      await panel(p, 'inspect')
+      await spot(p, 'skip')
+      await readTo(p, ['go'])
+      await useOn(p, 'a', 'bus-bell')
+      await readTo(p)
+      await p.waitForFunction((k) => JSON.parse(localStorage.getItem(k)).progress.objects['city-bus'].stage === 'arrived', KEY, { timeout: 30000 })
+      await readTo(p)
+      await useOn(p, 'a', 'back-door')
+      await inScene(p, 'industrial_district_stop')
+      await p.waitForTimeout(2500)
+      await readTo(p)
+      if (!wrong) for (const [k, id] of [['a', 'industrial-sign'], ['d', 'estate-sky'], ['d', 'estate-map']]) (await useOn(p, k, id), await p.waitForTimeout(300), await closePanels(p), await readTo(p))
+      await useOn(p, 'd', 'company-door')
+      await readTo(p)
+      await inScene(p, 'company_lobby')
+    })
+    // ---- EPISODE 05 오늘도 출근
+    await part('office', async () => {
+      await p.waitForTimeout(2600)
+      await readTo(p)
+      if (!wrong) for (const id of ['lobby-window', 'lobby-desk', 'lobby-board']) (await useOn(p, 'd', id), await p.waitForTimeout(300), await closePanels(p), await readTo(p))
+      if (wrong) {
+        // out again before the day: not yet
+        await useOn(p, 'a', 'lobby-door')
+        await readTo(p)
+        if ((await saved(p)).progress.scene !== 'company_lobby') throw new Error('let out before work')
+        log.wrongs.push('the lobby: out before work (not yet)')
+      }
+      await useOn(p, 'd', 'lobby-lift')
+      await readTo(p)
+      await inScene(p, 'company_office')
+      await readTo(p)
+      // 지훈 and his joke
+      await goTo(p, 'd', 'npc:jihoon')
+      await useAt(p, 'npc:jihoon')
+      await readTo(p, [wrong ? 'later' : 'why'])
+      if (wrong) log.refused.push('지훈: "later" (no joke)')
+      if (!wrong) for (const [k, id] of [['a', 'office-whiteboard'], ['a', 'office-water'], ['d', 'office-plant'], ['d', 'office-clock']]) (await useOn(p, k, id), await p.waitForTimeout(300), await closePanels(p), await readTo(p))
+      if (wrong) {
+        // the meeting room before anything is printed: not yet
+        await useOn(p, 'd', 'meeting-door')
+        await readTo(p)
+        if ((await saved(p)).progress.scene === 'company_meeting_room') await inScene(p, 'company_meeting_room')
+        if ((await saved(p)).progress.scene === 'company_meeting_room') (await readTo(p), await useOn(p, 'a', 'meeting-out'), await inScene(p, 'company_office'), await readTo(p))
+        log.wrongs.push('the meeting room before the report')
+        // the roof before lunch: locked
+        await useOn(p, 'a', 'roof-door')
+        await readTo(p)
+        assert.equal((await saved(p)).progress.scene, 'company_office')
+        log.wrongs.push('the roof before lunch (locked)')
+      }
+      await useOn(p, wrong ? 'd' : 'a', 'my-desk')
+      await readTo(p)
+      await panel(p, 'inspect')
+      await pcSpot(p, 'mail')
+      await p.click('[data-turn="desktop"]').catch(async () => p.locator('.nh-close button:has-text("바탕화면")').click())
+      await pcSpot(p, 'data')
+      await closePanels(p)
+      await readTo(p)
+      await goTo(p, 'd', 'npc:yuna')
+      await useAt(p, 'npc:yuna')
+      await readTo(p)
+      await useOn(p, 'a', 'my-desk')
+      await panel(p, 'inspect')
+      await pcSpot(p, 'data')
+      await pcSpot(p, 'raw')
+      await p.locator('.nh-close button:has-text("폴더로")').click()
+      await p.locator('.nh-close button:has-text("바탕화면")').click()
+      await pcSpot(p, 'report')
+      await p.locator('.nh-close button:has-text("바탕화면")').click()
+      if (wrong) {
+        // fixing before knowing why: not yet
+        await pcSpot(p, 'report')
+        log.wrongs.push('the report: fix before knowing why')
+        await p.locator('.nh-close button:has-text("바탕화면")').click().catch(() => {})
+      }
+      await pcSpot(p, 'compare')
+      await p.locator('.nh-close button:has-text("바탕화면")').click()
+      await pcSpot(p, 'history')
+      await closePanels(p)
+      await readTo(p)
+      if (!wrong) {
+        await goTo(p, 'd', 'npc:seojun')
+        await useAt(p, 'npc:seojun')
+        await readTo(p, ['okay'])
+      }
+      await p.keyboard.press('n')
+      await panel(p, 'notebook')
+      await linkNotes(p, 'report-table', 'data-raw')
+      if (wrong) {
+        await linkNotes(p, 'numbers-off', 'lead-mail')
+        assert.ok(!(await p.locator('.nh-board .is-ok').count()) || (await p.locator('.nh-board span').innerText()).startsWith('아직은'), 'a wrong pair was taken')
+        log.wrongs.push('the notebook: numbers and the mail (no)')
+      }
+      await linkNotes(p, 'numbers-off', wrong ? 'history-blank-row' : 'seojun-said')
+      await closePanels(p)
+      await readTo(p)
+      await useOn(p, wrong ? 'a' : 'a', 'my-desk').catch(async () => useOn(p, 'd', 'my-desk'))
+      await panel(p, 'inspect')
+      await pcSpot(p, 'report')
+      await pcSpot(p, 'fix')
+      await pcSpot(p, 'print')
+      await closePanels(p)
+      await readTo(p)
+      await useOn(p, 'd', 'printer')
+      await panel(p, 'inspect')
+      if (wrong) {
+        // opened and shut again with the paper still caught: still jammed
+        await pcSpot(p, 'cover')
+        await pcSpot(p, 'close')
+        await readTo(p)
+        assert.notEqual(await ev(p, 'event_office_printer_2026'), 'fixed')
+        log.wrongs.push('the printer: shut with the paper still in')
+        if (!(await p.locator('.nh-stage').getAttribute('data-panel'))) await useOn(p, 'd', 'printer')
+      }
+      await pcSpot(p, 'cover')
+      await pcSpot(p, 'paper')
+      await pcSpot(p, 'close')
+      await readTo(p)
+      assert.equal(await ev(p, 'event_office_printer_2026'), 'fixed')
+      await useOn(p, 'd', 'meeting-door')
+      await inScene(p, 'company_meeting_room')
+      await readTo(p, [wrong ? 'row' : 'shift', wrong ? 'desk' : 'stew'])
+      await inScene(p, 'company_office')
+      await readTo(p)
+      if (!wrong) {
+        await useOn(p, 'a', 'break-door')
+        await inScene(p, 'company_break_room')
+        await readTo(p)
+        for (const id of ['break-board', 'break-window', 'break-fridge', 'break-vending']) (await useOn(p, 'd', id), await p.waitForTimeout(300), await closePanels(p), await readTo(p))
+        await goTo(p, 'a', 'npc:yuna')
+        await useAt(p, 'npc:yuna')
+        await readTo(p, ['make'])
+        await useOn(p, 'a', 'break-out')
+        await inScene(p, 'company_office')
+        await readTo(p)
+        await useOn(p, 'a', 'roof-door')
+        await inScene(p, 'company_rooftop')
+        await readTo(p)
+        for (const id of ['roof-unit', 'roof-rail', 'roof-chair', 'roof-pots']) (await useOn(p, 'd', id), await p.waitForTimeout(300), await closePanels(p), await readTo(p))
+        await useOn(p, 'a', 'roof-out')
+        await inScene(p, 'company_office')
+        await readTo(p)
+      } else {
+        await useOn(p, 'a', 'break-door')
+        await inScene(p, 'company_break_room')
+        await readTo(p)
+        await goTo(p, 'd', 'npc:yuna')
+        await useAt(p, 'npc:yuna')
+        await readTo(p, ['no'])
+        log.refused.push('유나: no coffee')
+        await useOn(p, 'a', 'break-out')
+        await inScene(p, 'company_office')
+        await readTo(p)
+      }
+      await useOn(p, 'd', 'my-desk')
+      await panel(p, 'inspect')
+      for (const id of ['minutes', 'final', 'retest']) await pcSpot(p, id)
+      await closePanels(p)
+      await readTo(p)
+      for (let i = 0; i < 20 && !(await flagOf(p, 'office:done')); i++) await p.waitForTimeout(500)
+      assert.ok(await flagOf(p, 'office:done'), 'the working day ended')
+      await useOn(p, 'a', 'office-lift')
+      await readTo(p)
+      await inScene(p, 'company_lobby')
+      await useOn(p, 'a', 'lobby-door')
+      await readTo(p)
+      await inScene(p, 'industrial_district_stop')
+    })
+    // ---- EPISODE 06 그냥 예뻐서
+    await part('evening', async () => {
+      // the title (already gone if this part was started from a kept save after a pause)
+      if (await p.locator('.nh-caption h2').count()) assert.equal(await p.locator('.nh-caption h2').innerText(), '그냥 예뻐서')
+      assert.ok(await flagOf(p, 'evening:start'))
+      await readTo(p)
+      await p.keyboard.press('Tab')
+      await p.click('[data-app="messages"]')
+      await p.click('[data-thread="minseok-evening"]')
+      if (wrong) log.refused.push('his message: not answered')
+      else await p.click('[data-reply="meet"]')
+      await p.keyboard.press('Tab')
+      await useOn(p, 'd', 'to-shops')
+      await readTo(p)
+      await inScene(p, 'evening_shopping_street')
+      await readTo(p)
+      if (!wrong) for (const id of ['restaurant', 'old-stationery']) (await useOn(p, 'd', id), await p.waitForTimeout(300), await closePanels(p), await readTo(p))
+      await goTo(p, 'd', 'npc:friend_minseok')
+      await useAt(p, 'npc:friend_minseok')
+      await readTo(p, [wrong ? 'walk' : 'together', 'fishcake', 'together'], { allow: ['together'] })
+      // the old photo comes with him
+      await p.keyboard.down('d')
+      await p.waitForSelector('.nh-stage[data-mode="dialogue"]', { timeout: 20000 }).catch(() => {})
+      await p.keyboard.up('d')
+      await readTo(p)
+      await p.keyboard.press('i')
+      await panel(p, 'inventory')
+      await pickInBag(p, 'old-photo')
+      await p.click('[data-do="look"]')
+      await panel(p, 'inspect')
+      await spot(p, 'tank')
+      await spot(p, 'compare')
+      await panel(p, 'photo-compare')
+      await p.click('[data-photo-spot="tank"]')
+      if (await p.locator('[data-compare-hint]').count()) await p.click('[data-compare-hint]')
+      await closePanels(p)
+      await readTo(p)
+      if (!(await flagOf(p, 'minseok:with'))) throw new Error('he is not along')
+      // the wrong road (both paths take it: C on purpose first, A to see it)
+      await useOn(p, 'a', 'alley-in').catch(async () => useOn(p, 'd', 'alley-in'))
+      await inScene(p, 'back_alley_lot')
+      await p.keyboard.down('d')
+      await p.waitForSelector('.nh-stage[data-mode="dialogue"]', { timeout: 15000 }).catch(() => {})
+      await p.keyboard.up('d')
+      await readTo(p)
+      if (wrong) log.wrongs.push('the evening: the wrong road (the lot)')
+      await useOn(p, 'a', 'to-shops')
+      await inScene(p, 'evening_shopping_street')
+      await readTo(p)
+      await useOn(p, 'd', 'to-crossing')
+      await inScene(p, 'railway_crossing')
+      await readTo(p)
+      if (!wrong) (await useOn(p, 'd', 'florist'), await panel(p, 'inspect'), await spot(p, 'old-letters'), await closePanels(p), await readTo(p))
+      await goTo(p, 'd', 'crossing-sign')
+      await readTo(p)
+      await useOn(p, 'd', 'crossing')
+      // the train passes between two halves of the talk: read on until the river
+      const picks = ['river']
+      for (let i = 0; i < 120 && (await saved(p)).progress.scene !== 'riverside_walk'; i++) {
+        if ((await p.locator('.nh-talk').count()) || (await nowMode(p)) !== 'play') await readTo(p, picks)
+        else if (await p.locator('.nh-prompt[data-target="crossing"]').count()) (await p.keyboard.press('e'), await p.waitForTimeout(400))
+        else await p.waitForTimeout(250)
+      }
+      await inScene(p, 'riverside_walk', 30000)
+      await readTo(p)
+      if (!wrong) (await useOn(p, 'd', 'water-look'), await p.waitForTimeout(300), await closePanels(p), await readTo(p))
+      await useOn(p, 'd', 'to-hill')
+      await readTo(p)
+      await inScene(p, 'sunset_hill', 30000)
+    })
+    await part('hill', async () => {
+      await readTo(p)
+      await goTo(p, (await saved(p)).progress.player.x > 560 ? 'a' : 'd', 'hill-view')
+      // "그냥 예뻐서": standing here a little, the moment comes and the view with it
+      for (let i = 0; i < 80 && (await nowMode(p)) !== 'scenic'; i++) {
+        const m = await nowMode(p)
+        if (m === 'dialogue') await readTo(p, [], { allow: ['stay'] }).catch(() => {})
+        else if (m === 'play' && i > 30 && (await p.locator('.nh-prompt[data-target="hill-view"]').count())) await p.keyboard.press('e')
+        await p.waitForTimeout(250)
+      }
+      await mode(p, 'scenic', 5000)
+      await p.waitForSelector('.nh-scenic[data-ready="yes"]', { timeout: 10000 })
+      if (!wrong) {
+        await p.click('[data-scenic="photo"]')
+        await p.waitForTimeout(800)
+      }
+      await p.keyboard.press('Escape')
+      await readTo(p, wrong ? ['stay', 'go'] : ['go'], { allow: ['go'] })
+      if (wrong) log.refused.push('the hill: "a little longer" first')
+      for (let i = 0; i < 40 && (await saved(p)).progress.scene === 'sunset_hill'; i++) {
+        if ((await nowMode(p)) === 'play' && (await p.locator('.nh-prompt[data-target="hill-view"]').count())) await p.keyboard.press('e')
+        await readTo(p, ['go'], { allow: ['go', 'stay'] }).catch(() => {})
+        await p.waitForTimeout(400)
+      }
+      await inScene(p, 'evening_shopping_street', 30000)
+      await talkTill(p, '[data-choice="contact"]') // the goodbye comes a moment after
+      await readTo(p, [wrong ? 'careful' : 'contact'])
+      await useOn(p, 'a', 'go-home')
+      if (wrong) {
+        await readTo(p, ['stay'])
+        log.refused.push('going home: "not yet" first')
+        await useAt(p, 'go-home')
+      }
+      await readTo(p, ['home'])
+      await panel(p, 'notice')
+    })
+    const end = (await saved(p)).progress
+    log.memories = Object.keys(end.memories).length
+    log.memoryIds = Object.keys(end.memories)
+    log.photos = await p.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('nodnaba:nothing-happened:photos:v1') || '{}')).length)
+    for (const f of ['office:done', 'office:left', 'evening:start', 'home:done']) assert.ok(end.flags[f], f)
+    assert.ok(!end.flags['office:missed'], 'a played office day is not "missed"')
+    // the other games' saves were never touched
+    for (const [k, v] of Object.entries(OTHERS)) assert.equal(await p.evaluate((a) => localStorage.getItem(a), k), v)
+    await shot(p, `P-${name}-end`)
+    return log
+  } catch (e) {
+    await shot(p, `P-${name}-failed`).catch(() => {})
+    log.errors.push(String(e.message).slice(0, 300))
+    log.at = (await saved(p).catch(() => null))?.progress?.scene
+    throw e
+  } finally {
+    await p.context().close()
+  }
+}
+await test('the whole story, path A: a new story to the end of EPISODE 06, everything that can be taken, by keyboard and mouse', async () => {
+  const log = await pathPlay('A', false)
+  console.log(`       path A: ${log.parts.length} parts, ${log.memories} memories, ${log.photos} photos`)
+  // every office memory, and none twice (memories are keyed: a count of ids is the count of memories)
+  for (const m of ['memory_bad_joke', 'memory_numbers_off', 'memory_broken_again', 'memory_two_coffees', 'memory_what_to_eat', 'memory_rooftop_break', 'memory_good_work']) assert.ok(log.memoryIds.includes(m), m)
+})
+await test('the whole story, path C: wrong answers, no for an answer, the wrong way first; on again each time', async () => {
+  const log = await pathPlay('C', true)
+  console.log(`       path C: ${log.wrongs.length} wrong turns, ${log.refused.length} refusals, ${log.memories} memories`)
+  for (const m of ['memory_two_coffees', 'memory_rooftop_break', 'memory_bad_joke']) assert.ok(!log.memoryIds.includes(m), `${m} given without being lived`)
+  for (const m of ['memory_numbers_off', 'memory_good_work']) assert.ok(log.memoryIds.includes(m), m)
+})
+// ---- an old DEV 0.0.7 evening save (the office never played) plays the missed day in the browser
+async function officeDayShort(p, refreshAt) {
+  const refresh = async (where) => {
+    if (refreshAt !== where) return
+    await p.waitForTimeout(5600) // the autosave
+    await p.reload()
+    await mode(p, 'title')
+    await settled(p)
+    await p.click('text=이어하기')
+    await p.waitForSelector('.nh-stage:is([data-mode="play"], [data-mode="dialogue"])', { timeout: 20000 })
+    await settled(p)
+    assert.equal((await saved(p)).progress.scene, where, `refreshed in ${where}`)
+    assert.ok(await flagOf(p, 'office:replay'), 'still replaying after a refresh')
+  }
+  await p.waitForTimeout(2600)
+  await readTo(p)
+  await refresh('company_lobby')
+  await useOn(p, 'd', 'lobby-lift')
+  await readTo(p)
+  await inScene(p, 'company_office')
+  await readTo(p)
+  await refresh('company_office')
+  await useOn(p, 'd', 'my-desk')
+  await readTo(p)
+  await panel(p, 'inspect')
+  await pcSpot(p, 'mail')
+  await p.click('[data-turn="desktop"]').catch(async () => p.locator('.nh-close button:has-text("바탕화면")').click())
+  await pcSpot(p, 'data')
+  await closePanels(p)
+  await readTo(p)
+  await goTo(p, 'd', 'npc:yuna')
+  await useAt(p, 'npc:yuna')
+  await readTo(p)
+  await useOn(p, 'a', 'my-desk')
+  await panel(p, 'inspect')
+  await pcSpot(p, 'data')
+  await pcSpot(p, 'raw')
+  await p.locator('.nh-close button:has-text("폴더로")').click()
+  await p.locator('.nh-close button:has-text("바탕화면")').click()
+  await pcSpot(p, 'report')
+  await p.locator('.nh-close button:has-text("바탕화면")').click()
+  await pcSpot(p, 'history')
+  await closePanels(p)
+  await readTo(p)
+  await p.keyboard.press('n')
+  await panel(p, 'notebook')
+  await linkNotes(p, 'report-table', 'data-raw')
+  await linkNotes(p, 'numbers-off', 'history-blank-row')
+  await closePanels(p)
+  await readTo(p)
+  await useOn(p, 'a', 'my-desk')
+  await panel(p, 'inspect')
+  for (const s of ['report', 'fix', 'print']) await pcSpot(p, s)
+  await closePanels(p)
+  await readTo(p)
+  await useOn(p, 'd', 'printer')
+  await panel(p, 'inspect')
+  for (const s of ['cover', 'paper', 'close']) await pcSpot(p, s)
+  await readTo(p)
+  await useOn(p, 'd', 'meeting-door')
+  await inScene(p, 'company_meeting_room')
+  await readTo(p, ['shift', 'cafeteria'])
+  await inScene(p, 'company_office')
+  await readTo(p)
+  await useOn(p, 'a', 'my-desk')
+  await panel(p, 'inspect')
+  for (const s of ['minutes', 'final', 'retest']) await pcSpot(p, s)
+  await closePanels(p)
+  await readTo(p)
+  for (let i = 0; i < 20 && !(await flagOf(p, 'office:done')); i++) await p.waitForTimeout(500)
+  await useOn(p, 'a', 'office-lift')
+  await readTo(p)
+  await inScene(p, 'company_lobby')
+  await useOn(p, 'a', 'lobby-door')
+  await readTo(p)
+}
+await test('the missed office day, from an old DEV 0.0.7 evening save: backup first, a refresh in the lobby and the office, back to the evening as it was', async () => {
+  const p = await open({ width: 1920, height: 1080 })
+  try {
+    const old = along('industrial_district_stop', 900, {
+      flags: { 'hill:arrived': true, 'hill:done': true, 'minseok:with': false, 'farewell:done': true },
+      events: { event_just_beautiful_2026: { state: 'watched', history: [] } },
+      objects: { companion: { with: false, barks: {}, chat: 0 }, photos: { list: [{ id: 'photo-1', place: 'sunset_hill', era: '2026', phase: 'pink', minutes: 1100, image: true }], taken: 1 } },
+    })
+    for (const f of Object.keys(old.flags)) if (f.startsWith('office:')) delete old.flags[f]
+    old.time = { minutes: 1110, light: 0 }
+    old.memories = { memory_just_beautiful: '18:20', memory_warm_fishcake_soup: '17:58' }
+    const PHOTOS = 'nodnaba:nothing-happened:photos:v1'
+    const photos = JSON.stringify({ 'photo-1': 'data:image/png;base64,iVBORw0KGgo=' })
+    await p.goto(SITE)
+    await p.evaluate(([k, v, pk, pv, o]) => {
+      localStorage.setItem(k, JSON.stringify({ version: 3, progress: v }))
+      localStorage.setItem(pk, pv)
+      localStorage.setItem(`${k}:backup-office-replay`, '{"an":"older backup"}') // one already there: never overwritten
+      for (const [a, b] of Object.entries(o)) localStorage.setItem(a, b)
+    }, [KEY, old, PHOTOS, photos, OTHERS])
+    await p.goto(`${SITE}${GAME}`)
+    await mode(p, 'title')
+    await settled(p)
+    await p.click('text=이어하기')
+    await p.waitForSelector('.nh-stage:is([data-mode="play"], [data-mode="dialogue"])', { timeout: 20000 })
+    await settled(p)
+    await readTo(p)
+    const before = (await saved(p)).progress
+    assert.equal(before.scene, 'industrial_district_stop', 'not taken to the office')
+    assert.ok(before.flags['office:missed'], 'the missed day is marked')
+    for (const m of ['memory_bad_joke', 'memory_good_work', 'memory_numbers_off']) assert.ok(!before.memories[m], `${m} given for nothing`)
+    // the day, played: chosen at the company door
+    await useOn(p, 'd', 'company-door')
+    await talkTill(p, '[data-choice="go"]')
+    await p.click('[data-choice="go"]')
+    await inScene(p, 'company_lobby', 30000)
+    const store = await p.evaluate((k) => Object.fromEntries(Object.keys(localStorage).filter((x) => x.startsWith(k)).map((x) => [x, localStorage.getItem(x)])), KEY)
+    assert.equal(store[`${KEY}:backup-office-replay`], '{"an":"older backup"}', 'the older backup was overwritten')
+    const copy = JSON.parse(store[`${KEY}:backup-office-replay-2`])
+    assert.equal(copy.progress.scene, 'industrial_district_stop')
+    assert.equal(copy.progress.time.minutes, 1110)
+    assert.equal((await saved(p)).progress.time.minutes, 532)
+    await officeDayShort(p, 'company_lobby')
+    await inScene(p, 'industrial_district_stop', 30000)
+    await readTo(p)
+    const after = (await saved(p)).progress
+    assert.equal(after.time.minutes, 1110, 'back at the evening hour')
+    assert.ok(!after.flags['office:missed'] && !after.flags['office:replay'])
+    for (const f of ['evening:start', 'minseok:met', 'hill:arrived', 'hill:done']) assert.ok(after.flags[f], `${f} kept`)
+    assert.ok(after.memories.memory_just_beautiful, 'the evening memory kept')
+    for (const m of ['memory_numbers_off', 'memory_good_work', 'memory_what_to_eat']) assert.ok(after.memories[m], m)
+    assert.equal(await p.evaluate((k) => localStorage.getItem(k), PHOTOS), photos, 'the photo picture kept')
+    assert.deepEqual(after.objects.photos.list.map((x) => x.id), ['photo-1'], 'the photo record kept')
+    // a second time at the door: an ordinary evening line, no replay, no new backup
+    await useOn(p, 'd', 'company-door')
+    await readTo(p)
+    assert.equal((await saved(p)).progress.scene, 'industrial_district_stop')
+    const keys = await p.evaluate((k) => Object.keys(localStorage).filter((x) => x.startsWith(`${k}:backup-office-replay`)).sort(), KEY)
+    assert.deepEqual(keys, [`${KEY}:backup-office-replay`, `${KEY}:backup-office-replay-2`])
+    // and a second run with a refresh in the office itself, from the backup it left
+    // (out of the game first: leaving it saves, and would write over the restored save)
+    await p.goto(SITE)
+    await p.waitForSelector('.header')
+    await p.evaluate(([k, v]) => localStorage.setItem(k, v), [KEY, store[`${KEY}:backup-office-replay-2`]])
+    await p.goto(`${SITE}${GAME}`)
+    await mode(p, 'title')
+    await settled(p)
+    await p.click('text=이어하기')
+    await p.waitForSelector('.nh-stage:is([data-mode="play"], [data-mode="dialogue"])', { timeout: 20000 })
+    await settled(p)
+    await readTo(p)
+    await useOn(p, 'd', 'company-door')
+    await talkTill(p, '[data-choice="go"]')
+    await p.click('[data-choice="go"]')
+    await inScene(p, 'company_lobby', 30000)
+    await officeDayShort(p, 'company_office')
+    await inScene(p, 'industrial_district_stop', 30000)
+    const again = (await saved(p)).progress
+    assert.equal(again.time.minutes, 1110)
+    const ids = Object.keys(again.memories)
+    assert.equal(ids.length, new Set(ids).size)
+    for (const [k, v] of Object.entries(OTHERS)) assert.equal(await p.evaluate((a) => localStorage.getItem(a), k), v)
+    pathLog.replay = { backups: keys, memoriesBefore: Object.keys(before.memories).length, memoriesAfter: Object.keys(after.memories).length, photosKept: true }
+    await shot(p, 'P-replay-back')
+  } finally {
+    await p.context().close()
+  }
+})
 await test('a DEV 0.0.1 save in the browser goes on; a new story clears this game only', async () => {
   const p = await open({ width: 1280, height: 720 })
   await p.goto(SITE)
@@ -1938,7 +2911,7 @@ await browser.close()
 if (!REMOTE) server.close()
 console.log(`\n${passed} passed, ${failed.length} failed`)
 if (shots) {
-  const report = { site: SITE, when: new Date().toISOString(), total: passed + failed.length, passed, failed, consoleProblems: [...new Set(problems)], performance: perf, screenshots: taken, note: 'performance is from headless Chromium without a GPU (software rendering): a floor, not a real device' }
+  const report = { site: SITE, when: new Date().toISOString(), total: passed + failed.length, passed, failed, consoleProblems: [...new Set(problems)], performance: perf, paths: pathLog, screenshots: taken, note: 'performance is from headless Chromium without a GPU (software rendering): a floor, not a real device' }
   writeFileSync(join(shots, 'report.json'), JSON.stringify(report, null, 2))
 }
 process.exit(failed.length ? 1 : 0)
