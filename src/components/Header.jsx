@@ -120,6 +120,14 @@ export default function Header({ page = 'main' }) {
                     </span>
                   </a>
                 ))}
+                <a href={GAMES.warehouse.href} tabIndex={open && gameOpen ? 0 : -1} onClick={() => setOpen(false)}>
+                  <span className="menu__n mono">└</span>
+                  <span className="menu__colony">
+                    <span className="glitch" data-text={GAMES.warehouse.title}>{GAMES.warehouse.title}</span>
+                    <span className="menu__demo"><span className="glitch" data-text="(DEMO)">(DEMO)</span></span>
+                    <span className="menu__platform mono">{GAMES.warehouse.platform}</span>
+                  </span>
+                </a>
                 <a href={GAMES.mordy.href} tabIndex={open && gameOpen ? 0 : -1} onClick={() => setOpen(false)}>
                   <span className="menu__n mono">└</span>
                   <span className="menu__colony">

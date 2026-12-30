@@ -4,6 +4,8 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
+    "test:warehouse": "node scripts/warehouse-stamp.mjs --check && node scripts/warehouse-test.mjs",
+    "test:warehouse:e2e": "node scripts/warehouse-e2e.mjs",
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
@@ -17,7 +19,10 @@
     "test:nothing:stress": "node scripts/nothing-happened-stress.mjs",
     "test:nothing:public": "node scripts/nothing-happened-public.mjs",
     "test:nothing:all": "node scripts/nothing-happened-check.mjs",
-    "typecheck:mordy": "tsc -p games/mordy/tsconfig.json"
+    "typecheck:mordy": "tsc -p games/mordy/tsconfig.json",
+    "typecheck:hojo": "tsc -p games/san-gun-hojo/tsconfig.json",
+    "test:hojo": "node scripts/san-gun-hojo-test.mjs",
+    "test:hojo:e2e": "node scripts/san-gun-hojo-e2e.mjs"
   },
   "dependencies": {
     "@fontsource/jua": "5.2.5",

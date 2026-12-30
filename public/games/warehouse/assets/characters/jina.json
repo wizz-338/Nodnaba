@@ -1,0 +1,47 @@
+{
+ "cell": [
+  128,
+  192
+ ],
+ "anchor": [
+  64,
+  184
+ ],
+ "rows": {
+  "front": 0,
+  "back": 1,
+  "side": 2,
+  "carryFront": 3,
+  "carryBack": 4,
+  "carrySide": 5,
+  "hair": 7
+ },
+ "parts": {
+  "glovesFront": [
+   6,
+   0
+  ],
+  "gloveSide": [
+   6,
+   1
+  ],
+  "gloveFar": [
+   6,
+   2
+  ],
+  "blinkFront": [
+   6,
+   3
+  ],
+  "blinkSide": [
+   6,
+   4
+  ]
+ },
+ "belt": [
+  121,
+  119,
+  118
+ ],
+ "scale": 0.75
+}

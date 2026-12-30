@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"
+    />
+    <meta name="theme-color" content="#0b131e" />
+    <meta name="robots" content="noindex,nofollow" />
+    <title>무화비즘 · 산군 호조 | NODNABA</title>
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <main id="game">
+      <canvas id="cv" aria-label="왕궁 회랑"></canvas>
+      <header>
+        <small id="chapter"></small><strong id="goal"></strong>
+        <div id="hp"></div>
+      </header>
+      <button id="pauseBtn" aria-label="일시정지">Ⅱ</button>
+      <section id="pad">
+        <div id="base">‹　　›</div>
+        <div id="stick"><i id="knob"></i></div>
+        <button class="pad" id="b-strike">타격</button><button class="pad" id="b-parry">반격</button>
+      </section>
+      <aside id="chain"></aside><div id="hint"></div>
+      <button id="say" aria-live="polite"><b></b><span></span><i></i></button>
+      <section id="start" class="panel">
+        <button id="wide">가로 전체화면</button>
+        <small>무 화 비 즘　 /　 제 일 장</small>
+        <h1>산군 호조</h1>
+        <p>왕궁 정변의 밤. 왕에게 가는 길을 열어라.</p>
+        <div class="buttons">
+          <button id="go" disabled>불러오는 중</button><button id="quick" disabled>전투부터</button>
+        </div>
+      </section>
+      <section id="pause" class="panel" hidden>
+        <h2>일시정지</h2>
+        <div class="buttons">
+          <button id="resume">계속</button><button id="retry">장면 다시</button
+          ><button id="sound">소리 끄기</button><button class="home">첫 화면</button>
+        </div>
+      </section>
+      <section id="end" class="panel" hidden>
+        <small>무 화 비 즘　 /　 산 군 호 조</small>
+        <h2></h2>
+        <p></p>
+        <div class="buttons">
+          <button id="again">다시 도전</button><button class="home">첫 화면</button
+          ><a href="../../">나가기</a>
+        </div>
+      </section>
+    </main>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>
