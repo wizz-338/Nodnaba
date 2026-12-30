@@ -4,6 +4,8 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
+    "test:warehouse": "node scripts/warehouse-stamp.mjs --check && node scripts/warehouse-test.mjs",
+    "test:warehouse:e2e": "node scripts/warehouse-e2e.mjs",
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
