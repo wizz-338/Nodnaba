@@ -675,6 +675,15 @@ await test('a phone held sideways: touch to walk, nothing sticks, the photos by 
 const SHOP_FLAGS = { 'street:intro': true, 'street:been': true, 'episode1:title': true, openedPhone: true }
 const shopProgress = (extra = {}) => ({ scene: 'neighborhood', era: '2026', player: { x: 1224, facing: -1 }, stage: 'free', flags: SHOP_FLAGS, time: { minutes: 430, light: 20 }, puzzles: { 'going-out': 'x' }, items: { 'door-key': { at: '', when: '', used: true } }, ...extra })
 // E on a thing; Q first if someone else is in reach of the same spot
+// (to someone who may have walked off between reaching them and pressing E: after them again;
+// they must still be spoken to, so a third miss fails as before)
+async function meetNpc(p, key, id) {
+  for (let i = 0; ; i++) {
+    await goTo(p, key, id)
+    if (await p.locator(`.nh-prompt[data-target="${id}"]`).count()) return useAt(p, id)
+    if (i >= 2) return useAt(p, id)
+  }
+}
 async function useAt(p, id) {
   await p.waitForSelector('.nh-prompt', { timeout: 15000 })
   for (let i = 0; i < 5 && (await p.locator('.nh-prompt').getAttribute('data-target')) !== id; i++) (await p.keyboard.press('q'), await p.waitForTimeout(120))
@@ -711,7 +720,10 @@ async function stepTo(p, key, id, steps = 140) {
 // another one in reach of the same spot: Q until it is this one
 async function reachable(p, id) {
   for (let i = 0; i < 4; i++) {
-    if ((await p.locator('.nh-prompt').getAttribute('data-target')) === id) return true
+    // (a line said in passing can take the prompt away mid-check: then it is not in reach yet)
+    const at = await p.locator('.nh-prompt').getAttribute('data-target', { timeout: 1500 }).catch(() => null)
+    if (at === null) return false
+    if (at === id) return true
     await p.keyboard.press('q')
     await p.waitForTimeout(100)
   }
@@ -2420,8 +2432,7 @@ async function pathPlay(name, wrong) {
       await readTo(p)
       if (!wrong) for (const id of ['mailbox', 'alley', 'pole-notice', 'laundry-sign']) (await useOn(p, 'd', id), await p.waitForTimeout(300), await closePanels(p), await readTo(p))
       for (let i = 0; i < 4; i++) {
-        await goTo(p, 'd', 'npc:grandma')
-        await useAt(p, 'npc:grandma')
+        await meetNpc(p, 'd', 'npc:grandma')
         await mode(p, 'dialogue')
         await p.waitForTimeout(700)
         if ((await p.locator('.nh-talk__who').innerText()) === '할머니') break
@@ -2433,8 +2444,7 @@ async function pathPlay(name, wrong) {
         await p.keyboard.down('d')
         await p.waitForTimeout(500)
         await p.keyboard.up('d')
-        await goTo(p, 'a', 'npc:grandma')
-        await useAt(p, 'npc:grandma')
+        await meetNpc(p, 'a', 'npc:grandma')
         await talkTill(p, '[data-choice="help"]')
         await p.click('[data-choice="help"]')
       } else {
@@ -2528,13 +2538,11 @@ async function pathPlay(name, wrong) {
       await readTo(p, [wrong ? 'long' : 'listen'], { allow: ['listen'] })
       assert.equal(await ev(p, 'event_radio_repair_2026'), 'repaired')
       if (!wrong) {
-        await goTo(p, 'a', 'npc:owner')
-        await useAt(p, 'npc:owner')
+        await meetNpc(p, 'a', 'npc:owner')
         await readTo(p, ['photo'])
         log.parts.push('shop: the photo talk')
       }
-      await goTo(p, 'a', 'npc:owner')
-      await useAt(p, 'npc:owner')
+      await meetNpc(p, 'a', 'npc:owner')
       await readTo(p, ['ledger'])
       await useOn(p, 'd', 'ledger')
       await panel(p, 'inspect')
@@ -2611,13 +2619,11 @@ async function pathPlay(name, wrong) {
         for (const s of ['scratch', 'inside', 'cat']) await spot(p, s)
         await closePanels(p)
       }
-      await goTo(p, 'a', 'npc:commuter-man')
-      await useAt(p, 'npc:commuter-man')
+      await meetNpc(p, 'a', 'npc:commuter-man')
       // he has to say what it looks like before it is handed back
       await readTo(p, ['describe'], { allow: ['return'] })
       if (!(await saved(p)).progress.items?.wallet?.used) {
-        await goTo(p, 'a', 'npc:commuter-man')
-        await useAt(p, 'npc:commuter-man')
+        await meetNpc(p, 'a', 'npc:commuter-man')
         await readTo(p, ['return'])
       }
       assert.ok(!(await saved(p)).progress.items?.wallet || (await saved(p)).progress.items.wallet.used, 'the wallet went back')
@@ -2698,8 +2704,7 @@ async function pathPlay(name, wrong) {
       await inScene(p, 'company_office')
       await readTo(p)
       // 지훈 and his joke
-      await goTo(p, 'd', 'npc:jihoon')
-      await useAt(p, 'npc:jihoon')
+      await meetNpc(p, 'd', 'npc:jihoon')
       await readTo(p, [wrong ? 'later' : 'why'])
       if (wrong) log.refused.push('지훈: "later" (no joke)')
       if (!wrong) for (const [k, id] of [['a', 'office-whiteboard'], ['a', 'office-water'], ['d', 'office-plant'], ['d', 'office-clock']]) (await useOn(p, k, id), await p.waitForTimeout(300), await closePanels(p), await readTo(p))
@@ -2724,8 +2729,7 @@ async function pathPlay(name, wrong) {
       await pcSpot(p, 'data')
       await closePanels(p)
       await readTo(p)
-      await goTo(p, 'd', 'npc:yuna')
-      await useAt(p, 'npc:yuna')
+      await meetNpc(p, 'd', 'npc:yuna')
       await readTo(p)
       await useOn(p, 'a', 'my-desk')
       await panel(p, 'inspect')
@@ -2747,8 +2751,7 @@ async function pathPlay(name, wrong) {
       await closePanels(p)
       await readTo(p)
       if (!wrong) {
-        await goTo(p, 'd', 'npc:seojun')
-        await useAt(p, 'npc:seojun')
+        await meetNpc(p, 'd', 'npc:seojun')
         await readTo(p, ['okay'])
       }
       await p.keyboard.press('n')
@@ -2795,8 +2798,7 @@ async function pathPlay(name, wrong) {
         await inScene(p, 'company_break_room')
         await readTo(p)
         for (const id of ['break-board', 'break-window', 'break-fridge', 'break-vending']) (await useOn(p, 'd', id), await p.waitForTimeout(300), await closePanels(p), await readTo(p))
-        await goTo(p, 'a', 'npc:yuna')
-        await useAt(p, 'npc:yuna')
+        await meetNpc(p, 'a', 'npc:yuna')
         await readTo(p, ['make'])
         await useOn(p, 'a', 'break-out')
         await inScene(p, 'company_office')
@@ -2812,8 +2814,7 @@ async function pathPlay(name, wrong) {
         await useOn(p, 'a', 'break-door')
         await inScene(p, 'company_break_room')
         await readTo(p)
-        await goTo(p, 'd', 'npc:yuna')
-        await useAt(p, 'npc:yuna')
+        await meetNpc(p, 'd', 'npc:yuna')
         await readTo(p, ['no'])
         log.refused.push('유나: no coffee')
         await useOn(p, 'a', 'break-out')
@@ -2851,8 +2852,7 @@ async function pathPlay(name, wrong) {
       await inScene(p, 'evening_shopping_street')
       await readTo(p)
       if (!wrong) for (const id of ['restaurant', 'old-stationery']) (await useOn(p, 'd', id), await p.waitForTimeout(300), await closePanels(p), await readTo(p))
-      await goTo(p, 'd', 'npc:friend_minseok')
-      await useAt(p, 'npc:friend_minseok')
+      await meetNpc(p, 'd', 'npc:friend_minseok')
       await readTo(p, [wrong ? 'walk' : 'together', 'fishcake', 'together'], { allow: ['together'] })
       // the old photo comes with him
       await p.keyboard.down('d')
@@ -3092,8 +3092,7 @@ async function officeDayShort(p, refreshAt) {
   await pcSpot(p, 'data')
   await closePanels(p)
   await readTo(p)
-  await goTo(p, 'd', 'npc:yuna')
-  await useAt(p, 'npc:yuna')
+  await meetNpc(p, 'd', 'npc:yuna')
   await readTo(p)
   await useOn(p, 'a', 'my-desk')
   await panel(p, 'inspect')

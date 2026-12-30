@@ -28,6 +28,14 @@ DEV 0.0.9 and CHAPTER 02 are not part of 0.0.8. Two lists, kept apart on purpose
 9. **The night view's composition** (window and ending): the town lights sit low in the frame and
    the clouds cover much of the sky at 1280×720; acceptable, but worth a pass with real art.
 
+10. **Browser test helper races** (fixed in 0.0.8, watch for more): someone walking off between
+    being reached and E, and a line said in passing removing the prompt mid-check. Fixed in
+    `meetNpc`/`reachable`; other helpers that read `.nh-prompt` once may have the same race.
+11. **One continuous full run** (`test:nothing:all -- --stress`) did not finish in this session
+    (worker restarts); the suite was run in parts instead. Run it once end to end before a release.
+12. **32번 창고 e2e "no console errors there"** fails where fonts.googleapis.com is refused by the
+    network; it does not route the fonts as the NOTHING HAPPENED tests do (not changed: not this game).
+
 ## Proposals (not defects)
 
 1. A short "previously" card on "이어하기" after the chapter screen (what was kept today), using

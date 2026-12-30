@@ -38,7 +38,12 @@ records what was done, step by step, so work can resume after a restart.
   27 -> 27. Promo pictures (1920x1080) and a 29 s night video (no ending) taken from the build.
   `nothing-happened-assets.py` now runs the night script; the 253 tracked day pictures are
   byte-identical after a full regeneration. Version DEV 0.0.8. READMEs and the 0.0.9 backlog.
-- [ ] 8. Full run on the final code (`test:nothing:all -- --stress`, 산군 호조, 32번 창고), commit.
+- [x] 8. Feature commit `e95da6d` pushed to dev (not main). Full suite on the final code, run in
+  parts (the worker was restarted during two continuous attempts): logic 133/133; browser 47 distinct
+  tests all passed (paths A–G to the chapter screen); stress 78/78; MANO RUN/COLONY/SURVIVOR, MORDY,
+  산군 호조 pass; 32번 창고 e2e 42/43 (fonts host refused by this session's proxy — environment,
+  unverified). Two test-helper races fixed on the way (an NPC walking off before E; a prompt removed
+  mid-check). Public site: not deployed, unverified.
 
 ## Design (decided 2026-12-30, from the code as it is)
 
