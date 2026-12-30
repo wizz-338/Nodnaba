@@ -1,6 +1,6 @@
 import { VIEW } from '../data/gameConfig.js'
 import { DIALOGUE } from '../data/dialogue.js'
-import { MAPS, resolveMap } from '../data/maps.js'
+import { MAPS, resolveMap, timeOf } from '../data/maps.js'
 import { NPCS } from '../data/npcs.js'
 import Camera from '../game/Camera.js'
 import Player from '../game/Player.js'
@@ -12,6 +12,13 @@ import NpcSystem from '../systems/NpcSystem.js'
 import TimeSystem from '../systems/TimeSystem.js'
 
 const TOOLS = ['phone', 'inventory', 'notebook', 'hint']
+// DEV 0.0.8: the light at night, as AtmosphereSystem's `light` (tint multiplied over all; no sun)
+export const NIGHT_AIR = { tint: [255, 255, 255], sun: [150, 160, 230], strength: 0, lean: 0 }
+export const ROOM_LIGHT = {
+  room: { tint: [92, 96, 168], sun: [170, 180, 255], strength: 0.22, lean: 0 }, // the moon only (the lamps add to it)
+  hall: { tint: [232, 218, 214], sun: [255, 226, 190], strength: 0, lean: 0 }, // the hall light on
+  shop: { tint: [246, 232, 220], sun: [255, 232, 200], strength: 0, lean: 0 }, // the shop's lights, warm
+}
 const HEAR = 0.85 // how loud a sound with a place is at its own spot (times its own gain)
 
 // A place one walks about in: everything about it comes from data/maps.js. A new
@@ -30,20 +37,25 @@ export default class RoomScene {
     this.params = params // e.g. { entry: 'store' }: which way one came in
     const p = (this.progress = engine.save.progress)
     this.story = engine.story
-    this.map = resolveMap(MAPS[this.constructor.map], p.era)
+    this.map = resolveMap(MAPS[this.constructor.map], p.era, timeOf(p))
     for (const o of Object.values(p.objects)) delete o.now // passing states end with the visit
     this.time = new TimeSystem(p.time)
     const { min, max } = this.map.bounds
     const x = Math.min(max, Math.max(min, p.player.x ?? this.map.spawn.stand))
     this.player = new Player({ x, facing: p.player.facing, bounds: this.map.bounds, feetY: this.map.floorY })
+    if (this.map.playerArt) this.player.art = this.map.playerArt // DEV 0.0.8: the same person in night light
     this.camera = new Camera(this.map, { still: engine.reducedMotion })
     this.air = this.map.outdoor
       ? new OutdoorAir({ minutes: this.time.lightMinutes, makeCanvas: engine.doc?.createElement ? () => engine.doc.createElement('canvas') : null })
       : new AtmosphereSystem({ width: this.map.width, window: this.map.window, panes: this.map.lights, minutes: this.time.lightMinutes })
+    // DEV 0.0.8: at night the light is the place's own, not the hour's (the street's night is
+    // in its pictures; a room is lit by its lamps: scenes/BedroomScene.js changes it as it goes)
+    if (this.map.air === 'night') this.air.fixed = NIGHT_AIR
+    else if (this.map.light) this.air.fixed = ROOM_LIGHT[this.map.light] || ROOM_LIGHT.room
     this.reach = new InteractionSystem(this.map.objects)
     // the same person may be somewhere else here (data/npcs.js: at)
     const defs = this.map.npcs
-      .map((id) => NPCS[id] && { ...NPCS[id], ...(NPCS[id].at?.[this.map.id] || {}) })
+      .map((id) => NPCS[id] && { ...NPCS[id], ...(NPCS[id].at?.[this.map.id] || {}), ...(this.map.npcAt?.[id] || {}) })
       .filter((d) => d && (d.era === p.era || !d.era) && this.story.check(d.if))
     this.npcs = new NpcSystem(defs)
     this.talk = new DialogueSystem(DIALOGUE, { check: this.story.check, era: p.era, onLine: (l) => this.onLine(l) })

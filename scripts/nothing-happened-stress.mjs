@@ -76,6 +76,13 @@ const RUNS = JSON.parse(process.env.RUNS || 'null') || [
   { name: 'eve-touch-spam', eve: true, touch: true, spam: true }, { name: 'eve-touch-pause', eve: true, touch: true, pauseIn: true },
   { name: 'eve-touch-rotate', eve: true, touch: true, rotate: true }, { name: 'eve-touch-blur', eve: true, touch: true, blur: true },
   { name: 'eve-touch-edge', eve: true, touch: true, edge: true },
+  // DEV 0.0.8: EPISODE 07, from the night street to the chapter screen: slow, pictures late,
+  // panels hammered, the phone's buttons hammered, refreshed while it rings and in the ending, touch
+  { name: 'night-plain', night: true }, { name: 'night-cpu4', night: true, cpu: 4 }, { name: 'night-slow-pictures', night: true, slow: 1500 },
+  { name: 'night-rapid', night: true, rapid: true }, { name: 'night-refresh', night: true, reload: true },
+  { name: 'night-everything', night: true, cpu: 4, slow: 800, rapid: true, reload: true, spam: true },
+  ...Array.from({ length: 6 }, (_, i) => ({ name: `night-touch-${i + 1}`, night: true, touch: true })),
+  { name: 'night-touch-spam', night: true, touch: true, spam: true }, { name: 'night-touch-cpu4', night: true, touch: true, cpu: 4 },
   // the whole story from a new save: by keys, by touch only, refreshed at every place
   { name: 'story-keys', story: true }, { name: 'story-touch', story: true, touch: true }, { name: 'story-refresh', story: true, refresh: true },
 ]
@@ -475,6 +482,109 @@ for (const run of RUNS) {
       }
     }
   }
+
+  // DEV 0.0.8: EPISODE 07, the night street to the chapter screen
+  const nightRun = async () => {
+    const save = eveSave('neighborhood', 1300, {
+      flags: { 'minseok:with': false, 'home:done': true, 'ep7:start': true, 'ep7:title': true, 'office:done': true },
+      events: { event_grandmother_photo_2026: { state: 'completed', history: [] } },
+      objects: { companion: { with: false, barks: {}, chat: 0 }, radio: { fixed: true, power: true, volume: 6, station: 987 } },
+    })
+    save.time = { minutes: 1180, light: 0 }
+    await p.goto(`${SITE}?r=${run.name}`)
+    await p.evaluate(([k, v]) => localStorage.setItem(k, JSON.stringify({ version: 3, progress: v })), [KEY, save])
+    await p.goto(`${SITE}?r=${run.name}${run.touch ? '&m' : ''}#/game/nothing-happened`)
+    await p.waitForSelector('.nh-stage[data-mode="title"]', { timeout: 60000 })
+    await settledE()
+    await tap('text=이어하기')
+    await playing()
+    await settledE()
+    const again = async () => {
+      if (!run.reload) return
+      await p.waitForTimeout(5600)
+      await p.reload()
+      await p.waitForSelector('.nh-stage[data-mode="title"]', { timeout: 60000 })
+      await settledE()
+      await tap('text=이어하기')
+      await p.waitForSelector('.nh-stage:is([data-mode="play"], [data-mode="dialogue"], [data-mode="call"], [data-mode="ending"], [data-mode="chapter"])', { timeout: 30000 })
+      await settledE().catch(() => {})
+    }
+    const hammer = async () => {
+      if (!run.rapid) return
+      for (let i = 0; i < 6; i++) for (const [k, sel] of [['i', '[data-touch="inventory"]'], ['n', '[data-touch="notebook"]'], ['h', '[data-touch="hint"]']]) (run.touch ? null : await p.keyboard.press(k), await p.waitForTimeout(40))
+      await closeAll()
+    }
+    const callNow = async () => {
+      if ((await p.evaluate(() => document.querySelector('.nh-stage')?.dataset.mode)) !== 'call') return false
+      if (run.spam) for (let i = 0; i < 4; i++) await tap('[data-call="answer"]').catch(() => {})
+      else await tap('[data-call="answer"]')
+      await talkThroughE(['nothing', 'night'])
+      return true
+    }
+    const read = async (picks) => {
+      for (let i = 0; i < 4; i++) (await callNow(), await talkThroughE(picks))
+    }
+    await again()
+    await standE('store-door', 'left')
+    await sceneIs('convenience_store')
+    await settledE()
+    await p.waitForSelector('.nh-stage[data-mode="dialogue"]', { timeout: 10000 })
+    await talkThroughE(['radio'])
+    await hammer()
+    await standE('store-door', 'left')
+    await talkThroughE()
+    await sceneIs('neighborhood')
+    await settledE()
+    await talkThroughE()
+    await standE('building', 'left')
+    await talkThroughE()
+    await sceneIs('hallway')
+    await settledE()
+    await standE('home-door', 'left')
+    await sceneIs('bedroom')
+    await settledE()
+    await p.waitForTimeout(1200)
+    await talkThroughE()
+    await hammer()
+    // the call: within a quarter of a minute; refreshed while it rings, it rings again
+    await p.waitForSelector('.nh-stage[data-mode="call"]', { timeout: 30000 })
+    if (run.reload) (await again(), await p.waitForSelector('.nh-stage[data-mode="call"]', { timeout: 10000 }))
+    await callNow()
+    await read()
+    const ev = (await progressOf()).events.event_mother_call_night_2026?.state
+    if (ev !== 'talked') throw new Error(`the call: ${ev}`)
+    await standE('window', 'left')
+    for (let i = 0; i < 20 && !(await p.locator('[data-choice="look"]').count()); i++) (run.touch ? await p.tap('.nh-talk__text') : await p.keyboard.press('Space'), await p.waitForTimeout(300))
+    await p.waitForTimeout(500)
+    await tap('[data-choice="look"]')
+    await p.waitForSelector('.nh-scenic[data-ready="yes"]', { timeout: 15000 })
+    if (run.spam) for (let i = 0; i < 5; i++) await tap('[data-scenic="exit"]').catch(() => {})
+    else if (run.touch) await p.tap('[data-scenic="exit"]')
+    else await p.keyboard.press('Escape')
+    await read()
+    await standE('bed', 'left')
+    for (let i = 0; i < 20 && !(await p.locator('[data-choice="sleep"]').count()); i++) (run.touch ? await p.tap('.nh-talk__text') : await p.keyboard.press('Space'), await p.waitForTimeout(300))
+    await p.waitForTimeout(500)
+    await tap('[data-choice="sleep"]')
+    await p.waitForSelector('.nh-sleep', { timeout: 10000 })
+    await tap('.nh-sleep button:has-text("이제 잠든다")')
+    if (run.spam) await tap('.nh-sleep button:has-text("이제 잠든다")').catch(() => {})
+    await p.waitForSelector('.nh-stage[data-mode="ending"]', { timeout: 10000 })
+    if (run.reload) (await p.waitForTimeout(2000), await again(), await p.waitForSelector('.nh-stage[data-mode="ending"]', { timeout: 10000 }))
+    await p.waitForTimeout(1500)
+    for (let i = 0; i < (run.spam ? 5 : 1); i++) (run.touch ? await p.tap('.nh-skip').catch(() => {}) : await p.keyboard.press('e'), await p.waitForTimeout(60))
+    await p.waitForSelector('.nh-stage[data-mode="chapter"]', { timeout: 15000 })
+    await again()
+    if (run.reload) await p.waitForSelector('.nh-stage[data-mode="chapter"]', { timeout: 15000 })
+    const end = await progressOf()
+    if (!end.objects.chapter_01?.chapterCompleted || !end.objects.chapter_01.endingSeen) throw new Error('the chapter did not end')
+    const mems = Object.keys(end.memories)
+    for (const m of ['memory_road_back_home', 'memory_store_before_closing', 'memory_mothers_voice', 'memory_night_outside_window', 'memory_ordinary_day']) if (!mems.includes(m)) throw new Error(`no ${m}`)
+    log.memories = mems.length
+    log.backups = await p.evaluate((k) => Object.keys(localStorage).filter((x) => x.startsWith(`${k}:backup-chapter01`)).length, KEY)
+    if (log.backups !== 1) throw new Error(`${log.backups} chapter backups`)
+    log.done = true
+  }
   const eveRun = async () => {
     // live sound sources, and listeners, counted in the page (what a long stay could leave behind)
     await p.addInitScript(() => {
@@ -804,8 +914,10 @@ for (const run of RUNS) {
     await readAllS()
     await standS('go-home', 'left')
     await readAllS(['home'])
-    await p.waitForSelector('.nh-notice', { timeout: 10000 })
+    // (DEV 0.0.8: the ride home and EPISODE 07, where 0.0.7 showed a note)
+    await placed('neighborhood')
     const end = await progressOf()
+    if (!end.flags['ep7:start']) throw new Error('not home')
     log.memories = Object.keys(end.memories).length
     if (!end.flags['evening:start'] || !end.flags['home:done']) throw new Error('the evening did not come round')
   }
@@ -820,6 +932,10 @@ for (const run of RUNS) {
     }
     if (run.eve) {
       await eveRun()
+      throw null
+    }
+    if (run.night) {
+      await nightRun()
       throw null
     }
     await p.goto(`${SITE}?r=${run.name}#/game/nothing-happened`)
@@ -910,8 +1026,9 @@ for (const run of RUNS) {
   await ctx.close()
 }
 console.log(`${results.filter((r) => r.done).length} passed, ${results.filter((r) => !r.done).length} failed`)
+console.log(`night runs done ${results.filter((r, i) => RUNS[i].night && r.done).length}/${RUNS.filter((r) => r.night).length}`)
 console.log(`evening runs done ${results.filter((r, i) => RUNS[i].eve && r.done).length}/${RUNS.filter((r) => r.eve).length}`)
-console.log(`done ${results.filter((r) => r.done).length}/${results.length}, drawer shown ${results.filter((r) => r.drawerShown).length}/${RUNS.filter((r) => !r.shop && !r.bus && !r.eve).length} escape-room runs, shop runs done ${results.filter((r, i) => RUNS[i].shop && r.done).length}/${RUNS.filter((r) => r.shop).length}, bus runs done ${results.filter((r, i) => RUNS[i].bus && r.done).length}/${RUNS.filter((r) => r.bus).length}, E opened something else ${results.reduce((n, r) => n + r.wrongOpen.length, 0)} times, page errors ${results.reduce((n, r) => n + r.errors.length, 0)}`)
+console.log(`done ${results.filter((r) => r.done).length}/${results.length}, drawer shown ${results.filter((r) => r.drawerShown).length}/${RUNS.filter((r) => !r.shop && !r.bus && !r.eve && !r.night).length} escape-room runs, shop runs done ${results.filter((r, i) => RUNS[i].shop && r.done).length}/${RUNS.filter((r) => r.shop).length}, bus runs done ${results.filter((r, i) => RUNS[i].bus && r.done).length}/${RUNS.filter((r) => r.bus).length}, E opened something else ${results.reduce((n, r) => n + r.wrongOpen.length, 0)} times, page errors ${results.reduce((n, r) => n + r.errors.length, 0)}`)
 await browser.close()
 server.close()
 process.exit(results.every((r) => r.done) ? 0 : 1)

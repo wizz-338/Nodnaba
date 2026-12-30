@@ -88,6 +88,36 @@ const BEDROOM = {
   // e.g. 2041: { layers: { sky: { art: 'backgrounds/bedroom-2041/sky' } },
   //              objects: { sketchbook: null, bed: { art: 'objects/bed-2041' } }, add: [ {...} ] }
   eras: { 2026: {} },
+  // DEV 0.0.8: the same room that night (EPISODE 07). The room's own pictures stay; the game
+  // lights it as it runs (scenes/BedroomScene.js: the moon, the string lights, the lamps).
+  // Everything at home is optional: one can go straight to bed.
+  times: {
+    night: {
+      map: { sounds: ['room-night', 'clock', 'city-far'], light: 'room', name: '주인공의 방 (밤)' },
+      layers: {
+        sky: { art: 'backgrounds/bedroom-2026-night/sky' },
+        'clouds-far': { art: 'backgrounds/bedroom-2026-night/clouds-far', drift: -0.9 },
+        'clouds-near': { art: 'backgrounds/bedroom-2026-night/clouds-near', drift: -1.8 },
+        city: { art: 'backgrounds/bedroom-2026-night/city' },
+      },
+      objects: {
+        window: { use: { at: 520, range: 92, label: '창문', promptY: 196, do: [{ talk: 'night-window' }] } },
+        bed: { use: { at: 80, range: 42, label: '침대', promptY: 186, do: [{ talk: 'night-bed' }] } },
+        phone: { use: { at: 272, range: 40, label: '스마트폰', promptY: 214, do: [{ talk: 'night-phone' }] } },
+        desk: { use: { at: 836, range: 36, label: '책상', promptY: 204, do: [{ talk: 'night-desk' }], item: { 'brass-key': [{ inspect: 'desk' }, { click: 'drawer' }] } } },
+        sketchbook: { use: { at: 896, range: 40, label: '스케치북', promptY: 206, do: [{ talk: 'night-sketchbook' }] } },
+        fridge: { use: { at: 1014, range: 44, label: '냉장고', promptY: 148, do: [{ talk: 'night-fridge' }] } },
+      },
+      add: [
+        { id: 'curtains-closed', art: 'objects/curtains-closed', x: 296, y: 20, if: { is: ['room', 'curtain', 'closed'] } },
+        { id: 'coat', art: 'objects/coat-on-chair', x: 822, y: 222, if: { is: ['room', 'coat', 'hung'] } },
+        { id: 'bag', art: 'objects/bag-down', x: 938, y: 272, if: { is: ['room', 'bag', 'down'] } },
+        { id: 'coat-hang', if: { not: { is: ['room', 'coat', 'hung'] } }, use: { at: 850, range: 10, label: '외투 걸기', promptY: 200, do: [{ act: ['coat'] }] } },
+        { id: 'bag-drop', if: { not: { is: ['room', 'bag', 'down'] } }, use: { at: 952, range: 10, label: '가방 내려놓기', promptY: 220, do: [{ act: ['bag'] }] } },
+        { id: 'light-switch', art: 'objects/light-switch', x: 1058, y: 150, use: { at: 1062, range: 14, label: '방 불 스위치', promptY: 140, do: [{ act: ['switch'] }] } },
+      ],
+    },
+  },
 }
 
 const HALLWAY = {
@@ -131,6 +161,22 @@ const HALLWAY = {
     },
   ],
   eras: { 2026: {} },
+  // DEV 0.0.8: coming home. The hall light is on; outside the window, the town at night
+  times: {
+    night: {
+      map: { sounds: ['room-night', 'city-far'], light: 'hall' },
+      layers: {
+        sky: { art: 'backgrounds/bedroom-2026-night/sky' },
+        'clouds-far': { art: 'backgrounds/bedroom-2026-night/clouds-far', drift: -0.9 },
+        'clouds-near': { art: 'backgrounds/bedroom-2026-night/clouds-near', drift: -1.8 },
+        city: { art: 'backgrounds/bedroom-2026-night/city' },
+      },
+      objects: {
+        neighbour: { use: { at: 336, range: 46, label: '이웃집', promptY: 132, do: [{ talk: 'night-neighbour' }] } },
+        window: { use: { at: 542, range: 80, label: '창문', promptY: 170, do: [{ talk: 'night-hall-window' }] } },
+      },
+    },
+  },
 }
 
 // ---- DEV 0.0.3: the street outside, 2026-12-18, a winter morning
@@ -204,6 +250,82 @@ const NEIGHBORHOOD = {
   // pictures (backgrounds/neighborhood-2033/...); data/events.js says what the
   // morning of 2026 should change in them.
   eras: { 2026: {} },
+  // DEV 0.0.8: the same street that night (EPISODE 07). Nothing has moved; the light has.
+  // Pictures: backgrounds/neighborhood-2026-night (scripts/nothing-happened-night.py).
+  times: {
+    night: {
+      map: {
+        air: 'night',
+        playerArt: 'characters/protagonist-night',
+        sounds: ['wind-night', 'city-far'],
+        emitters: [
+          { sound: 'steps-far', x: 900, range: 900, every: [18, 34] },
+          { sound: 'door-far', x: 1700, range: 800, every: [26, 48] },
+          { sound: 'chime', x: 1222, range: 300, every: [30, 52] },
+          { sound: 'traffic', x: 2420, range: 1500, every: [12, 24] },
+        ],
+        arrive: [],
+      },
+      layers: Object.fromEntries(['sky', 'clouds-far', 'clouds-near', 'mountains', 'far', 'villas', 'street', 'foreground'].map((k) => [k, { art: `backgrounds/neighborhood-2026-night/${k}` }])),
+      objects: {
+        // in at the door: home (the way back is a memory, once)
+        building: {
+          use: {
+            at: 298,
+            range: 32,
+            label: '꽃잎빌라 입구',
+            promptY: 352,
+            do: [{ when: [{ if: { not: { flag: 'home:in' } }, do: [{ flag: 'home:in' }, { memory: 'memory_road_back_home' }, { event: ['event_evening_routine_2026', 'home'] }] }] }, { sound: 'door' }, { travel: { scene: 'hallway', entry: 'stairs' } }],
+          },
+        },
+        alley: { use: { at: 556, range: 22, label: '안쪽 골목', promptY: 350, do: [{ talk: 'night-alley' }] } },
+        'laundry-sign': { use: { at: 730, range: 30, label: '세탁소 간판', promptY: 290, do: [{ talk: 'night-laundry' }] } },
+        boxes: { use: { at: 1305, range: 18, label: '편의점 앞', promptY: 386, do: [{ talk: 'night-store-front' }] } },
+        bench: { use: { at: 1598, range: 20, label: '벤치', promptY: 398, do: [{ talk: 'night-bench' }] } },
+        umbrella: { use: { at: 1644, range: 12, label: '두고 간 우산', promptY: 388, do: [{ talk: 'night-umbrella' }] } },
+        sky: { use: { at: 1690, range: 22, label: '하늘 보기', promptY: 330, do: [{ gaze: { line: 'night-sky-line' } }] } },
+        swing: { use: { at: 1900, range: 24, label: '그네', promptY: 360, do: [{ talk: 'night-swing' }] } },
+        car: { use: { at: 2090, range: 30, label: '주차된 차', promptY: 370, do: [{ talk: 'night-car' }] } },
+        'to-bus-stop': { use: { at: 2334, range: 18, label: '버스정류장 쪽', promptY: 340, do: [{ talk: 'night-bus-stop' }] } },
+      },
+      // fewer people out: grandma on her way in, someone home from work, the neighbour's walk
+      npcs: ['grandma', 'worker', 'walker'],
+      npcAt: {
+        grandma: {
+          art: 'characters/grandma-night',
+          home: { x: 470, facing: -1 },
+          area: [440, 520],
+          speed: 9,
+          base: 'look',
+          routine: [{ look: [3, 6] }, { wait: [2, 4] }, { wander: [450, 505] }, { look: [4, 7] }, { wait: [1, 3] }],
+          talk: [
+            {
+              when: [
+                { if: { flag: 'night:grandma' }, do: [{ talk: 'grandma-night-again' }] },
+                { if: { event: ['event_grandmother_photo_2026', 'completed'] }, do: [{ flag: 'night:grandma' }, { talk: 'grandma-night-thanks' }] },
+                { if: { talked: ['grandma', 1] }, do: [{ flag: 'night:grandma' }, { talk: 'grandma-night-hello' }] },
+                { do: [{ flag: 'night:grandma' }, { talk: 'grandma-night-stranger' }] },
+              ],
+            },
+          ],
+        },
+        worker: {
+          art: 'characters/worker-night',
+          home: { x: 2150, facing: -1 },
+          area: [340, 2260],
+          routine: [{ walk: 360 }, { wait: [8, 12] }, { walk: 1180 }, { look: [2, 3] }, { walk: 2240 }, { wait: [10, 16] }],
+          talk: [{ talk: 'worker-night' }],
+        },
+        walker: {
+          art: 'characters/walker-night',
+          home: { x: 1480, facing: 1 },
+          area: [1100, 1980],
+          routine: [{ wander: [1450, 1700] }, { look: [4, 7] }, { wander: [1200, 1400] }, { look: [3, 6] }, { wait: [2, 4] }],
+          talk: [{ talk: 'walker-night' }],
+        },
+      },
+    },
+  },
 }
 
 // ---- DEV 0.0.4: inside the corner shop, the same winter morning (EPISODE 03)
@@ -225,6 +347,8 @@ const STORE_EXIT = [
   },
 ]
 const askFirst = (then) => [{ when: [{ if: { flag: 'store:permission' }, do: then }, { do: [{ talk: 'store-shelf-ask' }] }] }]
+// DEV 0.0.8: at closing time, a word on the way out (once a visit)
+const STORE_EXIT_NIGHT = [{ when: [{ if: { is: ['store-door', 'now', 'bid'] }, do: LEAVE }, { do: [{ set: ['store-door', 'now', 'bid'] }, { talk: 'owner-night-leave', then: LEAVE }] }] }]
 
 const CONVENIENCE_STORE = {
   id: 'convenience_store',
@@ -273,6 +397,34 @@ const CONVENIENCE_STORE = {
     { id: 'coffee-corner', use: { at: 916, range: 14, label: '난로 옆 탁자', promptY: 210, do: [{ inspect: 'coffee-corner' }] } },
   ],
   eras: { 2026: {} },
+  // DEV 0.0.8: the same shop at closing time. The morning's radio and ledger stay as they
+  // were left (fixed or not, solved or not): nothing is undone, nothing is asked again.
+  times: {
+    night: {
+      map: { light: 'shop', emitters: [{ sound: 'goods', x: 400, range: 300, every: [16, 30] }, { sound: 'paper', x: 735, range: 260, every: [20, 34] }] },
+      layers: {
+        sky: { art: 'backgrounds/neighborhood-2026-night/sky' },
+        outside: { art: 'backgrounds/store-2026-night/outside' },
+      },
+      objects: {
+        'store-door': { use: { at: 100, range: 30, label: '밖으로 나가기', promptY: 150, do: STORE_EXIT_NIGHT } },
+        'store-window': { use: { at: 220, range: 44, label: '창밖', promptY: 186, do: [{ talk: 'night-store-window' }] } },
+        'store-shelf': { use: { at: 385, range: 30, label: '과자 진열대', promptY: 170, do: [{ talk: 'store-shelf-night' }] } },
+        'battery-rack': { use: { at: 494, range: 18, label: '건전지 진열대', promptY: 150, do: [{ talk: 'store-rack-night' }] } },
+        radio: { use: { at: RADIO_X, range: 16, label: '라디오', promptY: 172, do: [{ when: [{ if: { radio: 'fixed' }, do: [{ talk: 'radio-night-on' }] }, { do: [{ talk: 'radio-night-off' }] }] }] } },
+        ledger: { use: { at: 736, range: 16, label: '장부', promptY: 186, do: [{ when: [{ if: { event: ['event_store_ledger_2026', 'completed'] }, do: [{ talk: 'ledger-night-done' }] }, { do: [{ talk: 'ledger-night-open' }] }] }] } },
+        toolbox: null,
+        'coffee-corner': { use: { at: 916, range: 14, label: '난로 옆 탁자', promptY: 210, do: [{ talk: 'store-corner-night' }] } },
+      },
+      add: [{ id: 'store-mop', art: 'objects/store-mop', x: 136, y: STORE_FLOOR - 58, use: { at: 150, range: 10, label: '대걸레', promptY: 252, do: [{ talk: 'store-mop' }] } }],
+      // the owner behind the counter: at closing time his own talk (data/dialogue-night.js)
+      npcAt: {
+        owner: {
+          talk: [{ when: [{ if: { not: { event: ['event_night_store_2026', 'not_started'] } }, do: [{ talk: 'owner-night-again' }] }, { do: [{ talk: 'owner-night' }] }] }],
+        },
+      },
+    },
+  },
 }
 
 // ---- DEV 0.0.5: the bus stop on the big road, the 23, the company's stop (EPISODE 04)
@@ -786,15 +938,24 @@ const override = (list, by = {}) =>
 
 const inEra = (x, era) => (x.art?.includes('{era}') ? { ...x, art: x.art.replaceAll('{era}', era) } : x)
 
-// a map as it looks in one era (an unknown era looks like the base map)
-export function resolveMap(map, era) {
+// DEV 0.0.8: the time of day a save is in. Night from the way home on (EPISODE 07); never
+// while the missed office day is being played again (that is a morning, whatever the hour)
+export const timeOf = (p) => (p?.flags?.['ep7:start'] && !p.flags['office:replay'] ? 'night' : 'day')
+
+// a map as it looks in one era (an unknown era looks like the base map), at one time of day
+// (DEV 0.0.8: `times.night` changes it the same way an era does; a map without one looks the same)
+export function resolveMap(map, era, time = 'day') {
   const e = map.eras?.[era] || {}
+  const t = (time !== 'day' && map.times?.[time]) || {}
   return {
     ...map,
     ...(e.map || {}),
+    ...(t.map || {}),
     era,
-    layers: override(map.layers, e.layers).map((l) => inEra(l, era)),
-    objects: [...override(map.objects, e.objects), ...(e.add || [])].map((o) => inEra(o, era)),
-    npcs: e.npcs || map.npcs || [],
+    time: map.times?.[time] ? time : 'day',
+    layers: override(override(map.layers, e.layers), t.layers).map((l) => inEra(l, era)),
+    objects: [...override(override(map.objects, e.objects), t.objects), ...(e.add || []), ...(t.add || [])].map((o) => inEra(o, era)),
+    npcs: t.npcs || e.npcs || map.npcs || [],
+    npcAt: t.npcAt || {},
   }
 }

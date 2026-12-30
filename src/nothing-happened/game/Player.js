@@ -71,6 +71,7 @@ export default class Player {
   }
 
   draw(ctx, art) {
+    if (this.hidden) return // DEV 0.0.8: asleep (the bed is drawn with them in it)
     const { frameW: w, frameH: h } = PLAYER
     const { feetY } = this
     const [c, r] = this.frame
@@ -81,7 +82,7 @@ export default class Player {
     ctx.fill()
     ctx.translate(this.x, feetY - h + 1)
     ctx.scale(this.facing, 1)
-    art.draw(ctx, 'characters/protagonist', -w / 2, 0, [c * w, r * h, w, h])
+    art.draw(ctx, this.art || 'characters/protagonist', -w / 2, 0, [c * w, r * h, w, h])
     ctx.restore()
   }
 }

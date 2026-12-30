@@ -17,5 +17,7 @@ export const PUZZLES = {
   // DEV 0.0.7 (optional: the hill can be reached by just walking there)
   // EPISODE 05 (needed: the meeting waits for it; hints all the way)
   puzzle_office_report_2026: { episode: 5, title: '보고서 오류', text: '빈 줄을 지우다 C의 줄이 같이 지워졌다. 그 아래가 한 칸씩 올라가 C가 불합격으로 보였다. 원본대로 맞췄다.' },
+  // DEV 0.0.8 (optional: putting the day in order; any moments, no "right" ones)
+  puzzle_day_reflection_2026: { episode: 7, title: '하루의 흔적', text: '오늘 있었던 일 몇 가지를 아침부터 차례로 떠올려 보았다.' },
   puzzle_childhood_place_2026: { episode: 6, title: '사진 속 그곳', text: '물탱크는 회색이 되고 문구점은 꽃집이 됐지만, 건널목과 계단은 그대로였다. 철길을 건너 계단을 오르면 그 언덕이다.' },
 }

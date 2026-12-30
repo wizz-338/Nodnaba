@@ -10,6 +10,7 @@ import Inventory from './components/Inventory.jsx'
 import LockPanel from './components/LockPanel.jsx'
 import MainMenu from './components/MainMenu.jsx'
 import MemoryNotebook from './components/MemoryNotebook.jsx'
+import { CallCard, ChapterComplete, DayRecord, DayTrace, EndingText, Passage, SketchPage, SleepPanel } from './components/Night.jsx'
 import Notice from './components/Notice.jsx'
 import PhotoComparePanel from './components/PhotoComparePanel.jsx'
 import PauseMenu from './components/PauseMenu.jsx'
@@ -22,9 +23,10 @@ import GameEngine from './game/GameEngine.js'
 import { browserStorage } from './game/SaveManager.js'
 import './styles/game.css'
 import './styles/panels.css'
+import './styles/night.css'
 
 // the panel on top of the engine's stack; the ones under it wait, unseen
-const PANELS = { inventory: Inventory, notebook: MemoryNotebook, hint: HintPanel, inspect: InspectionView, lock: LockPanel, ending: EndingPanel, album: Album, notice: Notice, radio: RadioPanel, 'photo-compare': PhotoComparePanel }
+const PANELS = { inventory: Inventory, notebook: MemoryNotebook, hint: HintPanel, inspect: InspectionView, lock: LockPanel, ending: EndingPanel, album: Album, notice: Notice, radio: RadioPanel, 'photo-compare': PhotoComparePanel, sleep: SleepPanel, 'day-trace': DayTrace, 'sketch-page': SketchPage, 'day-record': DayRecord }
 const STORY_MODES = ['play', 'dialogue', 'gaze', 'cut']
 
 export default function NothingHappened({ exitHref = '#/' }) {
@@ -141,9 +143,11 @@ export default function NothingHappened({ exitHref = '#/' }) {
             )}
             {!menu && (
               <div className="nh-scenic__bar">
-                <button type="button" className="nh-scenic__btn" tabIndex={-1} data-scenic="photo" aria-label="사진 찍기" disabled={!ui.scenic?.ready} onClick={() => engine.takePhoto()}>
-                  사진
-                </button>
+                {ui.scenic?.photo !== false && (
+                  <button type="button" className="nh-scenic__btn" tabIndex={-1} data-scenic="photo" aria-label="사진 찍기" disabled={!ui.scenic?.ready} onClick={() => engine.takePhoto()}>
+                    사진
+                  </button>
+                )}
                 <button type="button" className="nh-scenic__btn" tabIndex={-1} data-scenic="exit" aria-label="돌아가기" disabled={!ui.scenic?.ready} onClick={() => engine.endScenic()}>
                   <kbd>E</kbd> 돌아가기
                 </button>
@@ -151,6 +155,9 @@ export default function NothingHappened({ exitHref = '#/' }) {
             )}
           </div>
         )}
+        {ui.call && story && !menu && <CallCard engine={engine} call={ui.call} />}
+        {mode === 'ending' && ui.ending && <EndingText step={ui.ending.step} />}
+        {mode === 'chapter' && story && !top && !menu && <ChapterComplete engine={engine} onExit={exit} />}
         {ui.skip && mode !== 'dialogue' && (
           <button type="button" className="nh-skip" tabIndex={-1} onClick={() => engine.press('interact')}>
             <kbd>E</kbd> 건너뛰기
@@ -160,6 +167,7 @@ export default function NothingHappened({ exitHref = '#/' }) {
         {touch && <TurnNotice />}
 
         <div className={`nh-cover ${light ? 'nh-cover--light' : ''}`} ref={cover} aria-hidden="true" />
+        {ui.passage && <Passage engine={engine} passage={ui.passage} />}
         {intro && (
           <div className="nh-intro" aria-live="polite" onPointerDown={() => engine.press('advance')}>
             {intro.lines.map((line, i) => (

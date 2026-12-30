@@ -384,6 +384,23 @@ export default class GameEngine {
     this.commit()
   }
 
+  // DEV 0.0.8: the ride home, EPISODE 07 begins. The save says so before the screen changes
+  // (a refresh on the way lands on the street at night); the street keeps the screen dark
+  // for two lines of the ride, then shows itself (scenes/NeighborhoodScene.js)
+  rideHome() {
+    if (this.scenes.busy) return
+    const p = this.save.progress
+    const cur = this.scenes.current
+    p.flags['home:done'] = true
+    p.flags['ep7:start'] = true
+    // home after the evening's light has gone (whatever the clock said when the day was left)
+    const minutes = Math.max(p.time.minutes, cur?.time?.minutes || 0, 19 * 60 + 10) + 30
+    if (cur?.time) cur.time.minutes = minutes
+    p.time = { ...p.time, minutes }
+    this.travel({ scene: 'neighborhood', entry: 'bus-stop' })
+    this.setUI({ mode: 'cut', prompt: null })
+  }
+
   // ---- someone else's photos (data/albums.js), on their phone
   openAlbum(owner) {
     if (!ALBUMS[owner] || this.top?.type === 'album') return

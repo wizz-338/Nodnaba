@@ -17,7 +17,7 @@ export default function DialogueBox({ view, onAdvance, onChoose }) {
     onChoose(id)
   }
   return (
-    <div className={`nh-talk nh-talk--${view.kind}`} role="dialog" aria-label="대화" ref={box} onPointerDown={view.choices ? undefined : (e) => (noGhost(e), onAdvance(e))}>
+    <div className={`nh-talk nh-talk--${view.kind}${view.phone ? ' nh-talk--phone' : ''}`} role="dialog" aria-label="대화" ref={box} onPointerDown={view.choices ? undefined : (e) => (noGhost(e), onAdvance(e))}>
       {view.speaker && <p className="nh-talk__who">{view.speaker}</p>}
       {/* the whole line is laid out from the start, so words never jump to the next row */}
       <p className="nh-talk__text">

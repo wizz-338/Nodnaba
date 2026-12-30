@@ -2,6 +2,8 @@
 
     python3 scripts/nothing-happened-music.py            (the song)
     python3 scripts/nothing-happened-music.py --motif    (DEV 0.0.5: its opening phrase alone, for the bus)
+    python3 scripts/nothing-happened-music.py --sunset   (DEV 0.0.7: the sunset hill's arrangement)
+    python3 scripts/nothing-happened-music.py --night    (DEV 0.0.8: the night's, piano alone)
 
 An original piece written for this game (the melody, the chords and the
 sound are all made here; no sample, no recording, nothing from outside).
@@ -263,6 +265,64 @@ def render_sunset():
     return st * (0.62 / np.max(np.abs(st)))
 
 
+def render_night():
+    """DEV 0.0.8: 이름 모를 노래 at night (theme_unknown_song_night), for the room at the end of
+    the day and the chapter's last minute. The piano alone, slower (60 bpm), quieter: the
+    motif's two A phrases and the last one, the middle part left out; the left hand only a
+    low note and one other a bar; a pad so faint it is more the room than an instrument; a
+    long soft room; plenty of space between the notes. Ends on a held F, quietly; about 75 s."""
+    global rng
+    rng = np.random.default_rng(1218 + 8)
+    beat = 60 / 60
+    bar = 4 * beat
+    # bars of the song used here -> where they go (two bars of left hand alone first)
+    take = {4: 2, 5: 3, 6: 4, 7: 5, 8: 6, 9: 7, 10: 8, 11: 9, 20: 11, 21: 12, 22: 13, 23: 14}
+    form = ['F', 'Bb'] + [FORM[k] for k in range(4, 12)] + ['Dm'] + [FORM[k] for k in range(20, 24)] + ['F']
+    total = len(form) * bar + 8
+    mix_ = np.zeros(int(total * SR) + SR * 8)
+    room = np.zeros_like(mix_)
+
+    def put(sig, at, into=mix_):
+        i = max(0, int(at * SR))
+        into[i:i + sig.size] += sig[: into.size - i]
+
+    for b, ch in enumerate(form):
+        start = b * bar
+        freqs = [hz(x) for x in CHORDS[ch]]
+        last = b == len(form) - 1
+        put(piano(freqs[0], bar * (1.8 if last else 1.1), 0.27 * (0.9 + 0.2 * rng.random())) * 0.5, start + rng.normal(0, 0.02))
+        if not last:
+            put(piano(freqs[2], beat * 2.4, 0.17 * (0.85 + 0.3 * rng.random())) * 0.45, start + 2 * beat + rng.normal(0, 0.03))
+        else:  # the last chord, held, its notes one after another
+            for k, f in enumerate(freqs[1:]):
+                put(piano(f, bar * 1.6, 0.16) * 0.42, start + 0.35 * (k + 1))
+        put(pad(freqs[1:], bar) * 0.045, start, room)
+    for b0, beat0, name, length, vel in M:
+        if int(b0) not in take:
+            continue
+        at = take[int(b0)] * bar + beat0 * beat + rng.normal(0, 0.03) + 0.03
+        put(piano(hz(name), length * beat * 1.15, vel * 0.72 * (0.9 + 0.2 * rng.random())) * 0.8, at)
+
+    def ir(seed, length):
+        r = np.random.default_rng(seed)
+        n = int(length * SR)
+        t = np.arange(n) / SR
+        x = r.standard_normal(n) * np.exp(-t * (6.0 / length))
+        return np.convolve(x, np.ones(17) / 17, 'same') * 0.033
+
+    dry = mix_ / (np.max(np.abs(mix_)) + 1e-9)
+    rv = room / (np.max(np.abs(mix_)) + 1e-9)
+    left = dry * 0.66 + fftconvolve(dry, ir(21, 4.2))[: dry.size] * 0.85 + fftconvolve(rv, ir(23, 4.6))[: dry.size] * 0.9
+    right = dry * 0.66 + fftconvolve(dry, ir(22, 4.2))[: dry.size] * 0.85 + fftconvolve(rv, ir(24, 4.6))[: dry.size] * 0.9
+    st = np.stack([left, right], 1)[: int((len(form) * bar + 7) * SR)]
+    n = st.shape[0]
+    fade = np.ones(n)
+    fade[-int(5 * SR):] = np.linspace(1, 0, int(5 * SR)) ** 1.8
+    fade[: int(0.1 * SR)] = np.linspace(0, 1, int(0.1 * SR))
+    st *= fade[:, None]
+    return st * (0.5 / np.max(np.abs(st)))
+
+
 def write_ogg(st, out):
     with tempfile.TemporaryDirectory() as d:
         w = os.path.join(d, 'song.wav')
@@ -281,6 +341,12 @@ def main():
         st = render_sunset()
         write_ogg(st, out)
         print(f'theme_unknown_song_sunset.ogg  {st.shape[0] / SR:.1f} s  {os.path.getsize(out) // 1024} KB')
+        return
+    if '--night' in sys.argv:  # DEV 0.0.8: the room at night and the chapter's end; the song and the sunset's are left as they are
+        out = OUT.replace('theme_unknown_song.ogg', 'theme_unknown_song_night.ogg')
+        st = render_night()
+        write_ogg(st, out)
+        print(f'theme_unknown_song_night.ogg  {st.shape[0] / SR:.1f} s  {os.path.getsize(out) // 1024} KB')
         return
     if '--motif' in sys.argv:  # DEV 0.0.5: only the motif; the song itself is left as it is
         out = OUT.replace('theme_unknown_song.ogg', 'theme_unknown_song_motif.ogg')

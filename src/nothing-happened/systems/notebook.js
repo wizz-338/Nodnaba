@@ -1,6 +1,7 @@
 // The notebook's contents, without its looks: components/MemoryNotebook.jsx
 // shows this as paper; a later year can show the same as a screen.
 import { SUNSET_PHASES } from '../data/sunsetPalettes.js'
+import { memoriesByPart } from './DayReflectionSystem.js'
 
 const PHASES = SUNSET_PHASES.map((p) => p.name)
 const PLACES = { sunset_hill: '노을 언덕' }
@@ -20,5 +21,7 @@ export function notebookPages(story, photos = []) {
     },
     { id: 'puzzles', title: '해결한 사건', empty: '아직 풀린 일이 없다.', entries: story.puzzles.list },
     ...(shots.length ? [{ id: 'photos', title: '사진', empty: '', entries: shots.reverse() }] : []),
+    // DEV 0.0.8: at night, the day's memories by part of the day (systems/DayReflectionSystem.js)
+    ...(story.progress.flags?.['ep7:start'] ? [{ id: 'today', title: '오늘 하루', empty: '아직 떠오른 기억이 없다.', entries: memoriesByPart(story) }] : []),
   ]
 }

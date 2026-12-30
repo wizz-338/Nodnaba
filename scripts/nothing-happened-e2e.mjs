@@ -110,7 +110,7 @@ let passed = 0
 const failed = []
 async function test(name, fn) {
   // ONLY=<part of a name>: just those (for working on one; the full run has none)
-  if (process.env.ONLY && !name.includes(process.env.ONLY)) return
+  if (process.env.ONLY && !process.env.ONLY.split('|').some((o) => name.includes(o))) return
   try {
     await fn()
     passed++
@@ -1471,8 +1471,11 @@ await test('the sunset hill: "그냥 예뻐서", the scenic view zooming out, fi
     await talkTill(p, '[data-choice="home"]')
     await p.click('[data-choice="home"]')
     await talkDone(p)
-    await panel(p, 'notice')
-    assert.ok((await p.locator('.nh-notice').innerText()).includes('EPISODE 07'))
+    // (DEV 0.0.8: home, where 0.0.7 showed the next episode's note: the ride, then EPISODE 07)
+    await p.waitForFunction((k) => JSON.parse(localStorage.getItem(k))?.progress.scene === 'neighborhood', KEY, { timeout: 30000 })
+    await p.waitForSelector('.nh-caption', { timeout: 20000 })
+    assert.ok((await p.locator('.nh-caption').innerText()).includes('EPISODE 07'))
+    assert.equal(await p.locator('.nh-notice').count(), 0)
     await shot(p, 'D23-next-episode')
   } finally {
     await p.context().close()
@@ -1801,7 +1804,7 @@ await test('EPISODE 05 on a phone held sideways: the PC and the printer by touch
 // on the way: A takes everything that can be taken; C answers wrong, says no and goes the
 // wrong way first, then on. PATHS_KEEP=<dir> keeps a save after each part, PATHS_FROM=<part>
 // starts there (only for working on one part; the full run starts every path from nothing).
-const PATH_PARTS = ['room', 'street', 'shop', 'stop', 'bus', 'office', 'evening', 'hill']
+const PATH_PARTS = ['room', 'street', 'shop', 'stop', 'bus', 'office', 'evening', 'hill', 'night']
 const pathLog = {}
 const inScene = async (p, id, timeout = 20000) => {
   await p.waitForFunction(([k, s]) => JSON.parse(localStorage.getItem(k))?.progress.scene === s, [KEY, id], { timeout })
@@ -1828,6 +1831,11 @@ async function readTo(p, picks = [], { allow = [] } = {}) {
       const at = picks.indexOf(pick)
       if (at >= 0) picks.splice(at, 1) // each asked-for answer is used once
       await p.waitForTimeout(250)
+      continue
+    }
+    if (m === 'call' && !(await p.locator('.nh-talk').count())) {
+      // (DEV 0.0.8) mother rings while something else goes on: the path says what to do
+      await (p.onCall ? p.onCall() : answerCall(p))
       continue
     }
     if (await p.locator('.nh-talk').count()) await p.keyboard.press('Space')
@@ -1903,6 +1911,364 @@ const linkNotes = async (p, a, b) => {
   await p.click(`[data-clue="${b}"]`)
   await p.click('[data-do="connect"]')
   await p.waitForTimeout(300)
+}
+
+// ---------------------------------------------------------------- EPISODE 07 (DEV 0.0.8)
+// From the ride home to the chapter screen, one way of several:
+//   all: everything there is; skip: straight home and to bed; wrong: a "not now" and a wrong
+//   order first; refresh: the page reloaded at each step; touch: a phone held sideways (844x390)
+const NIGHT_MEMS = ['memory_road_back_home', 'memory_store_before_closing', 'memory_mothers_voice', 'memory_fragments_of_today', 'memory_night_outside_window', 'memory_ordinary_day']
+const { MOMENTS } = await import('../src/nothing-happened/systems/DayReflectionSystem.js')
+const rankOf = (id) => MOMENTS.find((m) => m.id === id)?.rank ?? 99
+const CALL_TOPICS = ['grandma', 'radio', 'office', 'roof', 'sky', 'minseok', 'hill', 'nothing']
+async function answerCall(p, answer = 'night', topic) {
+  await p.click('[data-call="answer"]')
+  await p.waitForTimeout(400)
+  await readTo(p, [topic, answer].filter(Boolean), { allow: [...CALL_TOPICS, 'love', 'night', 'tomorrow'] })
+}
+const reloadGame = async (p) => {
+  await p.waitForTimeout(5600) // the autosave
+  await p.reload()
+  await mode(p, 'title')
+  await settled(p)
+  await p.click('text=이어하기')
+  await p.waitForSelector('.nh-stage:is([data-mode="play"], [data-mode="dialogue"], [data-mode="call"], [data-mode="ending"], [data-mode="chapter"], [data-mode="cut"])', { timeout: 20000 })
+  await settled(p).catch(() => {})
+}
+// by touch: the on-screen arrows, the E button, a tap on the words
+// (the arrows go away while a call or a talk is on: a release then has nothing to release)
+const touchHold = (p, side, type) =>
+  p.evaluate(([s, t]) => document.querySelector(`[data-touch="${s}"]`)?.dispatchEvent(new PointerEvent(t, { pointerId: 31, pointerType: 'touch', isPrimary: true, bubbles: true })), [side, type])
+async function touchRead(p, picks = [], allow = []) {
+  for (let i = 0; i < 160; i++) {
+    const m = await nowMode(p)
+    if (m === 'play' && !(await p.locator('.nh-talk').count())) {
+      await p.waitForTimeout(350)
+      if ((await nowMode(p)) === 'play' && !(await p.locator('.nh-talk').count())) return
+      continue
+    }
+    if (await p.locator('[data-choice]').count()) {
+      const offered = await choicesNow(p)
+      const pick = picks.find((c) => offered.includes(c)) || allow.find((c) => offered.includes(c))
+      if (!pick) throw new Error(`touch: a choice nobody asked for: ${offered}`)
+      await p.waitForTimeout(500)
+      await p.tap(`[data-choice="${pick}"]`)
+      if (picks.includes(pick)) picks.splice(picks.indexOf(pick), 1)
+    } else if (m === 'call' && !(await p.locator('.nh-talk').count())) {
+      await (p.onCall ? p.onCall() : p.tap('[data-call="later"]'))
+    } else if (await p.locator('.nh-talk').count()) await p.tap('.nh-talk__text').catch(() => {})
+    await p.waitForTimeout(300)
+  }
+  throw new Error(`touch: the talk never ended (${await nowMode(p)})`)
+}
+async function touchGo(p, side, id, timeout = 90000) {
+  const t0 = Date.now()
+  const at = () => p.evaluate(() => document.querySelector('.nh-prompt')?.dataset.target || null)
+  let flips = 0
+  for (;;) {
+    if (Date.now() - t0 > timeout) throw new Error(`touch: never reached ${id}`)
+    if ((await nowMode(p)) !== 'play') {
+      await touchRead(p, [], ['nothing', 'night', 'stay'])
+      continue
+    }
+    if (await at() === id) return
+    await touchHold(p, side, 'pointerdown')
+    let whole = true
+    for (const t1 = Date.now(); Date.now() - t1 < 5000; await p.waitForTimeout(25)) {
+      if ((await at()) === id) break
+      if ((await nowMode(p)) !== 'play') (whole = false)
+      if (!whole) break
+    }
+    await touchHold(p, side, 'pointerup')
+    await p.waitForTimeout(300)
+    if ((await at()) === id) return
+    for (let i = 0; i < 4 && (await p.locator('.nh-prompt em').count()); i++) {
+      await p.tap('[data-touch="next"]')
+      await p.waitForTimeout(150)
+      if ((await at()) === id) return
+    }
+    if (whole && ++flips % 3 === 0) side = side === 'right' ? 'left' : 'right'
+  }
+}
+const NIGHT_START = {} // path A's own save at the night street (B, D, E go on from it)
+async function nightPlay(p, how, log = {}, name = how, { fromStreet = false } = {}) {
+  const touch = how === 'touch'
+  const all = how === 'all'
+  const wrong = how === 'wrong'
+  const refresh = how === 'refresh'
+  const N = (log.night = { how, steps: [], refreshed: [] })
+  const step = (s) => N.steps.push(s)
+  const F = async (no, label) => all && (await shot(p, `F${no}-${label}`))
+  const go = touch ? (k, id) => touchGo(p, k === 'd' ? 'right' : 'left', id) : (k, id) => goTo(p, k, id)
+  const use = async (k, id) => (await go(k, id), touch ? await p.tap('[data-touch="interact"]') : await useAt(p, id))
+  const read = (picks = [], allow = []) => (touch ? touchRead(p, picks, allow) : readTo(p, picks, { allow }))
+  const tapOr = (sel) => (touch ? p.tap(sel) : p.click(sel))
+  const again = async (where) => {
+    if (!refresh) return
+    await reloadGame(p)
+    N.refreshed.push(where)
+  }
+  // mother's call, whenever it comes: by the path's way
+  let calls = 0
+  p.onCall = async () => {
+    calls++
+    if (all) {
+      await F('11', 'night-call-ring')
+      await p.click('[data-call="answer"]')
+      await p.waitForTimeout(700)
+      await F('12', 'night-call-talk')
+      await readTo(p, ['grandma', 'love'], { allow: CALL_TOPICS })
+      step('call: answered')
+    } else if (wrong) {
+      await p.click('[data-call="decline"]')
+      step('call: not today')
+    } else if (refresh && !N.refreshed.includes('ringing')) {
+      await reloadGame(p) // the same call rings again, once
+      N.refreshed.push('ringing')
+      await mode(p, 'call', 8000)
+      await p.click('[data-call="later"]')
+      step('call: rang again after a refresh; later')
+    } else if (touch) {
+      await p.tap('[data-call="answer"]')
+      await touchRead(p, ['nothing', 'night'], CALL_TOPICS)
+      step('call: answered by touch')
+    } else {
+      await p.click('[data-call="later"]')
+      step('call: later')
+    }
+  }
+  try {
+    // the ride: words on a dark screen, then the street at night and its title, once
+    // (watched from the start: the title comes and goes while the ride is still being waited for)
+    const title = fromStreet ? null : p.waitForSelector('.nh-caption:has-text("EPISODE 07")', { timeout: 60000 })
+    title?.catch(() => {})
+    for (let i = 0; i < 60 && !(await flagOf(p, 'ep7:start')); i++) {
+      if ((await p.locator('.nh-talk').count()) && !(await p.locator('[data-choice]').count())) await p.keyboard.press('Space')
+      await p.waitForTimeout(400)
+    }
+    assert.ok(await flagOf(p, 'ep7:start'), 'never went home')
+    await inScene(p, 'neighborhood', 30000)
+    if (all) (await p.waitForSelector('[data-passage="home"]', { timeout: 8000 }).catch(() => {}), await F('01', 'night-ride'))
+    if (!fromStreet) {
+      await title
+      await F('02', 'night-title')
+      await p.waitForTimeout(2800)
+    }
+    await read()
+    step(fromStreet ? 'the street at night (from path A\'s save)' : 'home: the ride, EPISODE 07')
+    await F('03', 'night-street')
+    if (all) {
+      await p.waitForTimeout(5600)
+      NIGHT_START.save = await saved(p)
+      if (process.env.PATHS_KEEP) writeFileSync(join(process.env.PATHS_KEEP, 'A-night-street.json'), JSON.stringify(NIGHT_START.save))
+    }
+    await again('street')
+    if (!['skip'].includes(how)) {
+      // the shop before it closes
+      await use('a', 'store-door')
+      await inScene(p, 'convenience_store')
+      await mode(p, 'dialogue', 12000)
+      await p.waitForTimeout(700)
+      await F('04', 'night-store-hello')
+      if (refresh) {
+        await readTo(p, ['drink'], { allow: ['snack', 'radio', 'bye'] })
+        await again('shop')
+      } else await read(wrong ? ['bye'] : touch ? ['snack'] : ['radio'], ['drink', 'snack', 'bye'])
+      await F('05', 'night-store-after')
+      if (all) for (const id of ['store-mop', 'radio', 'ledger']) (await use('d', id), await p.waitForTimeout(300), await closePanels(p), await read())
+      step(`the shop: ${(await saved(p)).progress.events.event_night_store_2026?.state}`)
+      await use('a', 'store-door')
+      await read()
+      await inScene(p, 'neighborhood')
+      await read()
+    }
+    if (all || wrong || touch) {
+      await go('a', 'npc:grandma')
+      if (touch) await p.tap('[data-touch="interact"]')
+      else await useAt(p, 'npc:grandma')
+      await p.waitForTimeout(800)
+      await F('06', 'night-grandma')
+      await read()
+      step('grandma at night')
+    }
+    await use('a', 'building')
+    await read()
+    await inScene(p, 'hallway')
+    await read()
+    await F('07', 'night-hallway')
+    if (all) (await use('a', 'window'), await read())
+    await use('a', 'home-door')
+    await read()
+    await inScene(p, 'bedroom')
+    await p.waitForTimeout(1200)
+    await read()
+    await F('08', 'night-room-arrive')
+    assert.equal(await p.locator('.nh-stage[data-panel="lock"]').count(), 0)
+    step('home: "다녀왔습니다."')
+    if (all) {
+      for (const [k, id, picks] of [['a', 'light-switch'], ['a', 'fridge', ['drink']], ['a', 'bag-drop'], ['a', 'coat-hang']]) {
+        await use(k, id)
+        await p.waitForTimeout(300)
+        await read(picks || [], ['drink', 'leave'])
+        if (id === 'light-switch') await F('09', 'night-room-light')
+      }
+      await use('d', 'light-switch') // and off again: the lamp is enough
+      await read()
+      await use('a', 'desk')
+      await read(['lamp-on'], ['leave'])
+      await p.waitForTimeout(800)
+      await F('10', 'night-room-lamp')
+      step('the room: light, water, bag, coat, lamp')
+    }
+    // the call comes within a quarter of a minute of coming in, if not already
+    for (let i = 0; i < 60 && !calls && (await ev(p, 'event_mother_call_night_2026')) === 'not_started'; i++) {
+      if ((await nowMode(p)) === 'call') await p.onCall()
+      else await p.waitForTimeout(500)
+    }
+    if ((await nowMode(p)) === 'call') await p.onCall()
+    await read()
+    if (all) await F('13', 'night-call-goodbye')
+    if (wrong) {
+      // "not today", then from the phone after all
+      await use('a', 'phone')
+      await read(['call', 'nothing', 'tomorrow'], CALL_TOPICS)
+      assert.equal(await ev(p, 'event_mother_call_night_2026'), 'talked')
+      step('call: called back from the phone')
+    }
+    await again('room')
+    if (all || touch) {
+      await use('a', 'window')
+      // (not read(): it would also step out of the view)
+      for (let i = 0; i < 30 && !(await p.locator('[data-choice="look"]').count()); i++) (touch ? await p.tap('.nh-talk__text').catch(() => {}) : await p.keyboard.press('Space'), await p.waitForTimeout(300))
+      await p.waitForTimeout(500)
+      await tapOr('[data-choice="look"]')
+      await mode(p, 'scenic', 8000)
+      await p.waitForSelector('.nh-scenic[data-ready="yes"]', { timeout: 10000 })
+      await p.waitForTimeout(1500)
+      await F('14', 'night-window-view')
+      assert.equal(await p.locator('[data-scenic="photo"]').count(), 0, 'no photo of the night view')
+      if (touch) await p.tap('[data-scenic="exit"]')
+      else await p.keyboard.press('e')
+      await read()
+      step('the window at night')
+    }
+    if (all || wrong) {
+      await use('d', 'sketchbook')
+      await read(['record', all ? 'view' : 'nothing'], ['people', 'nothing', 'view'])
+      await panel(p, 'sketch-page')
+      await F('15', 'night-sketch-page')
+      await closePanels(p)
+      await read()
+      await use('d', 'sketchbook')
+      await read(['trace'])
+      await panel(p, 'day-trace')
+      await F('16', 'night-trace')
+      const ids = (await p.locator('[data-moment]').evaluateAll((b) => b.map((x) => x.dataset.moment))).sort((a, b) => rankOf(a) - rankOf(b))
+      if (wrong) {
+        // later before earlier first: only "try again", nothing lost
+        await p.click(`[data-moment="${ids.at(-1)}"]`)
+        await p.click(`[data-moment="${ids[0]}"]`)
+        await p.click('[data-do="trace"]')
+        await p.waitForTimeout(300)
+        assert.equal(await ev(p, 'event_day_reflection_2026'), 'tried')
+        await p.click('[data-do="trace-clear"]')
+        log.wrongs?.push('the day: out of order first')
+      }
+      const pick = ids.length <= 4 ? ids : [ids[0], ids[Math.floor(ids.length / 3)], ids[Math.floor((2 * ids.length) / 3)], ids.at(-1)]
+      for (const id of pick) await p.click(`[data-moment="${id}"]`)
+      await p.click('[data-do="trace"]')
+      await p.waitForTimeout(600)
+      await F('17', 'night-trace-done')
+      assert.equal(await ev(p, 'event_day_reflection_2026'), 'kept')
+      await closePanels(p)
+      await read()
+      step(`the day in order: ${pick.join(' > ')}`)
+    }
+    if (all) {
+      await p.keyboard.press('n')
+      await panel(p, 'notebook')
+      await p.click('[data-page="today"]')
+      await p.waitForSelector('[data-today]')
+      assert.ok((await p.locator('[data-today] [data-entry]').count()) >= 5)
+      await p.waitForTimeout(900)
+      await F('18', 'night-notebook-today')
+      await closePanels(p)
+      step('the notebook: today')
+    }
+    // to bed
+    await use('a', 'bed')
+    await read(['sleep'], [])
+    await panel(p, 'sleep')
+    await F('19', 'night-sleep-ask')
+    if (wrong) {
+      await tapOr('.nh-sleep button:has-text("조금 더 있다가 잔다")')
+      await read()
+      assert.ok(!(await saved(p)).progress.objects.chapter_01, 'not asleep')
+      await use('a', 'bed')
+      await read(['sleep'], [])
+      await panel(p, 'sleep')
+      log.refused?.push('sleep: "a little longer" first')
+    }
+    await tapOr('.nh-sleep button:has-text("이제 잠든다")')
+    await mode(p, 'ending', 8000)
+    step('asleep')
+    const keys = await p.evaluate((k) => Object.keys(localStorage).filter((x) => x.startsWith(`${k}:backup-chapter01`)), KEY)
+    assert.ok(keys.length >= 1, 'a copy of the save before the ending')
+    if (refresh) {
+      await p.waitForTimeout(3000)
+      await reloadGame(p)
+      N.refreshed.push('ending')
+      await mode(p, 'ending', 8000)
+    }
+    if (all) {
+      const t0 = Date.now()
+      for (const [no, st, label] of [['22', 'date', 'ending-date'], ['23', 'line', 'ending-line'], ['24', 'end', 'ending-end'], ['25', 'next', 'ending-next']]) {
+        if (st === 'date') (await p.waitForTimeout(2500), await F('20', 'ending-room'), await p.waitForTimeout(8000), await F('21', 'ending-window'))
+        await p.waitForSelector(`[data-ending="${st}"]`, { timeout: 30000 })
+        await p.waitForTimeout(2600)
+        await F(no, label)
+      }
+      await mode(p, 'chapter', 30000)
+      N.endingSeconds = Math.round((Date.now() - t0) / 1000)
+      assert.ok(N.endingSeconds >= 20 && N.endingSeconds <= 55, `the ending took ${N.endingSeconds} s`)
+      assert.equal(await p.locator('text=AI ON').count(), 0)
+    } else {
+      await p.waitForTimeout(1500)
+      if (touch) await p.tap('.nh-skip')
+      else await p.keyboard.press('e')
+      await mode(p, 'chapter', 10000)
+    }
+    step('the chapter screen')
+    await p.waitForTimeout(1300)
+    await F('26', 'chapter-complete')
+    assert.ok(await p.locator('.nh-chapter button:has-text("2029")').isDisabled())
+    if (all) {
+      await p.click('.nh-chapter button:has-text("오늘의 기록 보기")')
+      await panel(p, 'day-record')
+      await p.waitForTimeout(900)
+      await F('27', 'day-record')
+      await closePanels(p)
+      await p.click('.nh-chapter button:has-text("엔딩 다시 보기")')
+      await mode(p, 'ending', 8000)
+      await p.waitForTimeout(1500)
+      await p.keyboard.press('e')
+      await mode(p, 'chapter', 10000)
+      step('the ending again, skipped')
+    }
+    await again('chapter')
+    if (refresh) await mode(p, 'chapter', 10000)
+    const end = (await saved(p)).progress
+    const mems = Object.keys(end.memories).filter((m) => NIGHT_MEMS.includes(m))
+    N.memories = mems
+    const want = { all: NIGHT_MEMS, skip: ['memory_road_back_home', 'memory_ordinary_day'], wrong: ['memory_road_back_home', 'memory_store_before_closing', 'memory_mothers_voice', 'memory_fragments_of_today', 'memory_ordinary_day'] }[how]
+    if (want) assert.deepEqual(mems.slice().sort(), want.slice().sort(), `${how}: ${mems}`)
+    assert.ok(end.objects.chapter_01.chapterCompleted && end.objects.chapter_01.endingSeen)
+    for (const [k, v] of Object.entries(OTHERS)) assert.equal(await p.evaluate((a) => localStorage.getItem(a), k), v)
+    if (!all) await shot(p, `P-night-${name}-chapter`)
+    return N
+  } finally {
+    p.onCall = null
+  }
 }
 async function pathPlay(name, wrong) {
   const p = await open({ width: 1920, height: 1080 })
@@ -2571,14 +2937,20 @@ async function pathPlay(name, wrong) {
         log.refused.push('going home: "not yet" first')
         await useAt(p, 'go-home')
       }
-      await readTo(p, ['home'])
-      await panel(p, 'notice')
+      // "home": the rest (the ride, the title) is EPISODE 07's
+      await talkTill(p, '[data-choice="home"]')
+      await p.click('[data-choice="home"]')
+    })
+    // ---- EPISODE 07 별다를 것 없는 하루 (DEV 0.0.8): home, the night, CHAPTER 01's end
+    await part('night', async () => {
+      await nightPlay(p, wrong ? 'wrong' : 'all', log, name, { fromStreet: !!(await saved(p)).progress.flags['ep7:title'] })
     })
     const end = (await saved(p)).progress
     log.memories = Object.keys(end.memories).length
     log.memoryIds = Object.keys(end.memories)
     log.photos = await p.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('nodnaba:nothing-happened:photos:v1') || '{}')).length)
-    for (const f of ['office:done', 'office:left', 'evening:start', 'home:done']) assert.ok(end.flags[f], f)
+    for (const f of ['office:done', 'office:left', 'evening:start', 'home:done', 'ep7:start', 'chapter01:done']) assert.ok(end.flags[f], f)
+    assert.ok(end.objects.chapter_01?.chapterCompleted && end.objects.chapter_01.endingSeen, 'the chapter ended')
     assert.ok(!end.flags['office:missed'], 'a played office day is not "missed"')
     // the other games' saves were never touched
     for (const [k, v] of Object.entries(OTHERS)) assert.equal(await p.evaluate((a) => localStorage.getItem(a), k), v)
@@ -2598,6 +2970,91 @@ await test('the whole story, path A: a new story to the end of EPISODE 06, every
   console.log(`       path A: ${log.parts.length} parts, ${log.memories} memories, ${log.photos} photos`)
   // every office memory, and none twice (memories are keyed: a count of ids is the count of memories)
   for (const m of ['memory_bad_joke', 'memory_numbers_off', 'memory_broken_again', 'memory_two_coffees', 'memory_what_to_eat', 'memory_rooftop_break', 'memory_good_work']) assert.ok(log.memoryIds.includes(m), m)
+})
+// EPISODE 07 by other ways, each to the chapter screen. B, D, E go on from path A's own save at
+// the night street (a played day, not a made-up one); F and G start from DEV 0.0.7 saves.
+async function nightFrom(how, size, opts, prog) {
+  const p = await open(size, opts)
+  try {
+    await p.goto(SITE)
+    await p.evaluate((o) => { for (const [a, b] of Object.entries(o)) localStorage.setItem(a, b) }, OTHERS)
+    if (prog) {
+      await p.evaluate(([k, v]) => localStorage.setItem(k, JSON.stringify({ version: 3, progress: v })), [KEY, prog])
+      await p.goto(`${SITE}${opts?.hasTouch ? '?m' : ''}${GAME}`)
+      await mode(p, 'title')
+      await settled(p)
+      await (opts?.hasTouch ? p.tap('text=이어하기') : p.click('text=이어하기'))
+      await p.waitForSelector('.nh-stage:is([data-mode="play"], [data-mode="dialogue"], [data-mode="cut"])', { timeout: 20000 })
+      await settled(p)
+    }
+    return { p, log: await nightPlay(p, how, {}, how, { fromStreet: !!prog?.flags?.['ep7:title'] }) }
+  } catch (e) {
+    await shot(p, `P-night-${how}-failed`).catch(() => {})
+    throw e
+  } finally {
+    await p.context().close()
+  }
+}
+const fromA = () => {
+  // (working on one path: PATHS_KEEP keeps path A's save at the night street)
+  const kept = process.env.PATHS_KEEP && join(process.env.PATHS_KEEP, 'A-night-street.json')
+  if (!NIGHT_START.save && kept && existsSync(kept)) NIGHT_START.save = JSON.parse(readFileSync(kept, 'utf8'))
+  assert.ok(NIGHT_START.save, 'path A never reached the night street (its save is where B, D and E start)')
+  return NIGHT_START.save.progress
+}
+pathLog.night = {}
+await test('EPISODE 07, path B: straight home and to bed, nothing else; the ending skipped; the chapter ends all the same', async () => {
+  const { log } = await nightFrom('skip', { width: 1920, height: 1080 }, {}, fromA())
+  pathLog.night.B = log
+})
+await test('EPISODE 07, path D: the page reloaded on the street, in the shop, while the phone rings, in the ending and on the chapter screen', async () => {
+  const { log } = await nightFrom('refresh', { width: 1280, height: 720 }, {}, fromA())
+  pathLog.night.D = log
+  // (whether the phone rings before or after the room's own reload depends on how long the way in
+  // took: each of the six is reloaded once, in either order for those two)
+  assert.deepEqual(log.refreshed.slice().sort(), ['chapter', 'ending', 'ringing', 'room', 'shop', 'street'])
+  assert.deepEqual([log.refreshed[0], log.refreshed[1], ...log.refreshed.slice(-2)], ['street', 'shop', 'ending', 'chapter'])
+})
+await test('EPISODE 07, path E: a phone held sideways (844x390), touch only, to the chapter screen', async () => {
+  const { log } = await nightFrom('touch', { width: 844, height: 390 }, { isMobile: true, hasTouch: true, deviceScaleFactor: 2 }, fromA())
+  pathLog.night.E = log
+})
+await test('EPISODE 07, path F: a DEV 0.0.7 save stopped at the "next episode" note goes home by itself and on to the end', async () => {
+  const old = eveProgress({ scene: 'industrial_district_stop', player: { x: 600, facing: -1 }, flags: { 'evening:start': true, 'evening:intro': true, 'home:done': true, 'office:missed': true } })
+  old.time = { minutes: 1110, light: 0 }
+  const { log } = await nightFrom('skip', { width: 1920, height: 1080 }, {}, old)
+  pathLog.night.F = log
+})
+await test('EPISODE 07, path G: an old save plays the missed office day first, then goes home and to the chapter\'s end', async () => {
+  const p = await open({ width: 1920, height: 1080 })
+  try {
+    const old = along('industrial_district_stop', 900, { flags: { 'hill:arrived': true, 'hill:done': true, 'minseok:with': false, 'farewell:done': true }, events: { event_just_beautiful_2026: { state: 'watched', history: [] } }, objects: { companion: { with: false, barks: {}, chat: 0 } } })
+    for (const f of Object.keys(old.flags)) if (f.startsWith('office:')) delete old.flags[f]
+    old.time = { minutes: 1110, light: 0 }
+    old.memories = { memory_just_beautiful: '18:20', memory_warm_fishcake_soup: '17:58' }
+    await p.goto(SITE)
+    await p.evaluate((o) => { for (const [a, b] of Object.entries(o)) localStorage.setItem(a, b) }, OTHERS)
+    await openAt(p, old)
+    await readTo(p)
+    await useOn(p, 'd', 'company-door')
+    await talkTill(p, '[data-choice="go"]')
+    await p.click('[data-choice="go"]')
+    await inScene(p, 'company_lobby', 30000)
+    await officeDayShort(p, null)
+    await inScene(p, 'industrial_district_stop', 30000)
+    await readTo(p)
+    assert.ok(!(await flagOf(p, 'office:replay')))
+    await useOn(p, 'a', 'go-home')
+    await readTo(p, ['home'])
+    pathLog.night.G = await nightPlay(p, 'skip', {}, 'G')
+    const end = (await saved(p)).progress
+    for (const m of ['memory_numbers_off', 'memory_good_work', 'memory_just_beautiful', 'memory_ordinary_day']) assert.ok(end.memories[m], m)
+  } catch (e) {
+    await shot(p, 'P-night-G-failed').catch(() => {})
+    throw e
+  } finally {
+    await p.context().close()
+  }
 })
 await test('the whole story, path C: wrong answers, no for an answer, the wrong way first; on again each time', async () => {
   const log = await pathPlay('C', true)
@@ -2904,6 +3361,94 @@ await test('performance: frames per second walking in the room, the street, the 
       await p.context().close()
     }
   }
+})
+// DEV 0.0.8: the same places by day and at night, three sizes; the night view and the ending
+const NIGHT_FLAGS = { 'street:intro': true, 'street:been': true, 'episode1:title': true, openedPhone: true, 'store:been': true, 'store:greeted': true, 'evening:start': true, 'evening:intro': true, 'home:done': true, 'ep7:start': true, 'ep7:title': true, 'night:store': true, 'home:in': true, 'home:arrived': true }
+const nightProgress = (scene, x, extra = {}) => ({ scene, era: '2026', player: { x, facing: 1 }, stage: 'free', flags: NIGHT_FLAGS, time: { minutes: 1200, light: 0 }, puzzles: { 'going-out': 'x' }, items: { 'door-key': { at: '', when: '', used: true } }, objects: { box: { state: 'open' }, door: { state: 'open' }, room: { lamp: 'on' } }, events: { event_mother_call_night_2026: { state: 'talked', history: [] } }, ...extra })
+async function framesOf(p, n = 300) {
+  const ts = await p.evaluate((count) => new Promise((done) => {
+    const t = []
+    const f = (now) => (t.push(now), t.length < count ? requestAnimationFrame(f) : done(t))
+    requestAnimationFrame(f)
+  }), n)
+  const d = ts.slice(1).map((v, i) => v - ts[i]).sort((a, b) => a - b)
+  return { fps: +(d.length / ((ts.at(-1) - ts[0]) / 1000)).toFixed(1), medianMs: +d[d.length >> 1].toFixed(1), p95Ms: +d[Math.floor(d.length * 0.95)].toFixed(1) }
+}
+await test('performance at night: the street, the shop and the room by day and at night, the night view and the ending, three sizes (measured, not judged)', async () => {
+  await page.goto('about:blank')
+  perf.night = {}
+  for (const [w, h] of [[1920, 1080], [1280, 720], [844, 390]]) {
+    for (const [label, scene, x, night] of [['street day', 'neighborhood', 1300, false], ['street night', 'neighborhood', 1300, true], ['shop day', 'convenience_store', 300, false], ['shop night', 'convenience_store', 300, true], ['room day', 'bedroom', 600, false], ['room night', 'bedroom', 600, true], ['night view', 'bedroom', 520, true], ['ending', 'bedroom', 120, true]]) {
+      const p = await open({ width: w, height: h })
+      await p.goto(SITE)
+      const prog = night ? nightProgress(scene, x) : { scene, era: '2026', player: { x, facing: 1 }, stage: 'free', flags: { 'street:intro': true, 'street:been': true, 'episode1:title': true, openedPhone: true, 'store:been': true, 'store:greeted': true }, time: { minutes: 430, light: 20 }, puzzles: { 'going-out': 'x' } }
+      await p.evaluate(([k, v]) => localStorage.setItem(k, JSON.stringify({ version: 3, progress: v })), [KEY, prog])
+      await p.goto(`${SITE}?perf${GAME}`)
+      await mode(p, 'title', 60000)
+      await settled(p)
+      const t0 = Date.now()
+      await p.click('text=이어하기')
+      await p.waitForSelector('.nh-stage:is([data-mode="play"], [data-mode="dialogue"])')
+      await settled(p)
+      const enter = Date.now() - t0
+      for (let i = 0; i < 10 && (await nowMode(p)) === 'dialogue'; i++) (await p.keyboard.press('Space'), await p.waitForTimeout(250))
+      if (label === 'night view' || label === 'ending') {
+        await goTo(p, label === 'ending' ? 'a' : 'd', label === 'ending' ? 'bed' : 'window')
+        await useAt(p, label === 'ending' ? 'bed' : 'window')
+        await talkTill(p, `[data-choice="${label === 'ending' ? 'sleep' : 'look'}"]`)
+        await p.click(`[data-choice="${label === 'ending' ? 'sleep' : 'look'}"]`)
+        if (label === 'ending') (await p.click('.nh-sleep button:has-text("이제 잠든다")'), await mode(p, 'ending'), await p.waitForTimeout(8000))
+        else await p.waitForSelector('.nh-scenic[data-ready="yes"]', { timeout: 10000 })
+      } else await p.keyboard.down('d')
+      const r = { ...(await framesOf(p)), enterMs: enter }
+      await p.keyboard.up('d')
+      perf.night[`${label} ${w}x${h}`] = r
+      console.log(`       ${label} ${w}x${h}: ${r.fps} fps, median ${r.medianMs} ms, p95 ${r.p95Ms} ms, shown ${r.enterMs} ms after "continue"`)
+      await p.context().close()
+    }
+  }
+})
+await test('five minutes at night: walking the street, in and out of the shop, the room; frames, memory and listeners do not run away (measured)', async () => {
+  const p = await open({ width: 1280, height: 720 })
+  await p.goto(SITE)
+  await p.evaluate(([k, v]) => localStorage.setItem(k, JSON.stringify({ version: 3, progress: v })), [KEY, nightProgress('neighborhood', 1500, { events: {} })])
+  await p.goto(`${SITE}?perf${GAME}`)
+  await mode(p, 'title', 60000)
+  await settled(p)
+  await p.click('text=이어하기')
+  await mode(p, 'play')
+  await settled(p)
+  const samples = []
+  const t0 = Date.now()
+  let k = 0
+  while (Date.now() - t0 < 300000) {
+    const key = k++ % 2 ? 'a' : 'd'
+    await p.keyboard.down(key)
+    const fr = await framesOf(p, 120)
+    await p.keyboard.up(key)
+    for (let i = 0; i < 10 && (await nowMode(p)) !== 'play'; i++) (await p.keyboard.press('Space'), await p.waitForTimeout(250))
+    // every minute: into the shop and out again
+    if (k % 8 === 0) {
+      await goTo(p, 'a', 'store-door').catch(() => {})
+      if ((await p.locator('.nh-prompt[data-target="store-door"]').count())) {
+        await useAt(p, 'store-door')
+        await p.waitForTimeout(3000)
+        await readTo(p, ['bye'], { allow: ['drink', 'snack', 'radio'] }).catch(() => {})
+        await useOn(p, 'a', 'store-door').catch(() => {})
+        await p.waitForTimeout(3000)
+        await readTo(p).catch(() => {})
+      }
+    }
+    const live = await p.evaluate(() => ({ heapMB: performance.memory ? +(performance.memory.usedJSHeapSize / 1048576).toFixed(1) : null, listeners: window.__live?.listeners ?? null }))
+    samples.push({ s: Math.round((Date.now() - t0) / 1000), ...fr, ...live })
+  }
+  perf.nightFiveMinutes = samples
+  const first = samples.slice(0, 3)
+  const last = samples.slice(-3)
+  const avg = (a, f) => a.reduce((n, x) => n + x[f], 0) / a.length
+  console.log(`       5 min at night: fps ${avg(first, 'fps').toFixed(1)} -> ${avg(last, 'fps').toFixed(1)}, heap ${first[0].heapMB} -> ${last.at(-1).heapMB} MB, listeners ${first[0].listeners} -> ${last.at(-1).listeners}`)
+  assert.ok(last.at(-1).listeners <= first[0].listeners + 20, 'listeners keep growing')
+  await p.context().close()
 })
 await test('no error, warning or missing file on the way', async () => assert.deepEqual([...new Set(problems)], []))
 
