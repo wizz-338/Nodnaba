@@ -1,0 +1,14 @@
+{
+  "categories": {
+    "A": { "name": "산호 표식", "skus": ["A-014", "A-027", "A-105", "A-118", "A-203"] },
+    "B": { "name": "청록 표식", "skus": ["B-008", "B-032", "B-071", "B-146", "B-210"] }
+  },
+  "sizes": {
+    "S": { "name": "소형", "slots": 1, "weight": [1.2, 3.0], "speed": 1.0,  "pay": 50, "w": 34 },
+    "M": { "name": "중형", "slots": 1, "weight": [3.1, 6.0], "speed": 0.93, "pay": 60, "w": 42 },
+    "L": { "name": "대형", "slots": 2, "weight": [6.1, 9.8], "speed": 0.82, "pay": 80, "w": 56 }
+  },
+  "bonus": { "exact": 20, "good": 10, "miss": 0 },
+  "shelfSlots": 6,
+  "matPrice": 100
+}
