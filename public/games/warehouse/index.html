@@ -195,7 +195,7 @@ function panel(title,copy){
  const h=document.createElement('h2');h.textContent=title
  const p=document.createElement('p');p.textContent=copy
  dialog.append(close,h,p)
- keys.clear();destination=null
+ keys.clear()
  if(!dialog.open)dialog.showModal()
 }
 function row(title,info,label,action,disabled=false){
@@ -320,7 +320,7 @@ window.onblur=()=>keys.clear()
 function update(dt){
  let dx=Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft'))
  let dy=Number(keys.has('s')||keys.has('arrowdown'))-Number(keys.has('w')||keys.has('arrowup'))
- const speed=dt*219
+ const speed=dt*285
  if(destination){
   const next=route.at(-1),d=distance(next,person)
   if(d<=speed){
@@ -372,9 +372,12 @@ function draw(now){
  ctx.restore()
 }
 function loop(now){
- const dt=Math.min(.04,(now-last)/1000);last=now
+ const dt=Math.min(.35,(now-last)/1000);last=now
  if(active){
-  if(!dialog.open)update(dt)
+  if(!dialog.open && !document.hidden){
+   const steps=Math.max(1,Math.ceil(dt/.025))
+   for(let i=0;i<steps&&!dialog.open;i++)update(dt/steps)
+  }
   draw(now)
   $('work').textContent=game.raw?'포장 ×'+Math.min(batch(),game.raw):'자재 받기'
   if(now>notice)$('message').hidden=true
