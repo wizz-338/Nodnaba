@@ -26,7 +26,7 @@ export const GAMES = {
     platform: '모바일 · PC',
   },
   warehouse: {
-    title: '차별 종족의 불법 무기창고',
+    title: '32번 창고',
     demo: true,
     href: './games/warehouse/',
     platform: '모바일 가로 · PC',
