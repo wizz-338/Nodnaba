@@ -400,6 +400,7 @@ const BUS = {
 
 import { EVENING } from './dialogue-evening.js'
 import { OFFICE } from './dialogue-office.js'
+import { NIGHT } from './dialogue-night.js'
 
 export const DIALOGUE = {
   window: thought('오늘은 하늘이 맑다.'),
@@ -415,4 +416,5 @@ export const DIALOGUE = {
   ...BUS,
   ...EVENING,
   ...OFFICE,
+  ...NIGHT,
 }

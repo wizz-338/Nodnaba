@@ -1288,3 +1288,8 @@ if __name__ == '__main__':
     _m = importlib.util.module_from_spec(_s)
     _s.loader.exec_module(_m)
     _m.main()
+    # DEV 0.0.8: EPISODE 07, the night (made from the day pictures above; they are not changed)
+    _s = importlib.util.spec_from_file_location('nh_night', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'nothing-happened-night.py'))
+    _m = importlib.util.module_from_spec(_s)
+    _s.loader.exec_module(_m)
+    _m.main()

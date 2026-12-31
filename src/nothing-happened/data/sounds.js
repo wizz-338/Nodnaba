@@ -72,6 +72,22 @@ export const SOUNDS = {
   'printer-jam': { bus: 'sfx', gain: 0.32 },
   coffee: { bus: 'sfx', gain: 0.38 },
   elevator: { bus: 'sfx', gain: 0.3 },
+  // DEV 0.0.8: the night. The song at night (scripts/nothing-happened-music.py --night): piano alone
+  theme_unknown_song_night: { bus: 'bgm', loop: true, gain: 0.62 },
+  'wind-night': { bus: 'ambient', loop: true, gain: 0.26 },
+  'city-far': { bus: 'ambient', loop: true, gain: 0.24 },
+  'room-night': { bus: 'ambient', loop: true, gain: 0.18 },
+  'steps-far': { bus: 'ambient', gain: 0.3 },
+  'door-far': { bus: 'ambient', gain: 0.28 },
+  switch: { bus: 'sfx', gain: 0.3 },
+  'curtain-pull': { bus: 'sfx', gain: 0.32 },
+  'bag-down': { bus: 'sfx', gain: 0.34 },
+  'coat-hang': { bus: 'sfx', gain: 0.3 },
+  'bed-sit': { bus: 'sfx', gain: 0.3 },
+  drink: { bus: 'sfx', gain: 0.34 },
+  vibrate: { bus: 'sfx', loop: true, gain: 0.3 },
+  ring: { bus: 'sfx', loop: true, gain: 0.26 },
+  'call-end': { bus: 'sfx', gain: 0.3 },
 }
 
 // Every sound used now is TEMPORARY: made in game/tempSounds.js, or (the song)

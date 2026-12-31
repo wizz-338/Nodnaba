@@ -21,6 +21,9 @@ const BARK_GAP = 22 // seconds between two things he says on his own
 const BARK_LINE = 2.6 // seconds a line stays
 const CHATS = ['minseok-chat', 'minseok-chat-2', 'minseok-chat-3']
 
+// DEV 0.0.8: the way home was chosen before this version had a home to go to
+export const stoppedAtHome = (p) => !!p.flags['home:done'] && !p.flags['ep7:start'] && !p.flags['office:replay']
+
 export default class EveningScene extends RoomScene {
   enter(params = {}) {
     // (before the place starts: its start() may ask whether he is along)
@@ -37,6 +40,8 @@ export default class EveningScene extends RoomScene {
     this.sinceBark = BARK_GAP - 6
     this.companion = null
     if (p.flags['minseok:with'] && !p.flags['minseok:left']) this.join(true)
+    // DEV 0.0.8: a DEV 0.0.7 save that stopped at "EPISODE 07 개발 중" goes home now, by itself
+    if (stoppedAtHome(p)) this.engine.after(1.2, () => this.engine.scenes.current === this && this.free && this.say('home-going', [{ act: ['ride-home'] }]))
   }
 
   // ---- the light of the evening (AtmosphereSystem reads it)
@@ -151,7 +156,12 @@ export default class EveningScene extends RoomScene {
     if (!p.flags['minseok:met']) S.run([{ event: [MEET, 'skipped'] }])
     p.flags['home:done'] = true
     if (this.c.with) this.part(false)
-    this.say('home-going', [{ notice: 'ep7-dev' }])
+    this.say('home-going', [{ act: ['ride-home'] }])
+  }
+
+  // DEV 0.0.8: home (EPISODE 07): the bus, then the street at night
+  act_ride_home() {
+    this.engine.rideHome()
   }
 
   // he goes his own way (after saying goodbye, or when the player goes home)

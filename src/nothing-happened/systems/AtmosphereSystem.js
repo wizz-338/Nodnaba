@@ -47,7 +47,7 @@ export default class AtmosphereSystem {
 
   update(dt, minutes) {
     this.t += dt
-    this.light = lightAt(minutes)
+    this.light = this.fixed || lightAt(minutes) // DEV 0.0.8: a fixed light (night rooms)
     for (const d of this.dust) {
       d.x += (d.vx + Math.sin(this.t * 0.5 + d.p) * 2) * dt
       d.y += (d.vy + Math.cos(this.t * 0.4 + d.p) * 1.5) * dt
@@ -68,7 +68,16 @@ export default class AtmosphereSystem {
 
     ctx.globalCompositeOperation = 'multiply'
     ctx.fillStyle = rgba(tint, 1)
-    ctx.fillRect(camX, 0, VIEW.w, VIEW.h)
+    if (this.fixed?.keepWindow && win) {
+      // DEV 0.0.8: a room at night: the town outside keeps its own lights (only a little of
+      // the room's light falls on the window)
+      ctx.beginPath()
+      ctx.rect(camX, 0, VIEW.w, VIEW.h)
+      ctx.rect(win.x, win.y, win.w, win.h)
+      ctx.fill('evenodd')
+      ctx.fillStyle = rgba(tint.map((v) => Math.round(v + (255 - v) * 0.72)), 1)
+      ctx.fillRect(win.x, win.y, win.w, win.h)
+    } else ctx.fillRect(camX, 0, VIEW.w, VIEW.h)
 
     ctx.globalCompositeOperation = 'screen'
     const top = win.y + win.h + 8 // from the sill down
@@ -142,7 +151,7 @@ export class OutdoorAir {
 
   update(dt, minutes, camX = 0, camY = 0) {
     this.t += dt
-    this.light = lightAt(minutes)
+    this.light = this.fixed || lightAt(minutes) // DEV 0.0.8: the street at night has its light in its pictures
     const dx = this.lastX === null ? 0 : camX - this.lastX
     const dy = this.lastY === null ? 0 : camY - this.lastY
     this.lastX = camX

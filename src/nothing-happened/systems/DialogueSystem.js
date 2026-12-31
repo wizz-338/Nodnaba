@@ -101,6 +101,7 @@ export default class DialogueSystem {
       shown: Math.floor(this.shown),
       complete: this.complete,
       pause: !!l.pause,
+      phone: !!l.phone, // DEV 0.0.8: said over the phone (mother's call)
       choices: this.choices?.map(({ id, text }) => ({ id, text })) || null,
     }
   }

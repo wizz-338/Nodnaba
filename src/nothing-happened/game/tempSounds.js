@@ -495,6 +495,110 @@ Object.assign(MAKERS, {
   },
 })
 
+// ---- DEV 0.0.8: the night (EPISODE 07). The street, the room, small sounds at home
+Object.assign(MAKERS, {
+  // a winter night's wind: lower and slower than the morning's, now and then a thin whistle
+  'wind-night': () =>
+    looped(12, (raw, len) => {
+      const r = noise(401)
+      let a = 0
+      let b = 0
+      for (let i = 0; i < raw.length; i++) {
+        const t = i / RATE
+        a += (r() - a) * 0.05
+        b += (a - b) * 0.04
+        const gust = 2.4 + 1.8 * Math.sin((TAU * i) / len) ** 4
+        raw[i] = b * gust + Math.sin(TAU * (610 + 40 * Math.sin(TAU * 0.3 * t)) * t) * 0.006 * Math.max(0, Math.sin((TAU * 2 * i) / len)) ** 6
+      }
+    }),
+  // the city, far off and never quite silent
+  'city-far': () =>
+    looped(9, (raw, len) => {
+      const r = noise(409)
+      let a = 0
+      let b = 0
+      for (let i = 0; i < raw.length; i++) {
+        a += (r() - a) * 0.008
+        b += (a - b) * 0.02
+        raw[i] = b * 3.2 * (0.85 + 0.15 * Math.sin((TAU * 3 * i) / len)) + Math.sin((TAU * 58 * i) / RATE) * 0.004
+      }
+    }),
+  // a room at night: almost nothing (the hum of the house)
+  'room-night': () =>
+    looped(6, (raw) => {
+      const r = noise(419)
+      let a = 0
+      for (let i = 0; i < raw.length; i++) {
+        a += (r() - a) * 0.01
+        raw[i] = a * 0.9 + Math.sin((TAU * 60 * i) / RATE) * 0.002
+      }
+    }),
+  // someone's steps, far off down the street; a door somewhere closing
+  'steps-far': () => {
+    const out = new Float32Array(Math.floor(2.6 * RATE))
+    const r = noise(421)
+    for (let k = 0; k < 6; k++) {
+      const at = Math.floor((0.1 + k * 0.42) * RATE)
+      for (let i = 0; i < 900 && at + i < out.length; i++) out[at + i] += r() * Math.exp(-i / 160) * 0.28 * (1 - Math.abs(k - 2.5) / 4)
+    }
+    return out
+  },
+  'door-far': () => {
+    const out = new Float32Array(Math.floor(0.9 * RATE))
+    const r = noise(431)
+    let a = 0
+    for (let i = 0; i < out.length; i++) {
+      a += (r() - a) * 0.04
+      out[i] = (a * 2 + Math.sin((TAU * 70 * i) / RATE) * 0.3) * Math.exp(-i / 1800) * 0.5
+    }
+    return out
+  },
+  switch: () => {
+    const out = new Float32Array(Math.floor(0.08 * RATE))
+    const r = noise(433)
+    for (let i = 0; i < out.length; i++) out[i] = (r() * 0.6 + Math.sin((TAU * 2400 * i) / RATE) * 0.3) * Math.exp(-i / 90)
+    return out
+  },
+  'curtain-pull': () => rustle(0.9, 0.35, 437, 0.6),
+  'bag-down': () => {
+    const out = new Float32Array(Math.floor(0.4 * RATE))
+    const r = noise(439)
+    let a = 0
+    for (let i = 0; i < out.length; i++) {
+      a += (r() - a) * 0.06
+      out[i] = (a * 2.2 + Math.sin((TAU * 90 * i) / RATE) * 0.4) * Math.exp(-i / 900)
+    }
+    return out
+  },
+  'coat-hang': () => rustle(0.6, 0.25, 443, 0.5),
+  'bed-sit': () => rustle(0.8, 0.12, 449, 0.7),
+  drink: () => {
+    const out = new Float32Array(Math.floor(1.8 * RATE))
+    const r = noise(451)
+    let a = 0
+    for (let i = 0; i < out.length; i++) {
+      const p = i / out.length
+      a += (r() - a) * 0.3
+      const pour = p < 0.55 ? Math.sin((Math.PI * p) / 0.55) ** 0.5 : 0
+      const sip = p > 0.7 ? Math.exp(-((p - 0.78) ** 2) / 0.001) * 0.6 : 0
+      out[i] = a * pour * 0.35 + Math.sin(TAU * (300 + 900 * p) * (i / RATE)) * pour * 0.02 + r() * sip * 0.2
+    }
+    return out
+  },
+  // the phone on the nightstand: buzzing, and its soft tune (never loud)
+  vibrate: () => {
+    const out = new Float32Array(Math.floor(1.2 * RATE))
+    for (let i = 0; i < out.length; i++) {
+      const t = i / RATE
+      const on = (t % 0.6) < 0.38 ? 1 : 0
+      out[i] = Math.sin(TAU * 150 * t) * Math.sign(Math.sin(TAU * 30 * t)) * 0.25 * on
+    }
+    return out
+  },
+  ring: () => notes([[0, F.C5], [0.22, F.E5], [0.44, F.G5], [0.9, F.E5], [1.12, F.G5], [1.34, F.C5 * 2]], 2.6, 4),
+  'call-end': () => notes([[0, F.G4], [0.16, F.E4]], 0.6, 10),
+})
+
 export const TEMP_SOUNDS = Object.keys(MAKERS)
 
 export function tempBuffer(ac, name) {

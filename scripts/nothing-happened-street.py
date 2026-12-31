@@ -26,6 +26,16 @@ ROOT = os.path.join(HERE, '..')
 W, H, GROUND = 2400, 480, 440   # the street: world size, where feet stand
 SUN = (-0.62, -0.78)            # light direction (towards the light)
 
+# DEV 0.0.8: where the panes, lamps and lit fronts are, for the night pictures
+# (scripts/nothing-happened-night.py sets this to a list; left None, nothing is kept
+# and the day pictures come out exactly as before)
+GLASS = None
+
+
+def note(kind, box_, **kw):
+    if GLASS is not None:
+        GLASS.append(dict(kind=kind, box=tuple(int(v) for v in box_), **kw))
+
 
 def font(size=11):
     from fontTools.ttLib import TTFont
@@ -251,6 +261,7 @@ def window(im, x, y, w, h, curtain='half', seed=0, frame='#f0e6ea', bars=False, 
     shade_rect(im, (x + 2, y + 2, x + w + 2, y + h + 3), '#3c2c4c', 60)
     d.rectangle((x - 1, y - 1, x + w, y + h), fill=rgb(frame), outline=LINE)
     paste(im, glass(w - 3, h - 3, seed), x + 1, y + 1)
+    note('window', (x + 1, y + 1, x + w - 2, y + h - 2), curtain=curtain, seed=seed, bars=bars)
     r = random.Random(seed)
     cw = w - 3
     if curtain == 'half':          # two curtains drawn aside
@@ -305,6 +316,7 @@ def pole(im, x, top, bottom, seed, notice=None, lamp=False, transformer=False):
         d.rounded_rectangle((x + 4, top + 26, x + 20, top + 52), 3, fill=rgb('#a6aab8'), outline=LINE)
         d.line((x + 6, top + 28, x + 6, top + 50), fill=rgb('#d0d4de'))
     if lamp:
+        note('lamp', (x - 24, top + 28, x - 10, top + 35))
         d.line((x, top + 36, x - 16, top + 30), fill=LINE, width=2)
         d.polygon([(x - 24, top + 30), (x - 10, top + 28), (x - 12, top + 34), (x - 22, top + 35)], fill=rgb('#8e88a6'), outline=LINE)
     if notice:                      # paper taped on, a little crooked
@@ -385,10 +397,12 @@ def street():
         gx = ex + 3 + k * 33
         d.rectangle((gx, G - 89, gx + 31, G - 7), fill=rgb('#cfc9dc'), outline=LINE)
         paste(im, glass(28, 78, 30 + k, '#4c4870'), gx + 2, G - 87)
+        note('door', (gx + 2, G - 87, gx + 30, G - 9))
         d.rectangle((gx + (25 if k == 0 else 3), G - 52, gx + (27 if k == 0 else 5), G - 40), fill=rgb('#f4f0f8'), outline=LINE)
     for k in range(3):
         d.rectangle((ex - 8 - k * 3, G - 6 + k * 2, ex + 78 + k * 3, G - 4 + k * 2), fill=rgb(['#e4dbe0', '#d4cad3', '#c4b9c6'][k]), outline=LINE)
     d.rectangle((ex + 24, G - 116, ex + 46, G - 109), fill=rgb('#fff6d8'), outline=LINE)   # the lamp
+    note('entrance-lamp', (ex + 24, G - 116, ex + 46, G - 109))
     d.rectangle((ex - 4, G - 124, ex + 74, G - 110), fill=rgb('#f4ead8'), outline=rgb('#a98f7c'))
     text(d, (ex + 35, G - 123), '꽃 잎 빌 라', rgb('#6b4f62'), 11, 'ma')
     # mailboxes by the door
@@ -409,6 +423,7 @@ def street():
         y = G - 6 - k * 9
         d.rectangle((530 + k * 2, y, 582 - k * 2, y + 6), fill=mix(rgb('#b4a8c8'), rgb('#7c6f9a'), k / 10), outline=mix(LINE, rgb('#7c6f9a'), k / 10))
     d.rectangle((544, 268, 568, 290), fill=rgb('#ffe3b0'), outline=LINE)   # a warm window far inside
+    note('window', (545, 269, 567, 289), curtain='warm', seed=544)
     d.line((520, 250, 520, G), fill=LINE)
     plant(d, 586, G, 41, 9, 15, ('#4f6f62', '#6f8f6a', '#a0b888'))
 
@@ -448,6 +463,7 @@ def street():
         d.line((lx + 1, y, lx + 199, y), fill=rgb('#aaa2b4'))
     d.rectangle((lx + 4, G - 62, lx + 120, G - 4), fill=rgb('#e4dcd6'), outline=LINE)
     paste(im, glass(112, 54, 71, '#6f6a8c', ('#d9e2f7', '#f2e8f4')), lx + 6, G - 60)
+    note('closed', (lx + 6, G - 60, lx + 118, G - 6))
     for k in range(5):                                           # shirts hanging inside
         cx = lx + 14 + k * 20
         d.line((lx + 8, G - 52, lx + 116, G - 52), fill=rgb('#5a5478'))
@@ -498,6 +514,8 @@ def street():
     for k in range(0, inside.width, 2):
         idr.point((k, 2), fill=rgb('#ffffff'))
     paste(im, inside, gx0 + 2, G - 104)
+    note('store', (gx0 + 2, G - 104, gx0 + 2 + inside.width, G - 4))
+    note('store-sign', (x0 + 6, G - 140, x1 - 6, G - 112))
     o = Image.new('RGBA', inside.size, (0, 0, 0, 0))
     od = ImageDraw.Draw(o)
     for k in range(0, inside.width + 100, 46):                   # reflections on the glass
@@ -652,6 +670,7 @@ def villas(w, h, seed, tones, roofs, windows, haze=0.0, tall=(120, 230), gap=(4,
                 wx_ = x + 10 + cx_ * (bw - 16) // cols
                 wy_ = top + 14 + ry * 34
                 c = rgb(r.choice(windows))
+                note('window', (wx_ + 1, wy_ + 1, wx_ + 13, wy_ + 15), curtain='villa', seed=wx_ * 7 + wy_)
                 d.rectangle((wx_, wy_, wx_ + 14, wy_ + 16), fill=c, outline=mix(wall, LINE, 0.5))
                 d.line((wx_ + 1, wy_ + 1, wx_ + 13, wy_ + 1), fill=mix(c, (255, 255, 255), 0.4))
                 if r.random() < 0.3:

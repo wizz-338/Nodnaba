@@ -87,5 +87,8 @@ export const HINTS = [
     done: { event: ['event_just_beautiful_2026', ['arrived', 'watched', 'left']] },
     levels: ['언덕으로 가는 길은 둘이다.', '철길 건널목을 건너 계단을 오르는 지름길, 아니면 하천을 따라 도는 길.', '건널목 앞에서 E(기차가 지나가면 잠깐 기다리자), 또는 오른쪽 끝 하천길로.'],
   },
+  // DEV 0.0.8: EPISODE 07. Home, and the end of the day (nothing at home is needed: one can just sleep)
+  { id: 'home', if: { all: [{ flag: 'ep7:start' }, { not: { flag: 'home:in' } }] }, done: { flag: 'home:in' }, levels: ['오늘은 이만 들어가자.', '꽃잎빌라는 골목 왼쪽 끝, 정류장에서 걸어 돌아가는 길에 있다.', '골목 왼쪽 끝 꽃잎빌라 입구로 들어가 계단을 올라가자. 편의점에 들러도 된다.'] },
+  { id: 'night-room', if: { flag: 'home:in' }, done: { event: ['event_sleep_2026', 'slept'] }, levels: ['오늘 하루는 끝났다. 하고 싶은 걸 하다가 자면 된다.', '불을 켜거나, 창밖을 보거나, 스케치북에 오늘을 적어 둘 수도 있다. 하지 않아도 된다.', '잘 준비가 되면 침대에서 ‘이제 잔다’를 고르자.'] },
   { id: 'bus', done: { flag: 'street:bus' }, levels: ['골목을 천천히 둘러봐도 괜찮다. 출근은 버스로 한다.', '버스정류장은 골목 오른쪽 끝, 큰길 쪽에 있다.', '오른쪽 끝 버스정류장 표지판까지 걸어가자.'] },
 ]

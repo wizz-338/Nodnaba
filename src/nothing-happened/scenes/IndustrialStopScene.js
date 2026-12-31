@@ -1,5 +1,6 @@
 import { EPISODE_6, VIEW } from '../data/gameConfig.js'
 import BusSystem from '../systems/BusSystem.js'
+import { stoppedAtHome } from './EveningScene.js'
 import BusStopScene from './BusStopScene.js'
 import RoomScene from './RoomScene.js'
 
@@ -32,6 +33,8 @@ export default class IndustrialStopScene extends RoomScene {
       this.engine.caption(EPISODE_6)
       this.engine.after(2.2, () => this.engine.scenes.current === this && this.say('after-work', [{ sound: 'tap' }]))
     }
+    // DEV 0.0.8: a DEV 0.0.7 save that stopped at "EPISODE 07 개발 중" goes home now, by itself
+    if (stoppedAtHome(this.progress)) this.engine.after(1.2, () => this.engine.scenes.current === this && this.free && this.say('home-going', [{ act: ['ride-home'] }]))
     this.engine.commit()
   }
 
@@ -78,11 +81,12 @@ export default class IndustrialStopScene extends RoomScene {
   act(what) {
     if (what === 'company-door') return this.companyDoor()
     if (what === 'office-replay') return this.officeReplay()
+    if (what === 'ride-home') return this.engine.rideHome() // DEV 0.0.8: home (EPISODE 07)
     if (what !== 'go-home') return
     const f = this.progress.flags
     if (!f['minseok:met']) this.story.run([{ event: ['event_minseok_meet_2026', 'skipped'] }])
     f['home:done'] = true
-    this.say('home-going', [{ notice: 'ep7-dev' }])
+    this.say('home-going', [{ act: ['ride-home'] }])
   }
 
   drawHook(ctx, hook, cam, camY) {

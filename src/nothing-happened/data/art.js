@@ -3,7 +3,7 @@
 // into this size. (Files: assets/index.js, how to replace one: README.md)
 const s = (w, h) => ({ w, h })
 const STREET_OBJECTS = ['objects/bench', 'objects/bicycle', 'objects/pots', 'objects/umbrella', 'objects/car']
-const STORE_OBJECTS = ['objects/radio', 'objects/radio-on']
+const STORE_OBJECTS = ['objects/radio', 'objects/radio-on', 'objects/store-mop']
 const BUS_OBJECTS = ['objects/bus-17', 'objects/bus-17-open', 'objects/bus-23', 'objects/bus-23-open', 'objects/bus-41', 'objects/bus-41-open', 'objects/car-blue', 'objects/wallet']
 const STREET_PEOPLE = ['grandma', 'owner', 'worker', 'walker', 'child', 'guardian'].map((k) => `characters/${k}`)
 const char = (...k) => k.map((x) => `characters/${x}`)
@@ -147,6 +147,30 @@ export const ART = {
   ...Object.fromEntries(['jihoon', 'team-lead', 'yuna', 'seojun'].flatMap((k) => [[`characters/${k}`, s(384, 480)], [`characters/${k}-sit`, s(384, 480)]])),
   'characters/friend-minseok': s(384, 480),
   'characters/friend-minseok-sit': s(384, 480),
+  // DEV 0.0.8: EPISODE 07, the same places at night (scripts/nothing-happened-night.py)
+  'backgrounds/neighborhood-2026-night/sky': s(640, 360),
+  'backgrounds/neighborhood-2026-night/clouds-far': s(1100, 220),
+  'backgrounds/neighborhood-2026-night/clouds-near': s(1400, 320),
+  'backgrounds/neighborhood-2026-night/mountains': s(1000, 200),
+  'backgrounds/neighborhood-2026-night/far': s(1300, 200),
+  'backgrounds/neighborhood-2026-night/villas': s(2000, 300),
+  'backgrounds/neighborhood-2026-night/street': s(2400, 480),
+  'backgrounds/neighborhood-2026-night/foreground': s(2700, 160),
+  'backgrounds/bedroom-2026-night/sky': s(640, 360),
+  'backgrounds/bedroom-2026-night/clouds-far': s(960, 260),
+  'backgrounds/bedroom-2026-night/clouds-near': s(1280, 300),
+  'backgrounds/bedroom-2026-night/city': s(900, 200),
+  'backgrounds/store-2026-night/outside': s(300, 200),
+  'characters/protagonist-night': s(384, 288),
+  'characters/grandma-night': s(384, 480),
+  'characters/worker-night': s(384, 480),
+  'characters/walker-night': s(384, 480),
+  'objects/coat-on-chair': s(50, 80),
+  'objects/bag-down': s(34, 26),
+  'objects/light-switch': s(10, 16),
+  'objects/curtains-closed': s(452, 250),
+  'objects/bed-sleeping': s(212, 104),
+  'objects/store-mop': s(30, 58),
 }
 
 // what each place needs drawn, so only that is loaded before going there
@@ -154,10 +178,12 @@ export const ART = {
 const prefix = (...p) => Object.keys(ART).filter((k) => p.some((x) => k.startsWith(x)))
 export const ART_FOR = {
   title: prefix('backgrounds/title/', 'objects/title-'),
-  bedroom: prefix('backgrounds/bedroom-2026/', 'objects/', 'characters/protagonist').filter((k) => !STREET_OBJECTS.includes(k) && !STORE_OBJECTS.includes(k) && !BUS_OBJECTS.includes(k)),
-  hallway: prefix('backgrounds/bedroom-2026/', 'backgrounds/hallway-2026/', 'objects/door', 'characters/protagonist'),
-  neighborhood: [...prefix('backgrounds/neighborhood-2026/', 'characters/protagonist'), ...STREET_PEOPLE, ...STREET_OBJECTS],
-  convenience_store: [...prefix('backgrounds/store-2026/', 'objects/radio', 'characters/owner', 'characters/protagonist'), 'backgrounds/neighborhood-2026/sky'],
+  // (DEV 0.0.8: at night, what is seen from its window: the street's night pictures, from higher up)
+  bedroom: [...prefix('backgrounds/bedroom-2026/', 'backgrounds/bedroom-2026-night/', 'objects/', 'characters/protagonist'), ...['sky', 'clouds-far', 'clouds-near', 'mountains', 'far', 'villas'].map((k) => `backgrounds/neighborhood-2026-night/${k}`)].filter((k) => !STREET_OBJECTS.includes(k) && !STORE_OBJECTS.includes(k) && !BUS_OBJECTS.includes(k)),
+  // (DEV 0.0.8: and the same at night; the street's night people)
+  hallway: prefix('backgrounds/bedroom-2026/', 'backgrounds/bedroom-2026-night/', 'backgrounds/hallway-2026/', 'objects/door', 'characters/protagonist'),
+  neighborhood: [...prefix('backgrounds/neighborhood-2026/', 'backgrounds/neighborhood-2026-night/', 'characters/protagonist'), ...STREET_PEOPLE, ...STREET_OBJECTS, ...char('grandma-night', 'worker-night', 'walker-night')],
+  convenience_store: [...prefix('backgrounds/store-2026/', 'backgrounds/store-2026-night/', 'objects/radio', 'objects/store-mop', 'characters/owner', 'characters/protagonist'), 'backgrounds/neighborhood-2026/sky', 'backgrounds/neighborhood-2026-night/sky'],
   // DEV 0.0.5 (the street's sky and clouds over all three)
   bus_stop: [...prefix('backgrounds/busstop-2026/', 'objects/bus-', 'characters/protagonist'), 'objects/car', 'objects/car-blue', 'objects/wallet', ...char('grandpa', 'uni-student', 'commuter-woman', 'commuter-man', 'schoolkid'), ...['sky', 'clouds-far', 'clouds-near', 'mountains'].map((k) => `backgrounds/neighborhood-2026/${k}`)],
   city_bus: [...prefix('backgrounds/citybus-2026/', 'characters/protagonist'), ...char('driver', 'sleeper', 'phone-rider', 'window-rider', 'seat-lady', 'seat-lady-sit', 'commuter-woman', 'commuter-man'), ...['sky', 'clouds-far'].map((k) => `backgrounds/neighborhood-2026/${k}`)],

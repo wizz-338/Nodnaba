@@ -296,4 +296,85 @@ export const EVENTS = {
       2041: { note: '옥상 문은 잠겨 있다. 구름은 그대로 지나간다.' },
     },
   },
+  // ---- DEV 0.0.8: EPISODE 07 (the night). `later` here is only what the next chapter (2029)
+  // may remember: nothing of it is shown, no AI ON, no later era exists yet.
+  event_evening_routine_2026: {
+    title: '돌아오는 길',
+    npc: null,
+    era: '2026',
+    place: 'bedroom',
+    states: ['not_started', 'home', 'settled'],
+    memory: 'memory_road_back_home',
+    // notes: steps (the way home), done (what was done at home before sleeping, in order)
+    later: {
+      2029: { note: '퇴근길 골목. 가로등이 바뀌었고, 몇 집은 불이 저절로 켜진다. 할머니와 사장님이 아직 그 자리에 있는지는 그날의 기록대로.' },
+    },
+  },
+  event_night_store_2026: {
+    title: '문 닫기 전의 편의점',
+    npc: 'owner',
+    era: '2026',
+    place: 'convenience_store',
+    states: ['not_started', 'drink', 'snack', 'radio', 'greet'],
+    memory: 'memory_store_before_closing',
+    later: {
+      2029: { note: '편의점의 밤. 라디오를 고쳐 준 날을 사장님이 기억하는지는 event_radio_repair_2026, 마지막에 무엇을 했는지는 이 기록대로.' },
+    },
+  },
+  event_mother_call_night_2026: {
+    title: '엄마의 목소리',
+    npc: 'mother',
+    era: '2026',
+    place: 'bedroom',
+    // ringing -> talked, or later / declined (then she can still be called back: talked)
+    states: ['not_started', 'ringing', 'later', 'declined', 'talked'],
+    memory: 'memory_mothers_voice',
+    // notes: topic (what was told), answer (love | night | tomorrow), calledBack
+    later: {
+      2029: { note: '엄마와의 연락. 전화를 받았는지, 무슨 이야기를 했는지, 마지막에 뭐라고 했는지는 이 기록대로. 어떤 답도 정답이 아니다.' },
+    },
+  },
+  event_day_reflection_2026: {
+    title: '하루의 흔적',
+    npc: null,
+    era: '2026',
+    place: 'bedroom',
+    states: ['not_started', 'tried', 'kept'],
+    memory: 'memory_fragments_of_today',
+    puzzle: 'puzzle_day_reflection_2026',
+    // notes: picked (the moments put in order), sketch (what was written in the sketchbook)
+    later: {
+      2029: { note: '그날의 스케치북. 직접 적어 둔 하루가 있다면 그 페이지가 남아 있다.' },
+    },
+  },
+  event_bedroom_night_view_2026: {
+    title: '창밖의 밤',
+    npc: null,
+    era: '2026',
+    place: 'bedroom',
+    states: ['not_started', 'looked'],
+    memory: 'memory_night_outside_window',
+    later: {
+      2029: { note: '같은 창, 같은 동네의 밤. 불 켜진 창의 수가 조금 다르다.' },
+    },
+  },
+  event_sleep_2026: {
+    title: '잠들기',
+    npc: null,
+    era: '2026',
+    place: 'bedroom',
+    states: ['not_started', 'asked', 'slept'],
+    later: {},
+  },
+  event_chapter01_ending: {
+    title: '별다를 것 없는 하루',
+    npc: null,
+    era: '2026',
+    place: 'bedroom',
+    states: ['not_started', 'started', 'seen'],
+    memory: 'memory_ordinary_day',
+    later: {
+      2029: { note: 'CHAPTER 02 "당신을 위한 기술"의 시작. 2026년 12월 18일의 기록(progress.events, memories, objects.chapter_01)을 그대로 읽는다.' },
+    },
+  },
 }

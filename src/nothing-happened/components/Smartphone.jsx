@@ -4,6 +4,7 @@ import { START } from '../data/gameConfig.js'
 import { EVENTS, PHOTOS, THREADS, replyChain, shownThreads, unreadCount, visibleApps } from '../data/phone.js'
 import { clockLabel } from '../systems/TimeSystem.js'
 import { moveFocus } from './MenuList.jsx'
+import { Lightbox } from './Night.jsx'
 import VolumeSettings from './VolumeSettings.jsx'
 
 const ICONS = {
@@ -128,15 +129,32 @@ function Calendar() {
   )
 }
 
-const Photos = () => (
-  <ul className="nh-photos">
-    {PHOTOS.map((p) => (
-      <li key={p.id}>
-        <img src={artUrl(p.art)} alt={p.alt} />
-      </li>
-    ))}
-  </ul>
-)
+// DEV 0.0.8: the photos taken in the game come first (systems/PhotoMemorySystem.js: only
+// the ones really kept; a lost picture is simply not there), each can be opened big
+function Photos({ engine }) {
+  const [big, setBig] = useState(null)
+  const pictures = engine?.photos?.pictures() || {}
+  const taken = (engine?.photos?.list || []).filter((r) => pictures[r.id]).reverse()
+  return (
+    <>
+      <ul className="nh-photos">
+        {taken.map((r) => (
+          <li key={r.id}>
+            <button type="button" className="nh-photos__open" onClick={() => setBig(r.id)} data-photo-open={r.id}>
+              <img src={pictures[r.id]} alt="오늘 찍은 사진" />
+            </button>
+          </li>
+        ))}
+        {PHOTOS.map((p) => (
+          <li key={p.id}>
+            <img src={artUrl(p.art)} alt={p.alt} />
+          </li>
+        ))}
+      </ul>
+      {big && <Lightbox src={pictures[big]} alt="오늘 찍은 사진" onClose={() => setBig(null)} />}
+    </>
+  )
+}
 
 export default function Smartphone({ engine, progress, volumes }) {
   const [app, setApp] = useState(null)
@@ -166,7 +184,7 @@ export default function Smartphone({ engine, progress, volumes }) {
           ) : app === 'messages' ? (
             <Messages progress={progress} open={setThread} />
           ) : app === 'photos' ? (
-            <Photos />
+            <Photos engine={engine} />
           ) : app === 'calendar' ? (
             <Calendar />
           ) : app === 'settings' ? (

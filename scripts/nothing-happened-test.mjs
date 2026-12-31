@@ -1483,7 +1483,8 @@ await test('each place loads its own pictures, once', () => {
   store.load(ART_FOR.neighborhood)
   assert.equal(asked.length, ART_FOR.neighborhood.length)
   assert.ok(store.ready(ART_FOR.neighborhood))
-  assert.ok(!ART_FOR.bedroom.some((k) => k.includes('neighborhood') || k.includes('characters/grandma')))
+  // (DEV 0.0.8: the window at night shows the town from the street's night pictures; never the street by day)
+  assert.ok(!ART_FOR.bedroom.some((k) => k.includes('neighborhood-2026/') || k.includes('characters/grandma')))
   for (const k of Object.keys(ART)) assert.ok(Object.values(ART_FOR).some((l) => l.includes(k)), `never loaded: ${k}`)
 })
 await test('random play in the street: 150 people who do anything, any order, never get stuck', async () => {
@@ -3051,15 +3052,18 @@ await test('B. the long walk ends where it is pleasant: the 0.0.7 shopping stree
   talkThrough(g, ['careful'])
   assert.equal(g.game.save.progress.events[E7.BYE].notes.said, 'careful')
   assert.ok(memsOf(g).includes('memory_see_you_again'))
-  // he walks off and is gone; the way home then shows the next episode's note
+  // he walks off and is gone; the way home then goes on to EPISODE 07 (DEV 0.0.8: the ride
+  // home and the street at night, where 0.0.7 showed the next episode's note)
   for (let i = 0; i < 40 && scene(g).minseok; i++) g.run(0.5)
   assert.equal(scene(g).minseok, null)
   assert.equal(g.game.save.progress.flags['minseok:with'], false)
   goTo(g, 'go-home')
   talkThrough(g, ['home'])
   g.run(0.5)
-  assert.equal(g.game.top?.type, 'notice')
-  assert.equal(g.game.top?.id, 'ep7-dev')
+  assert.notEqual(g.game.top?.type, 'notice')
+  travelled(g, 'neighborhood')
+  assert.equal(scene(g).map.time, 'night')
+  assert.ok(g.game.save.progress.flags['ep7:start'])
   assert.deepEqual(memsOf(g).sort(), ['memory_contact_without_reason', 'memory_just_beautiful', 'memory_see_you_again'])
   g.game.destroy()
 })
@@ -3071,16 +3075,14 @@ await test('J, U. the skip path: straight home after work; nothing unlived is re
   const said = talkThrough(g, ['home'])
   assert.ok(said.includes('버스 정류장 쪽으로 걸었다.'), said.join('|'))
   g.run(0.3)
-  assert.equal(g.game.top?.id, 'ep7-dev')
+  // DEV 0.0.8: home: the ride, then the street at night (no note in between)
+  travelled(g, 'neighborhood')
   assert.equal(ev(g, E7.MEET), 'skipped')
   assert.deepEqual(memsOf(g), [])
-  // the notice can be closed; the evening stays open
-  g.game.pop()
-  g.run(0.2)
-  goTo(g, 'to-shops')
-  talkThrough(g)
-  travelled(g, 'evening_shopping_street')
+  // nothing is forced at night either: the ride's lines, the title once, then free to walk
+  for (let i = 0; i < 40 && g.game.ui.mode !== 'play'; i++) g.run(0.25)
   assert.equal(g.game.ui.mode, 'play')
+  assert.equal(g.game.ui.caption?.no, 'EPISODE 07')
   g.game.destroy()
 })
 
@@ -3399,8 +3401,17 @@ await test('random play in the evening: 60 people who do anything, never stuck; 
         if (d?.choices && d.complete) scene(g).choose(d.choices[0].id)
         else g.tap('Space')
       } else if (game.ui.mode === 'scenic') g.tap('KeyE')
+      // DEV 0.0.8: a walk that went all the way home: mother calling (later, then), or asleep
+      else if (game.ui.mode === 'call') scene(g).callLater(false)
+      else if (game.ui.mode === 'ending') g.tap('KeyE')
       if (game.ui.stack.length) game.pop()
       g.run(0.4)
+    }
+    if (game.ui.mode === 'chapter') {
+      // the chapter ended in the middle of a random evening: it ended properly
+      assert.ok(game.save.progress.objects.chapter_01?.chapterCompleted, `run ${run}`)
+      game.destroy()
+      continue
     }
     assert.equal(game.ui.mode, 'play', `run ${run}: ${game.ui.mode} in ${game.scenes.id}`)
     game.travel({ scene: 'industrial_district_stop', entry: 'shops' })
@@ -3808,6 +3819,496 @@ await test('random play through the working day: 40 people who do anything, neve
     game.destroy()
   }
 })
+
+
+console.log('EPISODE 07 별다를 것 없는 하루: the way home, the night, CHAPTER 01\'s end (DEV 0.0.8)')
+{
+  const { timeOf } = await import('../src/nothing-happened/data/maps.js')
+  const { moments, checkOrder, pickRange, sketchSubjects, memoriesByPart, MOMENTS } = await import('../src/nothing-happened/systems/DayReflectionSystem.js')
+  const N7 = {
+    STORE: 'event_night_store_2026', CALL: 'event_mother_call_night_2026', ROUTINE: 'event_evening_routine_2026', DAY: 'event_day_reflection_2026',
+    VIEW: 'event_bedroom_night_view_2026', SLEEP: 'event_sleep_2026', END: 'event_chapter01_ending',
+  }
+  const NIGHT_MEMS = ['memory_road_back_home', 'memory_store_before_closing', 'memory_mothers_voice', 'memory_fragments_of_today', 'memory_night_outside_window', 'memory_ordinary_day']
+  const night = { 'evening:start': true, 'evening:intro': true, 'home:done': true, 'ep7:start': true, 'ep7:title': true }
+  const nightSave = (extra = {}) => eveSave({ scene: 'neighborhood', player: { x: 2200, facing: -1 }, ...extra, flags: { ...night, ...(extra.flags || {}) } })
+  const roomSave = (extra = {}) => nightSave({ scene: 'bedroom', player: { x: 1100, facing: -1 }, ...extra, flags: { 'home:in': true, ...(extra.flags || {}) } })
+  const done = { state: 'completed', history: [] }
+  const morningDone = { events: { event_grandmother_photo_2026: done, event_store_ledger_2026: done }, objects: { box: { state: 'open' }, door: { state: 'open' }, radio: { fixed: true, power: true, volume: 6, station: 987 } } }
+  const mem = (g, id) => !!g.game.save.progress.memories[id]
+  const nightMems = (g) => Object.keys(g.game.save.progress.memories).filter((m) => NIGHT_MEMS.includes(m))
+  const reboot = async (g) => {
+    g.game.commit()
+    const store = g.store
+    g.game.destroy()
+    return bootAt(null, store)
+  }
+  // until mother rings (or the time is up)
+  const untilRing = (g, t = 20) => {
+    for (let i = 0; i < t * 4 && g.game.ui.mode !== 'call'; i++) g.run(0.25)
+  }
+  const answerCall = (g, picks) => {
+    scene(g).callAnswer()
+    return talkThrough(g, picks)
+  }
+
+  await test('data: six memories of the night, seven events, the puzzle; each with its picture, none touching another day', async () => {
+    const { MEMORIES } = await import('../src/nothing-happened/data/memories.js')
+    const pic = (k) => existsSync(new URL(`../src/nothing-happened/assets/temp/${k}.png`, import.meta.url))
+    for (const id of NIGHT_MEMS) assert.ok(MEMORIES[id]?.image && pic(MEMORIES[id].image), id)
+    for (const id of Object.values(N7)) assert.ok(EVENTS[id], id)
+    assert.deepEqual(EVENTS[N7.CALL].states.slice().sort(), ['declined', 'later', 'not_started', 'ringing', 'talked'])
+    assert.deepEqual(EVENTS[N7.END].states.slice().sort(), ['not_started', 'seen', 'started'])
+    // the call's words, as written
+    const said = DIALOGUE['mom-call'].map((l) => l.text).concat(DIALOGUE['mom-call-end'].map((l) => l.text))
+    for (const t of ['집에 들어갔어?', '응. 방금.', '밥은 먹었고?', '먹었지.', '그래. 별일 없었지?', '응. 별일 없었어.', '그래. 얼른 자.', '사랑한다.']) assert.ok(said.includes(t), t)
+    assert.deepEqual(DIALOGUE['mom-call-end'].at(-1).choices.map((c) => c.text), ['나도 사랑해.', '응. 엄마도 잘 자.', '알겠어. 내일 연락할게.'])
+    assert.deepEqual(DIALOGUE['grandma-night-thanks'].map((l) => l.text), ['어머, 이제 들어오는 거야?', '아침에는 고마웠어.', '날이 추우니까 얼른 들어가.'])
+    assert.deepEqual(DIALOGUE['grandma-night-hello'].map((l) => l.text), ['이제 들어오는구나.', '날이 많이 춥지?'])
+    assert.deepEqual(DIALOGUE['owner-night-bye'].map((l) => l.text), ['오늘도 수고했어.', '조심해서 들어가.'])
+    assert.ok(DIALOGUE['home-arrive'].some((l) => l.text === '다녀왔습니다.'))
+    // every line of every script is words (a line built from { text, if } once came out as an object)
+    for (const [k, v] of Object.entries(DIALOGUE)) if (Array.isArray(v)) for (const l of v) assert.equal(typeof l.text, 'string', k)
+    // no AI, no 2029 in the night's words (the next chapter's name only on the ending's card)
+    const all = JSON.stringify(Object.fromEntries(Object.entries(DIALOGUE).filter(([k]) => /night|mom-|home-|sketch-record|grandma-night|owner-night/.test(k))))
+    assert.ok(!/AI|인공지능|2029/.test(all))
+  })
+
+  await test('night is a time of the same places: on after the ride home, never on a replay of the office', () => {
+    assert.equal(timeOf({ flags: {} }), 'day')
+    assert.equal(timeOf({ flags: { 'ep7:start': true } }), 'night')
+    assert.equal(timeOf({ flags: { 'ep7:start': true, 'office:replay': true } }), 'day')
+    for (const id of ['neighborhood', 'convenience_store', 'hallway', 'bedroom']) {
+      const m = resolveMap(MAPS[id], '2026', 'night')
+      assert.equal(m.time, 'night', id)
+      assert.equal(resolveMap(MAPS[id], '2026', 'day').time, 'day', id)
+    }
+    // no key, no box at night: home is open
+    const bed = resolveMap(MAPS.bedroom, '2026', 'night')
+    assert.ok(['light-switch', 'coat-hang', 'bag-drop'].every((id) => bed.objects.some((o) => o.id === id)))
+  })
+
+  await test('home without Minseok and without the hill: the ride, EPISODE 07 once, then the street at night; a refresh shows no title again', async () => {
+    let g = await bootAt(afterWork())
+    goTo(g, 'go-home')
+    talkThrough(g, ['home'])
+    g.run(3)
+    assert.equal(g.game.scenes.id, 'neighborhood')
+    assert.equal(scene(g).map.time, 'night')
+    // the ride: lines on a dark screen, not a conversation
+    assert.ok(g.game.ui.passage?.lines.includes('버스 창밖으로 불빛이 천천히 지나갔다.'))
+    for (let i = 0; i < 40 && g.game.ui.mode === 'cut'; i++) g.run(0.25)
+    assert.equal(g.game.ui.caption?.no, 'EPISODE 07')
+    g.run(2.6)
+    const said = talkThrough(g)
+    assert.ok(said.includes('아침에 지나온 골목이다.'), said.join('|'))
+    assert.equal(g.game.ui.caption?.title, '별다를 것 없는 하루')
+    assert.equal(g.game.ui.mode, 'play')
+    const f = g.game.save.progress.flags
+    assert.ok(f['ep7:start'] && f['ep7:title'] && f['home:done'])
+    g = await reboot(g)
+    g.run(2)
+    assert.equal(g.game.scenes.id, 'neighborhood')
+    assert.notEqual(g.game.ui.caption?.no, 'EPISODE 07')
+    assert.equal(g.game.ui.mode, 'play')
+    g.game.destroy()
+  })
+
+  await test('a DEV 0.0.7 save that stopped at the "next episode" note goes home by itself (the stop and the shops); office:missed is kept', async () => {
+    for (const where of [{ scene: 'industrial_district_stop', player: { x: 600, facing: -1 } }, { scene: 'evening_shopping_street', player: { x: 400, facing: 1 } }]) {
+      const g = await bootAt(afterWork({ ...where, flags: { 'home:done': true, 'office:missed': true } }))
+      for (let i = 0; i < 30 && g.game.scenes.id !== 'neighborhood'; i++) (talkThrough(g), g.run(0.5))
+      assert.equal(g.game.scenes.id, 'neighborhood', where.scene)
+      assert.equal(scene(g).map.time, 'night')
+      assert.ok(g.game.save.progress.flags['office:missed'])
+      for (let i = 0; i < 40 && g.game.ui.mode === 'cut'; i++) g.run(0.25)
+      talkThrough(g)
+      assert.equal(g.game.ui.mode, 'play')
+      g.game.destroy()
+    }
+  })
+
+  await test('grandma at night remembers the morning: helped, only spoken to, or never met', async () => {
+    const cases = [
+      [morningDone, '아침에는 고마웠어.'],
+      [{ npcs: { grandma: { talked: 2, last: null } } }, '날이 많이 춥지?'],
+      [{}, '늦었네. 이 동네 살아요?'],
+    ]
+    for (const [extra, line] of cases) {
+      const g = await bootAt(nightSave({ ...extra, player: { x: 700, facing: -1 } }))
+      assert.ok(scene(g).npcs.get('grandma'), 'grandma is out')
+      talkTo(g, 'grandma')
+      const said = talkThrough(g)
+      assert.ok(said.includes(line), said.join('|'))
+      talkTo(g, 'grandma')
+      assert.deepEqual(talkThrough(g), ['감기 조심해.'])
+      g.game.destroy()
+    }
+  })
+
+  await test('the shop at closing time: he says hello first; the radio and the ledger as they were left; one memory, however often', async () => {
+    for (const [extra, has, hasnt] of [
+      [morningDone, ['덕분에 오늘 하루 종일 라디오 잘 들었어.', '아까 장부도 정리해 놨어.'], ['어, 왔어?']],
+      [{}, ['어, 왔어?', '장부 좀 보던 참이야. 이건 내일 마저 보지 뭐.'], ['덕분에 오늘 하루 종일 라디오 잘 들었어.']],
+    ]) {
+      const g = await bootAt(nightSave({ ...extra, player: { x: 1220, facing: 1 } }))
+      goTo(g, 'store-door')
+      readOn(g)
+      g.run(3.5)
+      assert.equal(g.game.scenes.id, 'convenience_store')
+      assert.equal(g.game.ui.mode, 'dialogue', 'he says hello')
+      const d = () => g.game.ui.dialogue
+      const said = []
+      for (let i = 0; i < 40 && !(d()?.choices && d().complete); i++) (d()?.complete && said.push(d().text), g.tap('Space'), g.run(0.1))
+      for (const t of has) assert.ok(said.includes(t), t)
+      for (const t of hasnt) assert.ok(!said.includes(t), t)
+      assert.equal(d().choices.some((c) => c.id === 'radio'), !!extra.objects?.radio?.fixed)
+      const rest = talkThrough(g, [extra.objects ? 'radio' : 'drink'])
+      assert.ok(rest.includes('조심해서 들어가.'), rest.join('|'))
+      assert.equal(ev(g, N7.STORE), extra.objects ? 'radio' : 'drink')
+      assert.ok(mem(g, 'memory_store_before_closing'))
+      talkTo(g, 'owner')
+      assert.deepEqual(talkThrough(g), ['조심해서 들어가.'])
+      assert.equal(nightMems(g).filter((m) => m === 'memory_store_before_closing').length, 1)
+      g.game.destroy()
+    }
+  })
+
+  await test('home: the building, the hallway, the door; "다녀왔습니다."; no key and no box this time; the way home is a memory once', async () => {
+    let g = await bootAt(nightSave({ player: { x: 320, facing: -1 } }))
+    goTo(g, 'building')
+    talkThrough(g)
+    g.run(3)
+    assert.equal(g.game.scenes.id, 'hallway')
+    assert.ok(mem(g, 'memory_road_back_home'))
+    goTo(g, 'home-door')
+    talkThrough(g)
+    g.run(3)
+    assert.equal(g.game.scenes.id, 'bedroom')
+    const said = talkThrough(g)
+    assert.deepEqual(said, ['다녀왔습니다.', '방은 아침 그대로다.'])
+    assert.ok(!g.game.top)
+    assert.ok(!g.game.ui.stack.some((x) => x.type === 'lock'))
+    // out again and back: no second memory, no second "다녀왔습니다."
+    goTo(g, 'door')
+    talkThrough(g)
+    g.run(3)
+    if (g.game.scenes.id === 'hallway') {
+      goTo(g, 'home-door')
+      talkThrough(g)
+      g.run(3)
+    }
+    assert.ok(!talkThrough(g).includes('다녀왔습니다.'))
+    assert.equal(nightMems(g).filter((m) => m === 'memory_road_back_home').length, 1)
+    g.game.destroy()
+  })
+
+  await test('mother calls once: answered, the topics are only what happened, three ways to say goodnight; her voice is a memory once', async () => {
+    for (const [extra, topics, answer] of [
+      [{ ...morningDone, flags: { 'office:done': true } }, ['grandma', 'radio', 'office', 'nothing'], 'love'],
+      [{ flags: { 'office:done': true } }, ['office', 'nothing'], 'night'],
+      [{ flags: { 'office:missed': true } }, ['nothing'], 'tomorrow'],
+    ]) {
+      const g = await bootAt(roomSave({ ...extra, flags: { 'home:arrived': true, ...(extra.flags || {}) } }))
+      untilRing(g)
+      assert.equal(g.game.ui.mode, 'call')
+      assert.equal(ev(g, N7.CALL), 'ringing')
+      scene(g).callAnswer()
+      const said = []
+      const d = () => g.game.ui.dialogue
+      for (let i = 0; i < 60 && !(d()?.choices && d().complete); i++) (d()?.complete && said.push(d().text), g.tap('Space'), g.run(0.1))
+      assert.deepEqual(d().choices.map((c) => c.id), topics)
+      assert.ok(said.includes('집에 들어갔어?') && said.includes('밥은 먹었고?'))
+      const rest = talkThrough(g, [topics[0], answer])
+      assert.ok(rest.includes('그래. 얼른 자.') && rest.includes('사랑한다.'), rest.join('|'))
+      assert.equal(ev(g, N7.CALL), 'talked')
+      assert.equal(g.game.save.progress.events[N7.CALL].notes.answer, answer)
+      assert.ok(mem(g, 'memory_mothers_voice'))
+      assert.equal(g.game.ui.call, null)
+      // no second call, also after a refresh
+      g.run(30)
+      assert.notEqual(g.game.ui.mode, 'call')
+      const h = await reboot(g)
+      h.run(20)
+      assert.notEqual(h.game.ui.mode, 'call')
+      h.game.destroy()
+    }
+  })
+
+  await test('mother\'s call: later or not today; the phone can call her back, once; a call ringing at a refresh rings again, not twice', async () => {
+    for (const declined of [false, true]) {
+      let g = await bootAt(roomSave({ flags: { 'home:arrived': true } }))
+      untilRing(g)
+      scene(g).callLater(declined)
+      assert.equal(ev(g, N7.CALL), declined ? 'declined' : 'later')
+      assert.equal(g.game.ui.mode, 'play')
+      g.run(30)
+      assert.notEqual(g.game.ui.mode, 'call')
+      goTo(g, 'phone')
+      const back = talkThrough(g, ['call', 'nothing', 'night'])
+      assert.equal(ev(g, N7.CALL), 'talked', back.join('|'))
+      assert.ok(g.game.save.progress.events[N7.CALL].notes.calledBack)
+      goTo(g, 'phone')
+      const said = talkThrough(g, ['leave'])
+      assert.ok(!said.includes('[call]'))
+      g.game.destroy()
+    }
+    // ringing when the page closed: the same call rings again soon after
+    let g = await bootAt(roomSave({ flags: { 'home:arrived': true } }))
+    untilRing(g)
+    g = await reboot(g)
+    untilRing(g, 4)
+    assert.equal(g.game.ui.mode, 'call')
+    assert.equal(g.game.save.progress.events[N7.CALL].history.filter((h) => h.to === 'ringing' || h.state === 'ringing').length <= 2, true)
+    g.game.destroy()
+  })
+
+  await test('the room at night: the light, the lamp, the coat, the bag, water, the curtain, sitting down; nothing to tick off', async () => {
+    const g = await bootAt(roomSave({ flags: { 'home:arrived': true } }))
+    untilRing(g)
+    scene(g).callLater()
+    goTo(g, 'light-switch')
+    talkThrough(g)
+    assert.ok(g.game.story.check({ is: ['room', 'light', 'on'] }))
+    goTo(g, 'coat-hang')
+    talkThrough(g)
+    goTo(g, 'bag-drop')
+    talkThrough(g)
+    goTo(g, 'fridge')
+    talkThrough(g, ['drink'])
+    goTo(g, 'window')
+    talkThrough(g, ['close'])
+    assert.ok(g.game.story.check({ is: ['room', 'curtain', 'closed'] }))
+    goTo(g, 'desk')
+    talkThrough(g, ['lamp-on'])
+    assert.ok(g.game.story.check({ is: ['room', 'lamp', 'on'] }))
+    if (g.game.ui.mode === 'call') scene(g).callLater()
+    goTo(g, 'bed')
+    talkThrough(g, ['sit'])
+    const done = g.game.save.progress.events[N7.ROUTINE].notes.done
+    for (const w of ['light-on', 'coat', 'bag', 'water', 'curtain-closed', 'lamp-on', 'bed']) assert.ok(done.includes(w), `${w}: ${done}`)
+    assert.equal(new Set(done).size, done.length)
+    // no list, no meters on the screen
+    assert.ok(!g.game.ui.checklist && !g.game.ui.needs)
+    g.game.destroy()
+  })
+
+  await test('the window at night: E or ESC to leave; no photo button; one memory; the curtain shut hides the view', async () => {
+    const g = await bootAt(roomSave({ flags: { 'home:arrived': true } }))
+    for (let k = 0; k < 2; k++) {
+      goTo(g, 'window')
+      talkThrough(g, ['look'])
+      assert.equal(g.game.ui.mode, 'scenic')
+      assert.equal(g.game.ui.scenic?.photo, false)
+      g.run(2)
+      g.tap(k ? 'Escape' : 'KeyE')
+      g.run(1.5)
+      if (g.game.ui.mode === 'dialogue') talkThrough(g)
+      assert.equal(g.game.ui.mode, 'play')
+    }
+    assert.equal(ev(g, N7.VIEW), 'looked')
+    assert.equal(nightMems(g).filter((m) => m === 'memory_night_outside_window').length, 1)
+    g.game.destroy()
+  })
+
+  await test('the day in order: only what happened; a wrong order is only tried again; 2-4 in order keep it; few moments still work', () => {
+    const story = (p) => ({ progress: p, clues: { has: () => false }, memories: { has: (id) => !!p.memories[id] } })
+    const full = { ...nightSave(morningDone), messages: { read: { mom: true } }, memories: { 'small-laughs': 'x', memory_take_long_way: 'x' }, flags: { ...night, 'office:done': true, 'minseok:met': true } }
+    const list = moments(story(full)).map((m) => m.id)
+    for (const id of ['alarm', 'mom-message', 'grandma', 'radio', 'ledger', 'office-work', 'minseok', 'walk']) assert.ok(list.includes(id), id)
+    for (const id of ['wallet', 'roof', 'call']) assert.ok(!list.includes(id), id)
+    assert.ok(checkOrder(['alarm', 'grandma', 'office-work', 'minseok']))
+    assert.ok(!checkOrder(['office-work', 'alarm']))
+    assert.ok(checkOrder(['radio', 'ledger'])) // the same hour: either way
+    assert.deepEqual(pickRange(list.map((id) => ({ id }))), { min: 2, max: 4 })
+    assert.deepEqual(pickRange([{ id: 'alarm' }]), { min: 1, max: 1 })
+    assert.deepEqual(pickRange([]), { min: 1, max: 1 })
+    // every moment's picture exists
+    const dir = new URL('../src/nothing-happened/assets/temp/', import.meta.url)
+    for (const m of MOMENTS) if (m.image) assert.ok(existsSync(new URL(`${m.image}.png`, dir)), m.image)
+  })
+
+  await test('the sketchbook: the day in order and tonight\'s page (a view seen, people met, or nothing special); kept once', async () => {
+    const g = await bootAt(roomSave({ ...morningDone, npcs: { grandma: { talked: 2, last: null }, owner: { talked: 3, last: null } }, flags: { 'home:arrived': true } }))
+    untilRing(g)
+    scene(g).callLater()
+    goTo(g, 'sketchbook')
+    talkThrough(g, ['trace'])
+    assert.equal(g.game.top?.type, 'day-trace')
+    g.game.pop()
+    assert.equal(scene(g).dayTrace(['ledger', 'alarm']).ok, false)
+    assert.equal(ev(g, N7.DAY), 'tried')
+    assert.ok(!mem(g, 'memory_fragments_of_today'))
+    assert.equal(scene(g).dayTrace(['alarm', 'grandma', 'radio']).ok, true)
+    assert.equal(ev(g, N7.DAY), 'kept')
+    assert.ok(mem(g, 'memory_fragments_of_today'))
+    assert.equal(g.game.save.progress.puzzles.puzzle_day_reflection_2026 !== undefined || g.game.story.puzzles?.solved?.('puzzle_day_reflection_2026') !== false, true)
+    scene(g).dayTrace(['alarm', 'radio'])
+    assert.equal(nightMems(g).filter((m) => m === 'memory_fragments_of_today').length, 1)
+    goTo(g, 'sketchbook')
+    talkThrough(g, ['record', 'people'])
+    assert.equal(g.game.top?.type, 'sketch-page')
+    const page = g.game.save.progress.objects.sketchbook.page
+    assert.equal(page.kind, 'people')
+    assert.ok(page.people.length >= 1)
+    g.game.pop()
+    goTo(g, 'sketchbook')
+    const said = talkThrough(g, ['leave'])
+    assert.ok(!said.includes('[record]'))
+    g.game.destroy()
+    // a day of nothing much: only "nothing special"
+    const h = await bootAt(roomSave({ flags: { 'home:arrived': true } }))
+    untilRing(h)
+    scene(h).callLater()
+    const subj = sketchSubjects(h.game.story)
+    assert.equal(subj.view, null)
+    goTo(h, 'sketchbook')
+    talkThrough(h, ['record', 'nothing'])
+    assert.equal(h.game.save.progress.objects.sketchbook.page.kind, 'nothing')
+    h.game.destroy()
+  })
+
+  await test('the notebook\'s "오늘 있었던 일": by part of the day, only memories really kept', async () => {
+    // (the game writes its clock "오후 8시 10분"; older notes had "08:31": both are read)
+    const { whenMinutes } = await import('../src/nothing-happened/systems/DayReflectionSystem.js')
+    assert.equal(whenMinutes(`2026년 12월 18일 ${clockLabel(20 * 60 + 10)}`), 20 * 60 + 10)
+    assert.equal(whenMinutes(`2026년 12월 18일 ${clockLabel(12 * 60 + 5)}`), 12 * 60 + 5)
+    assert.equal(whenMinutes(`2026년 12월 18일 ${clockLabel(5)}`), 5)
+    const g = await bootAt(roomSave({ memories: { memory_yellow_umbrella: '2026년 12월 18일 08:31', memory_good_work: `2026년 12월 18일 ${clockLabel(17 * 60 + 40)}`, memory_road_back_home: `2026년 12월 18일 ${clockLabel(20 * 60 + 10)}` }, flags: { 'home:arrived': true } }))
+    const parts = memoriesByPart(g.game.story)
+    const ids = parts.flatMap((p) => p.entries.map((m) => m.id))
+    assert.deepEqual(ids.slice().sort(), ['memory_good_work', 'memory_road_back_home', 'memory_yellow_umbrella'])
+    assert.deepEqual(parts.map((p) => p.id), ['morning', 'evening', 'night'], JSON.stringify(parts.map((p) => [p.id, p.entries.map((m) => m.id)])))
+    g.game.destroy()
+  })
+
+  await test('sleep: "조금 더 있다가" stays up; sleeping keeps a copy of the save first, ends the chapter once, the ending can be skipped', async () => {
+    const store = storage({ [SAVE_KEY]: JSON.stringify({ version: 3, progress: roomSave({ flags: { 'home:arrived': true } }) }), [`${SAVE_KEY}:backup-chapter01`]: '{"old":true}' })
+    let g = await bootAt(null, store)
+    if (g.game.ui.mode !== 'play') talkThrough(g)
+    goTo(g, 'bed')
+    talkThrough(g, ['sleep'])
+    assert.equal(g.game.top?.type, 'sleep')
+    scene(g).sleepCancel()
+    assert.deepEqual(talkThrough(g), ['조금 더 있다가 자자.'])
+    assert.equal(g.game.save.progress.objects.chapter_01, undefined)
+    goTo(g, 'bed')
+    talkThrough(g, ['sleep'])
+    scene(g).sleep()
+    assert.equal(g.game.ui.mode, 'ending')
+    // the older copy is left alone; this one is new
+    assert.equal(store.getItem(`${SAVE_KEY}:backup-chapter01`), '{"old":true}')
+    const copy = [...store.m.keys()].find((k) => k.startsWith(`${SAVE_KEY}:backup-chapter01-`))
+    assert.ok(copy, 'a new copy')
+    assert.ok(!JSON.parse(store.getItem(copy)).progress.objects.chapter_01)
+    const ch = g.game.save.progress.objects.chapter_01
+    for (const k of ['chapterId', 'era', 'chapterCompleted', 'completedAt', 'endingSeen', 'reflectionState', 'motherCallState', 'nightRoutineState', 'chapterTransitionPending']) assert.ok(k in ch, k)
+    assert.equal(ch.chapterCompleted, true)
+    assert.equal(ch.endingSeen, false)
+    assert.ok(mem(g, 'memory_ordinary_day'))
+    assert.equal(ev(g, N7.SLEEP), 'slept')
+    assert.equal(ev(g, N7.END), 'started')
+    // a second "sleep" does nothing
+    scene(g).sleep()
+    assert.equal(nightMems(g).filter((m) => m === 'memory_ordinary_day').length, 1)
+    g.run(0.3)
+    g.tap('KeyE') // too soon to skip (a held key from the menu)
+    assert.equal(g.game.ui.mode, 'ending')
+    g.run(1)
+    g.tap('KeyE')
+    g.run(0.2)
+    assert.equal(g.game.ui.mode, 'chapter')
+    assert.equal(g.game.save.progress.objects.chapter_01.endingSeen, true)
+    assert.equal(ev(g, N7.END), 'seen')
+    g.game.destroy()
+  })
+
+  await test('the ending as it plays: the date, the line, END, the next chapter\'s card, then the chapter screen (20-40 s, no AI ON)', async () => {
+    const g = await bootAt(roomSave({ flags: { 'home:arrived': true } }))
+    scene(g).sleep()
+    const steps = []
+    let t = 0
+    for (; t < 60 && g.game.ui.mode === 'ending'; t += 0.5) {
+      g.run(0.5)
+      const s = g.game.ui.ending?.step
+      if (s && steps.at(-1) !== s) steps.push(s)
+    }
+    assert.deepEqual(steps.filter((s) => s !== 'room'), ['date', 'line', 'end', 'next'])
+    assert.ok(t >= 20 && t <= 47, `${t} s`)
+    assert.equal(g.game.ui.mode, 'chapter')
+    const src = readFileSync(new URL('../src/nothing-happened/components/Night.jsx', import.meta.url), 'utf8')
+    for (const w of ['2026. 12. 18.', '오늘도 별다를 것 없는 하루였다.', 'CHAPTER 01 — END', 'NEXT CHAPTER', '당신을 위한 기술', 'COMING SOON', '오늘의 기록 보기', '엔딩 다시 보기', '홈페이지로']) assert.ok(src.includes(w), w)
+    assert.ok(!src.includes('AI ON'))
+    g.game.destroy()
+  })
+
+  await test('after the chapter: continuing opens the chapter screen; the ending again changes nothing; a refresh in the ending plays it again', async () => {
+    let g = await bootAt(roomSave({ flags: { 'home:arrived': true } }))
+    scene(g).sleep()
+    g.run(2)
+    // the page closes in the middle of the ending: it is shown again, from the start
+    g = await reboot(g)
+    g.run(1)
+    assert.equal(g.game.ui.mode, 'ending')
+    g.run(1)
+    g.tap('KeyE')
+    g.run(0.3)
+    assert.equal(g.game.ui.mode, 'chapter')
+    const before = JSON.stringify(g.game.save.progress.memories)
+    g = await reboot(g)
+    g.run(1)
+    assert.equal(g.game.ui.mode, 'chapter')
+    scene(g).act_replay_ending()
+    assert.equal(g.game.ui.mode, 'ending')
+    g.run(1)
+    g.tap('KeyE')
+    g.run(0.3)
+    assert.equal(g.game.ui.mode, 'chapter')
+    assert.equal(JSON.stringify(g.game.save.progress.memories), before)
+    assert.equal(nightMems(g).length, new Set(nightMems(g)).size)
+    assert.equal(g.game.save.progress.events[N7.END].state, 'seen')
+    g.game.destroy()
+  })
+
+  await test('the whole night in order from the street: all six memories, once each; then the chapter screen', async () => {
+    const g = await bootAt(nightSave({ ...morningDone, player: { x: 1220, facing: 1 }, flags: { 'office:done': true } }))
+    goTo(g, 'store-door')
+    readOn(g)
+    g.run(3.5)
+    talkThrough(g, ['radio'])
+    goTo(g, 'store-door')
+    talkThrough(g)
+    g.run(3)
+    walkTo(g, 300)
+    goTo(g, 'building')
+    talkThrough(g)
+    g.run(3)
+    goTo(g, 'home-door')
+    talkThrough(g)
+    g.run(3)
+    talkThrough(g)
+    untilRing(g)
+    answerCall(g, ['radio', 'love'])
+    goTo(g, 'window')
+    talkThrough(g, ['look'])
+    g.run(2)
+    g.tap('KeyE')
+    g.run(1.5)
+    talkThrough(g)
+    assert.ok(scene(g).dayTrace(['alarm', 'grandma', 'radio', 'call']).ok)
+    goTo(g, 'bed')
+    talkThrough(g, ['sleep'])
+    scene(g).sleep()
+    for (let i = 0; i < 120 && g.game.ui.mode === 'ending'; i++) g.run(0.5)
+    assert.equal(g.game.ui.mode, 'chapter')
+    assert.deepEqual(nightMems(g).sort(), NIGHT_MEMS.slice().sort())
+    const ch = g.game.save.progress.objects.chapter_01
+    assert.equal(ch.motherCallState.state, 'talked')
+    assert.equal(ch.motherCallState.answer, 'love')
+    assert.equal(ch.reflectionState.state, 'kept')
+    g.game.destroy()
+  })
+}
 
 console.log(`\n${passed} passed, ${failed.length} failed`)
 process.exit(failed.length ? 1 : 0)

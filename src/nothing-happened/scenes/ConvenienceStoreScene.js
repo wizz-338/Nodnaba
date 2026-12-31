@@ -13,7 +13,13 @@ export default class ConvenienceStoreScene extends RoomScene {
     const first = !flags['store:been']
     flags['store:been'] = true
     flags['store:visits'] = (flags['store:visits'] || 0) + 1
-    if (first) {
+    if (this.map.time === 'night') {
+      // DEV 0.0.8: on the way home, once: he looks up from the counter and says hello first
+      if (!flags['night:store']) {
+        flags['night:store'] = true
+        this.engine.after(1, () => this.engine.scenes.current === this && this.free && this.greet('owner'))
+      }
+    } else if (first) {
       // after the door's fade: the caption once, ever; then he says hello
       this.engine.setUI({ mode: 'cut', prompt: null })
       this.engine.after(0.9, () => {

@@ -32,5 +32,12 @@ export const MEMORIES = {
   memory_what_to_eat: { title: '오늘 뭐 먹지?', text: '매일 하는 고민. 오늘도 금방 정했다.', from: '점심시간', image: 'ui/memory-office-lunch', era: '2026', place: 'company_office', npc: 'jihoon', event: 'event_office_lunch_2026' },
   memory_rooftop_break: { title: '잠깐의 옥상', text: '공장 지붕 위로 구름이 지나갔다. 잠깐, 아무 생각도 안 했다.', from: '회사 옥상', image: 'ui/memory-office-roof', era: '2026', place: 'company_rooftop', npc: null, event: 'event_office_rooftop_2026' },
   memory_good_work: { title: '수고했어', text: '매일 듣는 말인데, 오늘은 조금 다르게 들렸다.', from: '3층 사무실', image: 'ui/memory-office-evening', era: '2026', place: 'company_office', npc: 'team-lead', event: 'event_office_day_2026' },
+  // DEV 0.0.8: EPISODE 07, the night (each only for what was really done; all but the last can be missed)
+  memory_road_back_home: { title: '돌아오는 길', text: '아침에 나섰던 골목으로, 불 켜진 창들 사이를 지나 돌아왔다.', from: '밤의 골목', image: 'ui/memory-night-street', era: '2026', place: 'neighborhood', npc: null, event: 'event_evening_routine_2026' },
+  memory_store_before_closing: { title: '문 닫기 전의 편의점', text: '오늘도 수고했다는 말을 들었다. 사장님도 오늘 하루를 마치는 중이었다.', from: '모퉁이 편의점', image: 'ui/memory-night-store', era: '2026', place: 'convenience_store', npc: 'owner', event: 'event_night_store_2026' },
+  memory_mothers_voice: { title: '엄마의 목소리', text: '밥은 먹었냐고, 별일 없었냐고 물었다. 별일 없었다고 했다.', from: '밤의 전화', image: 'ui/memory-night-call', era: '2026', place: 'bedroom', npc: 'mother', event: 'event_mother_call_night_2026' },
+  memory_fragments_of_today: { title: '오늘의 조각들', text: '아침부터 저녁까지, 오늘 있었던 일을 차례로 떠올려 보았다.', from: '스케치북', image: 'ui/memory-night-fragments', era: '2026', place: 'bedroom', npc: null, event: 'event_day_reflection_2026' },
+  memory_night_outside_window: { title: '창밖의 밤', text: '불 켜진 창이 몇 개 남아 있었다. 그 너머로 구름이 천천히 지나갔다.', from: '내 방 창가', image: 'ui/memory-night-window', era: '2026', place: 'bedroom', npc: null, event: 'event_bedroom_night_view_2026' },
+  memory_ordinary_day: { title: '별다를 것 없는 하루', text: '오늘도 별다를 것 없는 하루였다.', from: '2026년 12월 18일', image: 'ui/memory-night-room', era: '2026', place: 'bedroom', npc: null, event: 'event_chapter01_ending' },
   memory_see_you_again: { title: '다음에 또 보자', text: '날짜도 정하지 않고, 다음에 또 보자고 했다.', from: '저녁 상점거리', image: 'ui/memory-shops', era: '2026', place: 'evening_shopping_street', npc: 'friend_minseok', event: 'event_see_you_again_2026' },
 }
