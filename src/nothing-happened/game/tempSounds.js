@@ -1,5 +1,7 @@
 // TEMPORARY sounds, worked out from sine waves and noise (no files). A real
 // file with the same name in assets/audio/ is used instead of these.
+import { SOUNDS } from '../data/sounds.js'
+
 const RATE = 22050
 const TAU = Math.PI * 2
 
@@ -600,10 +602,34 @@ Object.assign(MAKERS, {
 })
 
 export const TEMP_SOUNDS = Object.keys(MAKERS)
+const SOUNDS_LOOP = new Set(Object.entries(SOUNDS).filter(([, s]) => s.loop).map(([k]) => k))
 
-export function tempBuffer(ac, name) {
+// DEV 0.0.9: made sounds are kept under -1 dBFS (a few winds and the bed went over full scale and
+// were the loudest things heard), and a sound that loops has its last 40 ms faded into its first
+// so the loop has no click (the radio's static jumped at its seam)
+const CEILING = 0.89
+export function finish(data, loop = false) {
+  let peak = 0
+  for (const v of data) peak = Math.max(peak, Math.abs(v))
+  if (peak > CEILING) for (let i = 0; i < data.length; i++) data[i] *= CEILING / peak
+  if (loop && data.length > RATE) {
+    // the last 40 ms are faded into the first 40 ms, and cut off: the sample after the new end is
+    // the old tail's first, so the loop goes on as if it never turned
+    const n = Math.floor(RATE * 0.04)
+    const len = data.length - n
+    const out = data.slice(0, len)
+    for (let i = 0; i < n; i++) {
+      const k = i / n
+      out[i] = data[i] * k + data[len + i] * (1 - k)
+    }
+    return out
+  }
+  return data
+}
+
+export function tempBuffer(ac, name, loop = SOUNDS_LOOP.has(name)) {
   if (!MAKERS[name]) return null
-  const data = MAKERS[name]()
+  const data = finish(MAKERS[name](), loop)
   const buffer = ac.createBuffer(1, data.length, RATE)
   buffer.getChannelData(0).set(data)
   return buffer

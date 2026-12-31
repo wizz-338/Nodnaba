@@ -236,3 +236,13 @@
 .nh-phone .nh-volumes input { background-image: linear-gradient(to right, var(--nh-violet-d) var(--v), rgba(67, 50, 95, 0.25) var(--v)); }
 .nh-phone .nh-volumes input::-webkit-slider-thumb { background: var(--nh-night); }
 .nh-phone .nh-volumes input::-moz-range-thumb { background: var(--nh-night); }
+
+/* DEV 0.0.9: the title's settings (more rows than before) start higher and can scroll on a short
+   phone, so "돌아가기" is never off the screen */
+.nh-title .nh-pane[aria-label='설정'] { margin-top: 5cqh; max-height: 74cqh; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+.nh-title .nh-pane[aria-label='설정']::-webkit-scrollbar { display: none; }
+.nh-stage[data-touch='on'] .nh-title .nh-pane[aria-label='설정'] .nh-menu { gap: 0; }
+.nh-pause .nh-pane { max-height: 94cqh; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+.nh-pause .nh-pane::-webkit-scrollbar { display: none; }
+.nh-menu button { white-space: nowrap; }
+.nh-stage[data-touch='on'] .nh-title .nh-pane[aria-label='설정'] { margin-top: 2cqh; max-height: 80cqh; }

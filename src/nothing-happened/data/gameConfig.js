@@ -1,5 +1,5 @@
 // NOTHING HAPPENED: the numbers and names everything else reads.
-export const VERSION = 'DEV 0.0.8'
+export const VERSION = 'DEV 0.0.9'
 export const TITLE_KO = '아무 일도 없었다'
 export const TITLE_EN = 'NOTHING HAPPENED'
 export const DESCRIPTION = [
