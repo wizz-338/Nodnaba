@@ -67,3 +67,16 @@ records what was done, step by step, so work can resume after a restart.
 - **Ending** runs in the bedroom scene (mode `ending`); completion is written before it starts, so
   a refresh during it cannot lose completion or double the memory; the ending replays if it was
   never seen through, otherwise "이어하기" opens the chapter-complete screen.
+
+## Release (main 6d35384 -> 03f2755, deployed 2026-12-31)
+
+- Approved dev bc4d960a68718241954f3b83e6b23011fdaa2c3f merged --no-ff as 03f2755 (tree identical to
+  bc4d960; 80 files, all NOTHING HAPPENED + README). Normal push; Actions 52945861315 build and deploy
+  success; Pages deployment 8982220695 for 03f2755. Public site not reachable from the session
+  (proxy 403): unverified in the browser.
+- One integrated `npm run test:nothing:all -- --stress` on the merged code (12:31-16:21): 259/260;
+  path C failed at the crossing (useAt waited for a prompt hidden by Minseok's remark — a test-helper
+  race). Fixed in useAt (dev only, after the release commit); the whole browser suite again: 50/50.
+- Added for the release (dev only, not in main): new-story paths B (skip), D (refresh), E (touch
+  844x390) to the chapter screen in the stress harness; a browser release check (photo files gone,
+  refresh mid-call, refresh on the chapter screen, new story cancelled). All passed.

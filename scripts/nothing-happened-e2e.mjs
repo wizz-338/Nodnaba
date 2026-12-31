@@ -685,7 +685,12 @@ async function meetNpc(p, key, id) {
   }
 }
 async function useAt(p, id) {
-  await p.waitForSelector('.nh-prompt', { timeout: 15000 })
+  // (a companion's remark can open between reaching a thing and pressing E: it hides the prompt
+  // until it is read; it is read here, its choices never answered, and the thing must still be in reach)
+  for (let t0 = Date.now(); Date.now() - t0 < 15000 && !(await p.locator('.nh-prompt').count()); await p.waitForTimeout(200)) {
+    if ((await p.locator('.nh-talk').count()) && !(await p.locator('[data-choice]').count())) await p.keyboard.press('Space')
+  }
+  await p.waitForSelector('.nh-prompt', { timeout: 1000 })
   for (let i = 0; i < 5 && (await p.locator('.nh-prompt').getAttribute('data-target')) !== id; i++) (await p.keyboard.press('q'), await p.waitForTimeout(120))
   assert.equal(await p.locator('.nh-prompt').getAttribute('data-target'), id)
   await p.keyboard.press('e')
@@ -3448,6 +3453,92 @@ await test('five minutes at night: walking the street, in and out of the shop, t
   console.log(`       5 min at night: fps ${avg(first, 'fps').toFixed(1)} -> ${avg(last, 'fps').toFixed(1)}, heap ${first[0].heapMB} -> ${last.at(-1).heapMB} MB, listeners ${first[0].listeners} -> ${last.at(-1).listeners}`)
   assert.ok(last.at(-1).listeners <= first[0].listeners + 20, 'listeners keep growing')
   await p.context().close()
+})
+// DEV 0.0.8 release checks: saves the paths do not make on their own
+await test('release: a save whose photo files are gone; mother\'s call refreshed mid-talk; after the chapter a new story asked and cancelled', async () => {
+  const p = await open({ width: 1280, height: 720 })
+  try {
+    // photo records with no pictures left (cleared storage, another browser): nothing breaks, nothing is made up
+    const prog = nightProgress('bedroom', 900, {
+      events: {},
+      memories: { memory_just_beautiful: '2026년 12월 18일 오후 6시 20분', memory_road_back_home: '2026년 12월 18일 오후 7시 40분' },
+      objects: { box: { state: 'open' }, door: { state: 'open' }, photos: { taken: 2, list: [{ id: 'photo-1', image: true, place: 'sunset_hill', memory: 'memory_just_beautiful' }, { id: 'photo-2', image: true, place: 'sunset_hill' }] } },
+    })
+    await p.goto(SITE)
+    await p.evaluate((o) => { for (const [a, b] of Object.entries(o)) localStorage.setItem(a, b) }, OTHERS)
+    await p.evaluate(([k, v]) => (localStorage.setItem(k, JSON.stringify({ version: 3, progress: v })), localStorage.removeItem('nodnaba:nothing-happened:photos:v1')), [KEY, prog])
+    await p.goto(`${SITE}${GAME}`)
+    await mode(p, 'title')
+    await settled(p)
+    await p.click('text=이어하기')
+    await p.waitForSelector('.nh-stage:is([data-mode="play"], [data-mode="dialogue"])')
+    await settled(p)
+    await readTo(p)
+    await p.keyboard.press('Tab')
+    await p.waitForSelector('.nh-phone')
+    await p.click('[data-app="photos"]').catch(() => {})
+    await p.waitForTimeout(500)
+    assert.equal(await p.locator('.nh-phone img[alt="오늘 찍은 사진"]').count(), 0, 'no picture is shown for a photo that is gone')
+    await shot(p, 'R01-photos-gone')
+    await closePanels(p)
+    await p.keyboard.press('n')
+    await panel(p, 'notebook')
+    await p.click('[data-page="today"]')
+    await p.waitForSelector('[data-today]')
+    await p.waitForTimeout(500)
+    await shot(p, 'R02-notebook-photo-gone')
+    await closePanels(p)
+    assert.deepEqual((await saved(p)).progress.objects.photos.list.map((x) => x.id), ['photo-1', 'photo-2'], 'the records are kept')
+    // mother rings; refreshed two lines into the call: she rings again; finished once
+    await mode(p, 'call', 30000)
+    await p.click('[data-call="answer"]')
+    await p.waitForSelector('.nh-talk')
+    for (let i = 0; i < 2; i++) (await p.keyboard.press('Space'), await p.waitForTimeout(350), await p.keyboard.press('Space'), await p.waitForTimeout(350))
+    assert.equal(await ev(p, 'event_mother_call_night_2026'), 'ringing')
+    await reloadGame(p)
+    await mode(p, 'call', 10000)
+    await shot(p, 'R03-call-again-after-refresh')
+    await p.click('[data-call="answer"]')
+    await readTo(p, ['nothing', 'love'], { allow: CALL_TOPICS })
+    let end = (await saved(p)).progress
+    assert.equal(end.events.event_mother_call_night_2026.state, 'talked')
+    assert.ok(end.memories.memory_mothers_voice)
+    // to sleep; the ending skipped; refreshed at once on the chapter screen
+    await goTo(p, 'a', 'bed')
+    await useAt(p, 'bed')
+    await talkTill(p, '[data-choice="sleep"]')
+    await p.click('[data-choice="sleep"]')
+    await p.click('.nh-sleep button:has-text("이제 잠든다")')
+    await mode(p, 'ending')
+    await p.waitForTimeout(1200)
+    await p.keyboard.press('e')
+    await mode(p, 'chapter', 10000)
+    end = (await saved(p)).progress
+    assert.ok(end.objects.chapter_01.chapterCompleted && end.objects.chapter_01.endingSeen && end.memories.memory_ordinary_day, 'skipped, and still all kept')
+    await p.reload()
+    await mode(p, 'title')
+    await settled(p)
+    await p.click('text=이어하기')
+    await mode(p, 'chapter', 15000)
+    // a new story, asked and cancelled: the finished chapter stays
+    await p.click('.nh-chapter button:has-text("타이틀로")')
+    await mode(p, 'title')
+    await settled(p)
+    await p.click('text=새로운 이야기')
+    await p.waitForSelector('text=처음부터 다시 시작할까요?')
+    await p.click('.nh-pane >> text=돌아가기')
+    await p.waitForTimeout(400)
+    const after = (await saved(p)).progress
+    assert.ok(after.objects.chapter_01.chapterCompleted && after.objects.chapter_01.endingSeen)
+    assert.equal(Object.keys(after.memories).length, Object.keys(end.memories).length)
+    assert.equal(await p.evaluate((k) => Object.keys(localStorage).filter((x) => x.startsWith(`${k}:backup-chapter01`)).length, KEY), 1)
+    await p.click('text=이어하기')
+    await mode(p, 'chapter', 15000)
+    await shot(p, 'R04-chapter-after-cancel')
+    for (const [k, v] of Object.entries(OTHERS)) assert.equal(await p.evaluate((a) => localStorage.getItem(a), k), v)
+  } finally {
+    await p.context().close()
+  }
 })
 await test('no error, warning or missing file on the way', async () => assert.deepEqual([...new Set(problems)], []))
 

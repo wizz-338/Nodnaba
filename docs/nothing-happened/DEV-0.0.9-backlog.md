@@ -36,6 +36,10 @@ DEV 0.0.9 and CHAPTER 02 are not part of 0.0.8. Two lists, kept apart on purpose
 12. **32번 창고 e2e "no console errors there"** fails where fonts.googleapis.com is refused by the
     network; it does not route the fonts as the NOTHING HAPPENED tests do (not changed: not this game).
 
+13. **Release perf check (DEV 0.0.8 vs 0.0.7, headless, no GPU, 3 repeats)**: no drop in the
+    shared places (morning room, day street, shop, sunset hill). Heaviest new scenes at 1920×1080:
+    the ending about 38 fps and the night view about 48 fps (60 at 1280×720 and 844×390).
+
 ## Proposals (not defects)
 
 1. A short "previously" card on "이어하기" after the chapter screen (what was kept today), using
@@ -45,6 +49,8 @@ DEV 0.0.9 and CHAPTER 02 are not part of 0.0.8. Two lists, kept apart on purpose
 4. Hand-drawn art for the night street, room, and the ending's window view.
 5. Recorded (or composed by a person) versions of the night arrangement.
 6. Export of "오늘의 기록" as an image (the player's own day), kept locally only.
+7. Graphics: draw the ending's window view and the night view's glow layers once into an offscreen
+   canvas per size instead of every frame (the 1920×1080 numbers above); no engine rewrite needed.
 
 ## Not in 0.0.9 without a decision from the user
 

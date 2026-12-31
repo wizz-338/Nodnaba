@@ -85,6 +85,9 @@ const RUNS = JSON.parse(process.env.RUNS || 'null') || [
   { name: 'night-touch-spam', night: true, touch: true, spam: true }, { name: 'night-touch-cpu4', night: true, touch: true, cpu: 4 },
   // the whole story from a new save: by keys, by touch only, refreshed at every place
   { name: 'story-keys', story: true }, { name: 'story-touch', story: true, touch: true }, { name: 'story-refresh', story: true, refresh: true },
+  // DEV 0.0.8 release: a new story to CHAPTER 01's end — B: leaving out all that can be left out;
+  // D: refreshed at every main place; E: touch only, on a phone held sideways
+  { name: 'path-B-new-story-skip', story: true, skip: true }, { name: 'path-D-new-story-refresh', story: true, refresh: true }, { name: 'path-E-new-story-touch', story: true, touch: true },
 ]
 const results = []
 for (const run of RUNS) {
@@ -499,8 +502,13 @@ for (const run of RUNS) {
     await tap('text=이어하기')
     await playing()
     await settledE()
+    await nightOn()
+  }
+  // from the night street to the chapter screen (after a night save, or after the whole story);
+  // run.skip: nothing on the way that can be left out (no shop, no grandma, no window, the call later)
+  const nightOn = async () => {
     const again = async () => {
-      if (!run.reload) return
+      if (!run.reload && !run.refresh) return
       await p.waitForTimeout(5600)
       await p.reload()
       await p.waitForSelector('.nh-stage[data-mode="title"]', { timeout: 60000 })
@@ -525,21 +533,25 @@ for (const run of RUNS) {
       for (let i = 0; i < 4; i++) (await callNow(), await talkThroughE(picks))
     }
     await again()
-    await standE('store-door', 'left')
-    await sceneIs('convenience_store')
-    await settledE()
-    await p.waitForSelector('.nh-stage[data-mode="dialogue"]', { timeout: 10000 })
-    await talkThroughE(['radio'])
-    await hammer()
-    await standE('store-door', 'left')
-    await talkThroughE()
-    await sceneIs('neighborhood')
-    await settledE()
-    await talkThroughE()
+    if (!run.skip) {
+      await standE('store-door', 'left')
+      await sceneIs('convenience_store')
+      await settledE()
+      await p.waitForSelector('.nh-stage[data-mode="dialogue"]', { timeout: 10000 })
+      await talkThroughE(['radio', 'drink'])
+      await again()
+      await hammer()
+      await standE('store-door', 'left')
+      await talkThroughE()
+      await sceneIs('neighborhood')
+      await settledE()
+      await talkThroughE()
+    }
     await standE('building', 'left')
     await talkThroughE()
     await sceneIs('hallway')
     await settledE()
+    await again()
     await standE('home-door', 'left')
     await sceneIs('bedroom')
     await settledE()
@@ -548,11 +560,22 @@ for (const run of RUNS) {
     await hammer()
     // the call: within a quarter of a minute; refreshed while it rings, it rings again
     await p.waitForSelector('.nh-stage[data-mode="call"]', { timeout: 30000 })
-    if (run.reload) (await again(), await p.waitForSelector('.nh-stage[data-mode="call"]', { timeout: 10000 }))
-    await callNow()
-    await read()
-    const ev = (await progressOf()).events.event_mother_call_night_2026?.state
-    if (ev !== 'talked') throw new Error(`the call: ${ev}`)
+    if (run.reload || run.refresh) (await again(), await p.waitForSelector('.nh-stage[data-mode="call"]', { timeout: 10000 }))
+    if (run.skip) {
+      await tap('[data-call="later"]')
+      await talkThroughE()
+      const ev = (await progressOf()).events.event_mother_call_night_2026?.state
+      if (ev !== 'later') throw new Error(`the call: ${ev}`)
+    } else {
+      await callNow()
+      await read()
+      const ev = (await progressOf()).events.event_mother_call_night_2026?.state
+      if (ev !== 'talked') throw new Error(`the call: ${ev}`)
+    }
+    if (!run.skip) await nightWindow()
+    await nightBed()
+  }
+  const nightWindow = async () => {
     await standE('window', 'left')
     for (let i = 0; i < 20 && !(await p.locator('[data-choice="look"]').count()); i++) (run.touch ? await p.tap('.nh-talk__text') : await p.keyboard.press('Space'), await p.waitForTimeout(300))
     await p.waitForTimeout(500)
@@ -561,7 +584,19 @@ for (const run of RUNS) {
     if (run.spam) for (let i = 0; i < 5; i++) await tap('[data-scenic="exit"]').catch(() => {})
     else if (run.touch) await p.tap('[data-scenic="exit"]')
     else await p.keyboard.press('Escape')
-    await read()
+    for (let i = 0; i < 4; i++) await talkThroughE()
+  }
+  const nightBed = async () => {
+    const again = async () => {
+      if (!run.reload && !run.refresh) return
+      await p.waitForTimeout(5600)
+      await p.reload()
+      await p.waitForSelector('.nh-stage[data-mode="title"]', { timeout: 60000 })
+      await settledE()
+      await tap('text=이어하기')
+      await p.waitForSelector('.nh-stage:is([data-mode="play"], [data-mode="dialogue"], [data-mode="call"], [data-mode="ending"], [data-mode="chapter"])', { timeout: 30000 })
+      await settledE().catch(() => {})
+    }
     await standE('bed', 'left')
     for (let i = 0; i < 20 && !(await p.locator('[data-choice="sleep"]').count()); i++) (run.touch ? await p.tap('.nh-talk__text') : await p.keyboard.press('Space'), await p.waitForTimeout(300))
     await p.waitForTimeout(500)
@@ -570,16 +605,20 @@ for (const run of RUNS) {
     await tap('.nh-sleep button:has-text("이제 잠든다")')
     if (run.spam) await tap('.nh-sleep button:has-text("이제 잠든다")').catch(() => {})
     await p.waitForSelector('.nh-stage[data-mode="ending"]', { timeout: 10000 })
-    if (run.reload) (await p.waitForTimeout(2000), await again(), await p.waitForSelector('.nh-stage[data-mode="ending"]', { timeout: 10000 }))
+    if (run.reload || run.refresh) (await p.waitForTimeout(2000), await again(), await p.waitForSelector('.nh-stage[data-mode="ending"]', { timeout: 10000 }))
     await p.waitForTimeout(1500)
     for (let i = 0; i < (run.spam ? 5 : 1); i++) (run.touch ? await p.tap('.nh-skip').catch(() => {}) : await p.keyboard.press('e'), await p.waitForTimeout(60))
     await p.waitForSelector('.nh-stage[data-mode="chapter"]', { timeout: 15000 })
     await again()
-    if (run.reload) await p.waitForSelector('.nh-stage[data-mode="chapter"]', { timeout: 15000 })
+    if (run.reload || run.refresh) await p.waitForSelector('.nh-stage[data-mode="chapter"]', { timeout: 15000 })
     const end = await progressOf()
     if (!end.objects.chapter_01?.chapterCompleted || !end.objects.chapter_01.endingSeen) throw new Error('the chapter did not end')
     const mems = Object.keys(end.memories)
-    for (const m of ['memory_road_back_home', 'memory_store_before_closing', 'memory_mothers_voice', 'memory_night_outside_window', 'memory_ordinary_day']) if (!mems.includes(m)) throw new Error(`no ${m}`)
+    const want = run.skip ? ['memory_road_back_home', 'memory_ordinary_day'] : ['memory_road_back_home', 'memory_store_before_closing', 'memory_mothers_voice', 'memory_night_outside_window', 'memory_ordinary_day']
+    for (const m of want) if (!mems.includes(m)) throw new Error(`no ${m}`)
+    if (run.skip) for (const m of ['memory_store_before_closing', 'memory_mothers_voice', 'memory_night_outside_window']) if (mems.includes(m)) throw new Error(`${m}: nothing was skipped`)
+    if (mems.length !== new Set(mems).size) throw new Error('a memory twice')
+    log.chapter = { completed: true, endingSeen: true, callState: end.objects.chapter_01.motherCallState.state }
     log.memories = mems.length
     log.backups = await p.evaluate((k) => Object.keys(localStorage).filter((x) => x.startsWith(`${k}:backup-chapter01`)).length, KEY)
     if (log.backups !== 1) throw new Error(`${log.backups} chapter backups`)
@@ -918,8 +957,11 @@ for (const run of RUNS) {
     await placed('neighborhood')
     const end = await progressOf()
     if (!end.flags['ep7:start']) throw new Error('not home')
-    log.memories = Object.keys(end.memories).length
     if (!end.flags['evening:start'] || !end.flags['home:done']) throw new Error('the evening did not come round')
+    // DEV 0.0.8: on through EPISODE 07 to CHAPTER 01's end, in the same play
+    await p.waitForSelector('.nh-stage[data-mode="play"], .nh-stage[data-mode="dialogue"]', { timeout: 40000 })
+    for (let i = 0; i < 3; i++) (await p.waitForTimeout(1500), await readAllS())
+    await nightOn()
   }
   try {
     if (run.shop) {
