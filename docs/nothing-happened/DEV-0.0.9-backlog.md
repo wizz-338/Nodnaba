@@ -56,3 +56,34 @@ DEV 0.0.9 and CHAPTER 02 are not part of 0.0.8. Two lists, kept apart on purpose
 
 - Anything of CHAPTER 02 (2029, "당신을 위한 기술"): the 2029 button stays disabled.
 - Any change to the core story of EPISODES 01–07.
+
+## Status after DEV 0.0.9 (the polish update)
+
+Problems above, as they stand now:
+
+- 1 (night music unheard): still unheard. 0.0.9 adds a listening pack (WAV before/after, the OGGs,
+  analysis) for a person to listen to; peaks are now at most -1 dBFS.
+- 2 (temporary art): still temporary. Clouds and the four office rooms got a light-and-depth pass
+  from their scripts; nothing is hand-drawn.
+- 3, 4 (headless numbers, emulated touch): unchanged in kind. Phones at 667×375, 740×360 and
+  932×430 are now checked for 44 px buttons on screen (emulation).
+- 6 (bus-stop NPC flake): not reproduced in 0.0.9 runs; still unexplained, not reported as fixed.
+- 7 (`ep7-dev`): **done**, removed; unknown notes render nothing.
+- 9 (night view composition): the ending now looks down at the villas first and widens to a new
+  `city-wide` layer of towers and windows; the room/window night view keeps its framing.
+- 10 (helper races): the cause of path C's failure was also in the game (Minseok's own remark
+  took the prompt away); his remarks now wait up to 5 s while a prompt shows.
+- 13 (FHD ending and view): see DEV-0.0.9-summary.md for the 0.0.8 vs 0.0.9 numbers.
+
+New in 0.0.9, open:
+
+- **Characters and NPCs were not changed.** The sprite files are byte-identical to 0.0.8; walking
+  frames already follow distance and idles breathe. A real pass needs drawn frames.
+- **Twelve key scenes:** only the ending, the clouds (hill, title, street, evening) and the offices
+  changed visibly. The other scenes are as in 0.0.8.
+- **Motion reduction** covers the bus sway only; a general "less motion" setting (clouds, parallax,
+  the ending's zoom) is a proposal.
+- **Title labels** stay 새로운 이야기 / 이어하기 / 설정 / 홈페이지로 돌아가기 (tests and saves rely on
+  them); the 0.0.9 spec's shorter names are a choice for the user.
+- **Trailer drafts** are silent apart from the theme and use the game's own frames only; they are
+  drafts, not uploaded anywhere.
