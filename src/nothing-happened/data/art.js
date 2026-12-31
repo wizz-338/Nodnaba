@@ -153,6 +153,7 @@ export const ART = {
   'backgrounds/neighborhood-2026-night/clouds-near': s(1400, 320),
   'backgrounds/neighborhood-2026-night/mountains': s(1000, 200),
   'backgrounds/neighborhood-2026-night/far': s(1300, 200),
+  'backgrounds/neighborhood-2026-night/city-wide': s(1200, 170), // DEV 0.0.9: the town beyond, for the chapter's end
   'backgrounds/neighborhood-2026-night/villas': s(2000, 300),
   'backgrounds/neighborhood-2026-night/street': s(2400, 480),
   'backgrounds/neighborhood-2026-night/foreground': s(2700, 160),
@@ -179,7 +180,7 @@ const prefix = (...p) => Object.keys(ART).filter((k) => p.some((x) => k.startsWi
 export const ART_FOR = {
   title: prefix('backgrounds/title/', 'objects/title-'),
   // (DEV 0.0.8: at night, what is seen from its window: the street's night pictures, from higher up)
-  bedroom: [...prefix('backgrounds/bedroom-2026/', 'backgrounds/bedroom-2026-night/', 'objects/', 'characters/protagonist'), ...['sky', 'clouds-far', 'clouds-near', 'mountains', 'far', 'villas'].map((k) => `backgrounds/neighborhood-2026-night/${k}`)].filter((k) => !STREET_OBJECTS.includes(k) && !STORE_OBJECTS.includes(k) && !BUS_OBJECTS.includes(k)),
+  bedroom: [...prefix('backgrounds/bedroom-2026/', 'backgrounds/bedroom-2026-night/', 'objects/', 'characters/protagonist'), ...['sky', 'clouds-far', 'clouds-near', 'mountains', 'city-wide', 'far', 'villas'].map((k) => `backgrounds/neighborhood-2026-night/${k}`)].filter((k) => !STREET_OBJECTS.includes(k) && !STORE_OBJECTS.includes(k) && !BUS_OBJECTS.includes(k)),
   // (DEV 0.0.8: and the same at night; the street's night people)
   hallway: prefix('backgrounds/bedroom-2026/', 'backgrounds/bedroom-2026-night/', 'backgrounds/hallway-2026/', 'objects/door', 'characters/protagonist'),
   neighborhood: [...prefix('backgrounds/neighborhood-2026/', 'backgrounds/neighborhood-2026-night/', 'characters/protagonist'), ...STREET_PEOPLE, ...STREET_OBJECTS, ...char('grandma-night', 'worker-night', 'walker-night')],

@@ -1,0 +1,54 @@
+/* DEV 0.0.9: NOTHING HAPPENED's design tokens. Every panel, button and line of text takes its
+   colours, sizes, spaces and motion from here, so the whole interface reads as one quiet,
+   warm voice over the pictures. Sizes follow the 16:9 stage (cqw: 1% of its width). */
+.nh {
+  /* colour: the night-plum ink, the paper, the dusk accents */
+  --nh-plum: #2a1f49;      /* text on light, the darkest ink */
+  --nh-deep: #231a3d;      /* panels at night */
+  --nh-deeper: #1c1434;    /* the page behind the stage */
+  --nh-night: #43325f;     /* dark panel surfaces */
+  --nh-ink: #4d3a63;       /* body text on paper */
+  --nh-ink-2: #5a4377;
+  --nh-ink-3: #765f8f;     /* secondary text on paper */
+  --nh-violet: #8f7fd0;
+  --nh-violet-d: #6d5cb0;  /* my own messages, selected tabs */
+  --nh-lilac: #d9c6ee;     /* lines and borders on paper */
+  --nh-lilac-2: #eae4fa;
+  --nh-paper: #fffaf0;     /* paper panels */
+  --nh-paper-2: #fff6ea;
+  --nh-mist: #fdeef0;      /* text on dark */
+  --nh-rose: #ffa9b8;      /* the accent: focus, the selected choice, names */
+  --nh-peach: #ffd9c2;
+  /* old names, kept */
+  --plum: var(--nh-plum);
+  --mist: var(--nh-mist);
+  --rose: var(--nh-rose);
+  --peach: var(--nh-peach);
+  --violet: var(--nh-violet);
+  /* text: one scale (the reading size can be raised in the settings) */
+  --nh-text-scale: 1;
+  --nh-text-xs: calc(1.05cqw * var(--nh-text-scale));
+  --nh-text-s: calc(1.2cqw * var(--nh-text-scale));
+  --nh-text-m: calc(1.3cqw * var(--nh-text-scale));
+  --nh-text-l: calc(1.5cqw * var(--nh-text-scale));
+  --nh-text-xl: calc(2cqw * var(--nh-text-scale));
+  /* space, borders, surfaces */
+  --nh-space-1: 0.4cqw;
+  --nh-space-2: 0.8cqw;
+  --nh-space-3: 1.4cqw;
+  --nh-space-4: 2.2cqw;
+  --nh-border: max(1px, 0.12cqw);
+  --nh-radius: 0.3cqw;
+  --nh-veil: rgba(28, 20, 52, 0.72);       /* a panel over the picture */
+  --nh-veil-light: rgba(28, 20, 52, 0.38);
+  /* states */
+  --nh-selected-bg: rgba(255, 169, 184, 0.92);
+  --nh-selected-fg: var(--nh-plum);
+  --nh-disabled: 0.45;
+  /* motion */
+  --nh-ease: cubic-bezier(0.25, 0.8, 0.3, 1);
+  --nh-fast: 0.16s;
+  --nh-slow: 0.4s;
+}
+.nh--text-large { --nh-text-scale: 1.12; }
+.nh--text-larger { --nh-text-scale: 1.25; }

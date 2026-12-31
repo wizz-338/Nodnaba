@@ -147,13 +147,26 @@ def cloud_shape(w, h, seed, banks, puff=1.0, flat=True):
 
 def light(s, L, belly=0.0):
     """how lit each pixel is for a light from direction L (x right, y down, z to the eye).
-    belly: the sun is low, under the clouds: their flat bottoms take the light"""
+    belly: the sun is low, under the clouds: their flat bottoms take the light.
+    DEV 0.0.9: more depth: the side away from the light falls further into shade, each puff's
+    lower half is shadowed by the puffs over it, the flat base is a darker band, thin parts let
+    a little more light through, and the result is spread over the whole palette (it used to
+    sit in the light half of it: flat, pale clouds)"""
     L = np.array(L, float) / np.linalg.norm(L)
     lam = np.clip(s['NX'] * L[0] + s['NY'] * L[1] + s['NZ'] * L[2], -1, 1)
-    lit = 0.36 + 0.5 * lam - 0.1 * s['crease'] + 0.06 * s['fine']
-    lit = lit + 0.12 * s['HT'] - 0.3 * s['UNDER'] * (1 - belly) + 0.28 * s['UNDER'] * belly
-    lit = np.where(s['EDGE'], lit + np.where(lam > 0.1, 0.2, 0.06), lit)
-    return np.clip(lit, 0, 1)
+    inside = s['inside'].astype(float)
+    occl = blur(inside, 7)
+    occl_up = np.roll(blur(inside, 5), 6, axis=0)
+    lit = 0.30 + 0.62 * lam - 0.22 * s['crease'] + 0.07 * s['fine']
+    lit = lit - 0.16 * np.clip(occl_up - 0.55, 0, 1) * (1 - belly)
+    lit = lit + 0.14 * s['HT'] - 0.42 * s['UNDER'] * (1 - belly) + 0.3 * s['UNDER'] * belly
+    lit = np.where(s['EDGE'], lit + np.where(lam > 0.1, 0.24, 0.04), lit)
+    lit = lit + 0.06 * (1 - occl)
+    v = lit[s['inside']]
+    if v.size:
+        lo_, hi_ = np.percentile(v, 4), np.percentile(v, 97)
+        lit = (lit - lo_) / max(1e-3, hi_ - lo_)
+    return np.clip(lit, 0, 1) ** 1.15
 
 
 def encode_clouds(s):

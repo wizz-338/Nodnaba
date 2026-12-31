@@ -9,7 +9,7 @@
 //   spots   places to click: { id, label, x, y, w, h, if?, do: effects, use? }
 //           use: { item, do, no }: what happens with that item in hand, and the line without it
 //   turn    [{ label, to: view, if? }]: turning over, turning pages
-// start: a view's name, or [{ if, view }, ..., { view }]: the first that fits.
+// start: a view's name, or [{ if, view }, …, { view }]: the first that fits.
 const has = (item) => ({ item })
 const no = (c) => ({ not: c })
 const big = (id) => ({ art: `items/${id}`, x: 60, y: 15, w: 120, h: 120 })

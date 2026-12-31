@@ -10,12 +10,9 @@ const NOTICES = {
     text: ['개발 중입니다. 회사 안은 다음 버전에서 이어집니다.', '회사 앞은 그대로 열려 있으니, 더 둘러보셔도 좋습니다.'],
     stay: '회사 앞 둘러보기',
   },
-  // DEV 0.0.7: home at the end of the evening, as far as this version goes
-  'ep7-dev': {
-    title: 'EPISODE 07 — 별다를 것 없는 하루',
-    text: ['개발 중입니다. 다음 이야기는 다음 버전에서 이어집니다.', '저녁 거리는 그대로 열려 있으니, 더 걸어 봐도 좋습니다.'],
-    stay: '조금 더 걷기',
-  },
+  // (DEV 0.0.9: 'ep7-dev', the note at home after the evening in 0.0.7, was taken out: since
+  // DEV 0.0.8 the evening goes on into EPISODE 07, nothing opens it, and the panels are not kept
+  // in a save, so no save can come back to it)
   // (no longer shown: the street goes on to the bus stop since DEV 0.0.5)
   'dev-end': {
     title: '여기까지가 DEV 0.0.3입니다',
@@ -25,6 +22,7 @@ const NOTICES = {
 
 export default function Notice({ engine, panel }) {
   const n = NOTICES[panel.id]
+  if (!n) return null // a note this version no longer has
   return (
     <div className="nh-notice" role="dialog" aria-label="개발 안내" data-notice={panel.id}>
       <p className="nh-notice__tag">개발 안내 · {VERSION}</p>

@@ -1,4 +1,4 @@
-import { VIEW } from '../data/gameConfig.js'
+import { TEXT_SPEEDS, VIEW } from '../data/gameConfig.js'
 import { DIALOGUE } from '../data/dialogue.js'
 import { MAPS, resolveMap, timeOf } from '../data/maps.js'
 import { NPCS } from '../data/npcs.js'
@@ -59,6 +59,7 @@ export default class RoomScene {
       .filter((d) => d && (d.era === p.era || !d.era) && this.story.check(d.if))
     this.npcs = new NpcSystem(defs)
     this.talk = new DialogueSystem(DIALOGUE, { check: this.story.check, era: p.era, onLine: (l) => this.onLine(l) })
+    this.talk.speed = TEXT_SPEEDS[engine.save.textSpeed] ?? 1
     let seed = 9
     this.rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647
     this.emitters = (this.map.emitters || []).map((e) => ({ ...e, next: 1 + this.rand() * e.every[0] }))

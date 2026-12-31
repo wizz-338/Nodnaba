@@ -1,4 +1,4 @@
-import { AUDIO_DEFAULTS, SAVE_KEY, SAVE_VERSION, START, VERSION } from '../data/gameConfig.js'
+import { AUDIO_DEFAULTS, SAVE_KEY, SAVE_VERSION, START, VERSION, TEXT_SPEEDS, TEXT_SIZES } from '../data/gameConfig.js'
 
 const isObj = (o) => !!o && typeof o === 'object' && !Array.isArray(o)
 const num = (v, d) => (typeof v === 'number' && Number.isFinite(v) ? v : d)
@@ -116,6 +116,9 @@ export default class SaveManager {
     this.storage = storage // localStorage, or null where the browser refuses it
     this.audio = { ...AUDIO_DEFAULTS }
     this.motion = 'normal' // DEV 0.0.5: 'calm' = no sway in the bus
+    // DEV 0.0.9: how fast the words come, and how big they are (older saves: as before)
+    this.textSpeed = 'normal'
+    this.textSize = 'normal'
     this.progress = null
     this.locked = false // a save from a newer version, or one that could not be read up: left alone
     this.problem = null // 'newer' | 'migration': why it is locked
@@ -158,6 +161,8 @@ export default class SaveManager {
     const a = isObj(doc.settings?.audio) ? doc.settings.audio : {}
     for (const k of Object.keys(AUDIO_DEFAULTS)) this.audio[k] = unit(a[k], AUDIO_DEFAULTS[k])
     this.motion = doc.settings?.motion === 'calm' ? 'calm' : 'normal'
+    this.textSpeed = TEXT_SPEEDS[doc.settings?.textSpeed] ? doc.settings.textSpeed : 'normal'
+    this.textSize = TEXT_SIZES[doc.settings?.textSize] ? doc.settings.textSize : 'normal'
     this.progress = cleanProgress(doc.progress)
   }
 
@@ -167,7 +172,7 @@ export default class SaveManager {
     try {
       this.storage.setItem(
         SAVE_KEY,
-        JSON.stringify({ version: SAVE_VERSION, game: VERSION, savedAt: new Date().toISOString(), settings: { audio: this.audio, motion: this.motion }, progress: this.progress }),
+        JSON.stringify({ version: SAVE_VERSION, game: VERSION, savedAt: new Date().toISOString(), settings: { audio: this.audio, motion: this.motion, textSpeed: this.textSpeed, textSize: this.textSize }, progress: this.progress }),
       )
       return true
     } catch {

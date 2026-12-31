@@ -20,6 +20,10 @@ const LIGHTS = {
 }
 const LAMP = { x: 928, y: 222 } // the desk lamp's head (objects/desk)
 // the chapter's end, in seconds from when sleep is chosen (all of it can be skipped)
+// DEV 0.0.9: how near the view starts (x the normal), and how long it takes to widen (s)
+const VIEW_NEAR = 1.6
+const WIDEN_FOR = 16
+const VIEW_FOCUS = [330, 262] // the villas' lit windows and the alley below them
 export const ENDING_AT = { lie: 0, dark: 2.2, moon: 4.2, toWindow: 7.5, view: 11, date: 20, line: 25, end: 31, next: 37, done: 45 }
 
 // the opening, in seconds: each line comes in, then the room slowly brightens
@@ -225,11 +229,30 @@ export default class BedroomScene extends RoomScene {
 
   draw(ctx) {
     if (!this.night) return super.draw(ctx)
-    if (this.viewK < 0.999) {
+    // (DEV 0.0.9: within a hundredth of either end the other picture is not drawn at all; the view
+    // used to keep the whole room drawn under it for seconds while it faded in to 99.9%)
+    const k = this.viewK > 0.99 ? 1 : this.viewK
+    if (k < 1) {
       super.draw(ctx)
       this.drawLights(ctx)
     }
-    if (this.viewK > 0.001) drawNightView(ctx, this.engine.art, this.t, { look: this.lookUp(), pan: 180 + (this.endT || 0) * 1.5, alpha: this.viewK })
+    if (k > 0.01) {
+      if (!this.viewBuffer && this.engine.doc?.createElement) this.viewBuffer = this.engine.doc.createElement('canvas')
+      drawNightView(ctx, this.engine.art, this.t, { look: this.lookUp(), pan: this.viewPan(), alpha: k, zoom: this.viewZoom(), focus: VIEW_FOCUS, buffer: this.viewBuffer })
+    }
+  }
+
+  // DEV 0.0.9: the chapter's end opens close on the villas and the alley, then slowly widens
+  // until the whole town is there, window after window; the rest of the view as before
+  viewZoom() {
+    if (!this.asleep || this.engine.ui.mode !== 'ending') return 1
+    const p = Math.min(1, Math.max(0, (this.endT - ENDING_AT.view) / WIDEN_FOR))
+    const e = p < 0.5 ? 4 * p * p * p : 1 - (-2 * p + 2) ** 3 / 2
+    return Math.max(1, VIEW_NEAR + (1 - VIEW_NEAR) * e)
+  }
+
+  viewPan() {
+    return 180 + (this.endT || 0) * 1.5
   }
 
   // the room's own small lights at night (added on top of its colours)
@@ -254,7 +277,12 @@ export default class BedroomScene extends RoomScene {
   lookUp() {
     if (this.engine.ui.mode === 'chapter') return 0.55
     if (!this.asleep) return 0.12
-    return Math.min(1, Math.max(0, (this.endT - ENDING_AT.view) / 12)) * 0.8
+    // DEV 0.0.9: first down at the villas and the alley; up to the town as the view widens; at
+    // the end a little higher, the sky over it all
+    const p = Math.min(1, Math.max(0, (this.endT - ENDING_AT.view) / WIDEN_FOR))
+    const e = p < 0.5 ? 4 * p * p * p : 1 - (-2 * p + 2) ** 3 / 2
+    const up = Math.min(1, Math.max(0, (this.endT - ENDING_AT.view - WIDEN_FOR) / 10))
+    return -0.9 + 0.75 * e + 0.5 * up * up * (3 - 2 * up)
   }
 
   act(what, arg) {

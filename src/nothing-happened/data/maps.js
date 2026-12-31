@@ -86,7 +86,7 @@ const BEDROOM = {
     },
   ],
   // e.g. 2041: { layers: { sky: { art: 'backgrounds/bedroom-2041/sky' } },
-  //              objects: { sketchbook: null, bed: { art: 'objects/bed-2041' } }, add: [ {...} ] }
+  //              objects: { sketchbook: null, bed: { art: 'objects/bed-2041' } }, add: [ {…} ] }
   eras: { 2026: {} },
   // DEV 0.0.8: the same room that night (EPISODE 07). The room's own pictures stay; the game
   // lights it as it runs (scenes/BedroomScene.js: the moon, the string lights, the lamps).
@@ -246,8 +246,8 @@ const NEIGHBORHOOD = {
   // the makers' note that ended DEV 0.0.3 and 0.0.4 here is gone)
   arrive: [{ x: 2262, if: { not: { flag: 'street:bus' } }, do: [{ flag: 'street:bus' }, { talk: 'bus-stop' }] }],
   // Only 2026 exists. 2029, 2033, 2037 and 2041 will be added here as
-  // { layers: {...}, objects: {...}, add: [...], npcs: [...] } with their own
-  // pictures (backgrounds/neighborhood-2033/...); data/events.js says what the
+  // { layers: {…}, objects: {…}, add: […], npcs: […] } with their own
+  // pictures (backgrounds/neighborhood-2033/…); data/events.js says what the
   // morning of 2026 should change in them.
   eras: { 2026: {} },
   // DEV 0.0.8: the same street that night (EPISODE 07). Nothing has moved; the light has.

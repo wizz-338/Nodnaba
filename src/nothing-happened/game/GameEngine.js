@@ -1,6 +1,6 @@
 import { ART_FOR } from '../data/art.js'
 import { ALBUMS } from '../data/albums.js'
-import { AUTOSAVE_SECONDS, START, VIEW } from '../data/gameConfig.js'
+import { AUTOSAVE_SECONDS, START, VIEW, TEXT_SPEEDS, TEXT_SIZES } from '../data/gameConfig.js'
 import { MAPS } from '../data/maps.js'
 import BedroomScene from '../scenes/BedroomScene.js'
 import BusStopScene from '../scenes/BusStopScene.js'
@@ -516,6 +516,22 @@ export default class GameEngine {
     this.save.motion = m === 'calm' ? 'calm' : 'normal'
     this.save.write()
     this.setUI({ motion: this.save.motion })
+  }
+
+  // DEV 0.0.9: the words' pace and size (kept with the settings)
+  setTextSpeed(v) {
+    if (!(v in TEXT_SPEEDS)) return
+    this.save.textSpeed = v
+    this.save.write()
+    if (this.scenes.current?.talk) this.scenes.current.talk.speed = TEXT_SPEEDS[v]
+    this.setUI({ textSpeed: v })
+  }
+
+  setTextSize(v) {
+    if (!(v in TEXT_SIZES)) return
+    this.save.textSize = v
+    this.save.write()
+    this.setUI({ textSize: v })
   }
 
   // ---- the shop's radio (systems/RadioSystem.js, components/RadioPanel.jsx)

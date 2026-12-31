@@ -3,7 +3,7 @@
 // The same script language as data/dialogue.js (it spreads this into DIALOGUE).
 // Nothing here explains anything: someone goes home, says goodnight, sleeps.
 // What is said depends only on what was really done today (the morning's records).
-// (a line can be just its text, or { text, if, do, ... })
+// (a line can be just its text, or { text, if, do, … })
 const me = (text, extra) => (typeof text === 'object' ? { kind: 'thought', ...text } : { kind: 'thought', text, ...extra })
 const I = (text, extra) => (typeof text === 'object' ? { kind: 'speech', speaker: '나', ...text } : { kind: 'speech', speaker: '나', text, ...extra })
 const say =

@@ -12,6 +12,7 @@ export default class DialogueSystem {
     this.shown = 0
     this.waited = 0
     this.onEnd = null
+    this.speed = 1 // DEV 0.0.9: times the usual pace, from the settings (Infinity: at once)
   }
 
   get active() {
@@ -50,7 +51,7 @@ export default class DialogueSystem {
   update(dt) {
     const l = this.line
     if (!l) return
-    if (!this.complete) this.shown = Math.min(l.text.length, this.shown + CHARS_PER_SECOND * dt)
+    if (!this.complete) this.shown = Math.min(l.text.length, this.shown + CHARS_PER_SECOND * this.speed * dt)
     // a silence goes on by itself
     else if (l.pause) {
       this.waited += dt

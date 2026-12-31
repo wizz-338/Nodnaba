@@ -8,7 +8,7 @@
 export const INTRO = ['2026년 12월 18일.', '별다를 것 없는 금요일이었다.']
 
 const thought = (...lines) => lines.map((text) => ({ kind: 'thought', text }))
-// someone speaking: say('grandma', '할머니')('line', ['line', 'look'], ...)
+// someone speaking: say('grandma', '할머니')('line', ['line', 'look'], …)
 const say =
   (npc, speaker) =>
   (...lines) =>
@@ -42,17 +42,17 @@ const STREET = {
 
   // ---- grandma: EPISODE 02
   'grandma-ask': [
-    ...grandma({ text: '총각, 잠깐만.', act: 'idle' }, { text: '이거 사진이 어디로 갔는지 모르겠네.', act: 'act' }, '우리 손녀 사진인데...'),
+    ...grandma({ text: '총각, 잠깐만.', act: 'idle' }, { text: '이거 사진이 어디로 갔는지 모르겠네.', act: 'act' }, '우리 손녀 사진인데…'),
     {
       ...grandma('어제까지는 분명히 있었는데.')[0],
       choices: [HELP, { id: 'what', text: '무슨 사진인데요?', next: 'grandma-what' }, NOT_NOW],
     },
   ],
   'grandma-what': [
-    ...grandma('우리 손녀. 이제 여섯 살.', { text: '놀이터에서 찍은 건데, 아무리 넘겨도 안 나와. 이게 손가락이 말을 안 들어서...', act: 'act' }),
+    ...grandma('우리 손녀. 이제 여섯 살.', { text: '놀이터에서 찍은 건데, 아무리 넘겨도 안 나와. 이게 손가락이 말을 안 들어서…', act: 'act' }),
     { ...grandma('바쁘면 그냥 가요. 내가 이따 딸한테 물어보지 뭐.')[0], choices: [HELP, NOT_NOW] },
   ],
-  'grandma-declined': [...grandma({ text: '아이고, 바쁜데 미안해요.', act: 'idle' }), me('...마음이 조금 걸린다.')],
+  'grandma-declined': [...grandma({ text: '아이고, 바쁜데 미안해요.', act: 'idle' }), me('…마음이 조금 걸린다.')],
   'grandma-again': [
     ...grandma('어, 아직 안 갔네. 늦겠어요.'),
     { ...grandma({ text: '나는 괜찮아요. 천천히 찾아보지 뭐.', act: 'act' })[0], choices: [{ ...HELP, text: '지금 볼게요. 잠깐이면 돼요.' }, { id: 'later', text: '다음에 봐 드릴게요.', do: [{ talk: 'grandma-later' }] }] },
@@ -60,7 +60,7 @@ const STREET = {
   'grandma-later': grandma('그래요. 조심히 가요.'),
   'grandma-hints': [
     ...grandma({ text: '아이고, 고마워요. 눈이 침침해서 원.', act: 'idle' }),
-    ...grandma('그날 비가 왔었어.', '노란 우산을 들고 있었지.', { text: '저기 놀이터에서 찍었는데...', act: 'look' }),
+    ...grandma('그날 비가 왔었어.', '노란 우산을 들고 있었지.', { text: '저기 놀이터에서 찍었는데…', act: 'look' }),
     me('비 오는 날, 노란 우산, 놀이터.'),
   ],
   'grandma-waiting': [
@@ -69,7 +69,7 @@ const STREET = {
   ],
   'grandma-found': [
     ...grandma({ text: '아, 맞다. 이거다.', act: 'act' }),
-    ...grandma('얘가 그날 집에 안 가겠다고 얼마나 울던지.', '비는 오는데 놀이터에서 계속 놀겠다고...'),
+    ...grandma('얘가 그날 집에 안 가겠다고 얼마나 울던지.', '비는 오는데 놀이터에서 계속 놀겠다고…'),
     ...grandma({ text: '벌써 이렇게 컸네.', act: 'act' }),
     { kind: 'silence', text: '……', pause: 1.6, npc: 'grandma', act: 'act' },
     ...grandma({ text: '고마워요, 총각.', act: 'idle' }),
@@ -85,11 +85,11 @@ const STREET = {
   ],
   'owner-grandma-happy': owner({ text: '할머니가 아까부터 계속 웃으시네. 뭐 좋은 일 있었나 봐.', act: 'look' }),
   'owner-again': owner({ text: '이게 다 컵라면이야. 겨울엔 이게 제일 잘 나가요.', act: 'act' }),
-  'owner-busy': owner({ text: '어이구, 허리야... 아, 아니에요. 들어가요, 들어가.', act: 'act' }),
+  'owner-busy': owner({ text: '어이구, 허리야… 아, 아니에요. 들어가요, 들어가.', act: 'act' }),
 
   // ---- the office worker: in a hurry, not unkind
-  'worker-first': [...worker({ text: '아, 네?', act: 'idle' }), ...worker({ text: '...아, 죄송해요. 버스 시간이 좀 빠듯해서.', act: 'act' }), me('나도 남들 눈에는 저렇게 보이려나.')],
-  'worker-again': worker({ text: '3분... 아니, 2분.', act: 'act' }),
+  'worker-first': [...worker({ text: '아, 네?', act: 'idle' }), ...worker({ text: '…아, 죄송해요. 버스 시간이 좀 빠듯해서.', act: 'act' }), me('나도 남들 눈에는 저렇게 보이려나.')],
+  'worker-again': worker({ text: '3분… 아니, 2분.', act: 'act' }),
 
   // ---- the man out for his walk: slow, likes to talk about the weather
   'walker-first': [...walker('좋은 아침이에요.', { text: '날이 차도 하늘은 맑네. 이런 날은 좀 걸어 줘야 돼.', act: 'look' })],
@@ -97,7 +97,7 @@ const STREET = {
     ...walker({ text: '저 나무 말이야.', act: 'look' }),
     ...walker('지금은 영 볼품없어도, 봄 되면 꽃이 제법 펴요.', '사람들이 그 앞에서 사진 찍고 그래. 그때 또 와 봐요.'),
   ],
-  'walker-again': walker('어디 가는 길이에요? ...아, 출근. 수고가 많아요.'),
+  'walker-again': walker('어디 가는 길이에요? …아, 출근. 수고가 많아요.'),
 
   // ---- the child and her mum by the playground
   'child-first': [
@@ -114,7 +114,7 @@ const STREET = {
   'child-bread': [...child({ text: '빵은 아니에요!', act: 'idle' }), ...guardian({ text: '얘가 요즘 구름만 보면 그래요. 죄송해요.', act: 'idle' })],
   'child-again': child({ text: '고래가 아까보다 더 커졌어요.', act: 'look' }),
   'guardian-first': [...guardian('추운데 얘가 놀이터 가자고 해서요.', { text: '오 분만 있다가 가려고요.', act: 'look' })],
-  'guardian-again': guardian({ text: '벌써 십 분째네요. 하하...', act: 'look' }),
+  'guardian-again': guardian({ text: '벌써 십 분째네요. 하하…', act: 'look' }),
 
   // ---- DEV 0.0.4: the corner shop, EPISODE 03
   'store-first': thought('따뜻하다. 난로 냄새가 난다.'),
@@ -142,9 +142,9 @@ const STREET = {
       ...owner({ text: '천천히 둘러봐.', act: 'act' })[0],
       choices: [
         { id: 'radio-again', text: '라디오, 제가 한번 볼게요.', if: { event: [RADIO_EV, ['not_started', 'declined']] }, do: [{ event: [RADIO_EV, 'accepted'] }, { flag: 'store:permission' }, { talk: 'owner-radio-yes' }] },
-        { id: 'radio-how', text: '라디오 말인데요...', if: { event: [RADIO_EV, 'accepted'] }, do: [{ talk: 'owner-radio-help' }] },
+        { id: 'radio-how', text: '라디오 말인데요…', if: { event: [RADIO_EV, 'accepted'] }, do: [{ talk: 'owner-radio-help' }] },
         { id: 'ledger', text: '장부는 왜 보고 계셨어요?', if: { event: [LEDGER_EV, 'not_started'] }, do: [{ event: [LEDGER_EV, 'asked'] }, { talk: 'owner-ledger-ask', then: [{ clue: 'ledger-gap' }] }] },
-        { id: 'photo', text: '벽에 걸린 사진은...', if: { all: [{ flag: 'store:photo-seen' }, { not: { memory: 'memory_fathers_things' } }] }, do: [{ talk: 'owner-photo', then: [{ memory: 'memory_fathers_things' }] }] },
+        { id: 'photo', text: '벽에 걸린 사진은…', if: { all: [{ flag: 'store:photo-seen' }, { not: { memory: 'memory_fathers_things' } }] }, do: [{ talk: 'owner-photo', then: [{ memory: 'memory_fathers_things' }] }] },
         { id: 'nothing', text: '아니에요, 그냥요.' },
       ],
     },
@@ -152,7 +152,7 @@ const STREET = {
   'owner-radio-help': [
     ...owner({ text: '드라이버랑 면봉은 계산대 아래 공구함에 있어. 행주는 난로 옆에.', act: 'look', if: notEv(RADIO_EV, 'repaired') }),
     ...owner({ text: '건전지는 진열대 맨 아래 칸. 두 개 들어가.', act: 'idle', if: notEv(RADIO_EV, 'repaired') }),
-    ...owner({ text: '주파수는... 98 몇이었던 것 같은데. 벽에 붙은 안내표 보면 있을 거야.', act: 'act', if: { is: ['radio', 'contacts', 'clean'] } }),
+    ...owner({ text: '주파수는… 98 몇이었던 것 같은데. 벽에 붙은 안내표 보면 있을 거야.', act: 'act', if: { is: ['radio', 'contacts', 'clean'] } }),
   ],
   'owner-ledger-ask': [
     ...owner({ text: '아, 이거? 어제 오후 정산이 오백 원이 안 맞아서.', act: 'act' }),
@@ -167,7 +167,7 @@ const STREET = {
   'owner-photo': [
     ...owner({ text: '아, 그거? 우리 아버지야. 가게 처음 열던 날.', act: 'look' }),
     ...owner('저 금전등록기도, 벽시계도 다 아버지가 쓰던 거야.', { text: '버리라는 사람도 많은데, 아직 잘 되니까.', act: 'act' }),
-    ...owner({ text: '...라디오도 그렇고.', act: 'idle' }),
+    ...owner({ text: '…라디오도 그렇고.', act: 'idle' }),
   ],
   'owner-radio-fixed': [
     ...owner({ text: '어.', act: 'look' }),
@@ -185,10 +185,10 @@ const STREET = {
     },
   ],
   'owner-fixed-useful': owner({ text: '그치? 옛날 물건이 튼튼해. 사람보다 낫다니까.', act: 'idle' }),
-  'owner-fixed-long': owner({ text: '아버지가 쓰시다가 나한테 왔으니까... 한 삼십 년?', act: 'act' }, '고장 나면 또 고치면 되지 뭐.'),
+  'owner-fixed-long': owner({ text: '아버지가 쓰시다가 나한테 왔으니까… 한 삼십 년?', act: 'act' }, '고장 나면 또 고치면 되지 뭐.'),
   'owner-fixed-listen': [
     { kind: 'silence', text: '……', pause: 3, npc: 'owner', act: 'look' },
-    ...owner({ text: '...좋다.', act: 'look' }),
+    ...owner({ text: '…좋다.', act: 'look' }),
     me('노래 한 곡이 끝날 때까지, 둘 다 아무 말도 하지 않았다.'),
   ],
   'owner-bye-fixed': [...owner({ text: '고마워. 조심해서 가.', act: 'idle' }), ...owner({ text: '장부도 고마웠어.', act: 'act', if: { event: [LEDGER_EV, 'completed'] } })],
@@ -246,12 +246,12 @@ const BUS = {
   ],
   'woman-route': woman('산업단지요?', '산업단지 쪽이면 시장 지나서', { text: '오른쪽으로 가는 버스였던 것 같은데요.', act: 'look' }, { text: '저도 그쪽 가요. 노선도 한번 보세요.', act: 'act' }),
   'woman-wallet': woman({ text: '제 건 아니에요.', act: 'talk' }, { text: '주인 찾아 주시게요? 착하시네.', act: 'act' }),
-  'kid-first': [...kid({ text: '...안녕하세요.', act: 'look' }), { ...kid('저 할아버지는 맨날 저 벤치 끝에 앉아요.')[0], choices: [askWallet('schoolkid', 'kid-wallet'), BYE] }],
+  'kid-first': [...kid({ text: '…안녕하세요.', act: 'look' }), { ...kid('저 할아버지는 맨날 저 벤치 끝에 앉아요.')[0], choices: [askWallet('schoolkid', 'kid-wallet'), BYE] }],
   'kid-wallet': kid({ text: '지갑이요?', act: 'look' }, '아까 저 아저씨가 가방에서', { text: '빵을 꺼내고 있었어요. 그때 뭐가 떨어진 것 같았는데.', act: 'look' }),
   'man-first': [
     ...man({ text: '어? 지갑이 어디 갔지?', act: 'act' }),
     {
-      ...man({ text: '분명히 가방에 넣었는데...', act: 'act' })[0],
+      ...man({ text: '분명히 가방에 넣었는데…', act: 'act' })[0],
       choices: [
         { id: 'describe', text: '혹시 지갑 잃어버리셨어요? 어떤 지갑이에요?', if: { not: { clue: 'wallet-owner' } }, do: [{ pass: 0.5 }, { talk: 'man-describe', then: [{ clue: 'wallet-owner' }] }] },
         { id: 'return', text: '혹시 이 지갑인가요?', if: { all: [hasWallet, { clue: 'wallet-owner' }, { not: { event: [WALLET_EV, 'returned'] } }] }, do: [{ talk: 'man-returned', then: [{ used: 'wallet' }, { event: [WALLET_EV, 'returned'] }, { solve: 'puzzle_lost_wallet_2026' }, { memory: 'memory_someones_wallet' }, { pass: 1 }] }] },
@@ -263,7 +263,7 @@ const BUS = {
   'man-again': [
     ...man({ text: '지갑을 찾았으니 이제 마음이 놓이네요.', act: 'idle', if: { event: [WALLET_EV, 'returned'] } }),
     { ...man({ text: '버스가 늦어서 다행이라고 해야 하나.', act: 'talk', if: { event: [WALLET_EV, 'returned'] } })[0] },
-    ...man({ text: '어디서 떨어뜨렸지...', act: 'act', if: { not: { event: [WALLET_EV, 'returned'] } } }),
+    ...man({ text: '어디서 떨어뜨렸지…', act: 'act', if: { not: { event: [WALLET_EV, 'returned'] } } }),
   ],
   'man-returned': [
     ...man({ text: '아, 이거 맞아요.', act: 'look' }),
@@ -373,7 +373,7 @@ const BUS = {
   'man-bus': [
     { ...man({ text: '아까 정류장에서 같이 기다리셨죠?', act: 'idle' })[0] },
     {
-      ...man({ text: '...지갑은 결국 못 찾았네.', act: 'act', if: { not: { event: [WALLET_EV, 'returned'] } } })[0],
+      ...man({ text: '…지갑은 결국 못 찾았네.', act: 'act', if: { not: { event: [WALLET_EV, 'returned'] } } })[0],
       choices: [
         { id: 'describe', text: '어떤 지갑이에요?', if: { not: { clue: 'wallet-owner' } }, do: [{ talk: 'man-describe', then: [{ clue: 'wallet-owner' }] }] },
         { id: 'return', text: '혹시 이 지갑인가요?', if: { all: [hasWallet, { clue: 'wallet-owner' }] }, do: [{ talk: 'man-returned', then: [{ used: 'wallet' }, { event: [WALLET_EV, 'returned'] }, { solve: 'puzzle_lost_wallet_2026' }, { memory: 'memory_someones_wallet' }, { ride: 10 }] }] },
@@ -405,7 +405,7 @@ import { NIGHT } from './dialogue-night.js'
 export const DIALOGUE = {
   window: thought('오늘은 하늘이 맑다.'),
   bed: thought('이불이 아직 따뜻하다.'),
-  door: thought('아직 나갈 준비가 되지 않았다.', '집 열쇠가 보이지 않는다. 문을 잠그지 않고 나갈 수는 없다.', '어제 어디에 뒀더라...'),
+  door: thought('아직 나갈 준비가 되지 않았다.', '집 열쇠가 보이지 않는다. 문을 잠그지 않고 나갈 수는 없다.', '어제 어디에 뒀더라…'),
   'door-again': thought('집 열쇠부터 찾자. 문을 잠그고 나가야 한다.'),
   'door-found': thought('아, 여기 있었구나.'),
   'wrong-item': thought('이건 여기에 쓰는 게 아닌 것 같다.'),

@@ -375,7 +375,7 @@ await test('each thing says its line, only when near', async () => {
   const say = {
     window: ['오늘은 하늘이 맑다.'],
     bed: ['이불이 아직 따뜻하다.'],
-    door: ['아직 나갈 준비가 되지 않았다.', '집 열쇠가 보이지 않는다. 문을 잠그지 않고 나갈 수는 없다.', '어제 어디에 뒀더라...'],
+    door: ['아직 나갈 준비가 되지 않았다.', '집 열쇠가 보이지 않는다. 문을 잠그지 않고 나갈 수는 없다.', '어제 어디에 뒀더라…'],
   }
   for (const [id, lines] of Object.entries(say)) {
     goTo(g, id)
@@ -1185,10 +1185,10 @@ await test('H, I, L. grandma: "help", wrong photos as often as one likes, the ri
   assert.equal(g.game.ui.dialogue.text, '총각, 잠깐만.')
   assert.equal(scene(g).npcs.get('grandma').state, 'TALK')
   const said = lines(g)
-  assert.deepEqual(said.slice(0, 3), ['총각, 잠깐만.', '이거 사진이 어디로 갔는지 모르겠네.', '우리 손녀 사진인데...'])
+  assert.deepEqual(said.slice(0, 3), ['총각, 잠깐만.', '이거 사진이 어디로 갔는지 모르겠네.', '우리 손녀 사진인데…'])
   assert.deepEqual(g.game.ui.dialogue.choices.map((c) => c.text), ['제가 한번 볼게요.', '무슨 사진인데요?', '죄송해요. 지금 출근해야 해서요.'])
   choose(g, 'help')
-  assert.deepEqual(lines(g).slice(1, 4), ['그날 비가 왔었어.', '노란 우산을 들고 있었지.', '저기 놀이터에서 찍었는데...'])
+  assert.deepEqual(lines(g).slice(1, 4), ['그날 비가 왔었어.', '노란 우산을 들고 있었지.', '저기 놀이터에서 찍었는데…'])
   g.tap('Space')
   g.run(0.2)
   assert.equal(g.game.top.type, 'album')
@@ -1201,7 +1201,7 @@ await test('H, I, L. grandma: "help", wrong photos as often as one likes, the ri
   for (const p of photos.filter((p) => p.id !== 'yellow-umbrella')) {
     g.game.albumOpen(p.id)
     g.game.albumPick(p.id)
-    assert.equal(g.game.top.say[0], '아니, 그 사진 말고...')
+    assert.equal(g.game.top.say[0], '아니, 그 사진 말고…')
     g.game.albumBack()
   }
   for (let i = 0; i < 20; i++) g.game.albumPick('red-umbrella') // as often as one likes
@@ -1210,7 +1210,7 @@ await test('H, I, L. grandma: "help", wrong photos as often as one likes, the ri
   g.game.albumPick('yellow-umbrella')
   assert.equal(g.game.top, null)
   const found = lines(g)
-  assert.deepEqual(found.slice(0, 4), ['아, 맞다. 이거다.', '얘가 그날 집에 안 가겠다고 얼마나 울던지.', '비는 오는데 놀이터에서 계속 놀겠다고...', '벌써 이렇게 컸네.'])
+  assert.deepEqual(found.slice(0, 4), ['아, 맞다. 이거다.', '얘가 그날 집에 안 가겠다고 얼마나 울던지.', '비는 오는데 놀이터에서 계속 놀겠다고…', '벌써 이렇게 컸네.'])
   assert.ok(found.includes('……') && found.at(-1) === '고마워요, 총각.')
   readOn(g)
   g.run(0.5)
@@ -1249,7 +1249,7 @@ await test('J. "sorry, I have to go": no block, no score; she can be helped late
   skipIntro(g)
   talkTo(g, 'grandma')
   choose(g, 'decline')
-  assert.deepEqual(lines(g).slice(0, 2), ['아이고, 바쁜데 미안해요.', '...마음이 조금 걸린다.'])
+  assert.deepEqual(lines(g).slice(0, 2), ['아이고, 바쁜데 미안해요.', '…마음이 조금 걸린다.'])
   readOn(g)
   assert.equal(g.game.story.events.state(EV), 'declined')
   assert.equal(g.game.ui.mode, 'play')
@@ -2928,7 +2928,7 @@ await test('B, D, K, S. the main way: "meet", the cart, fishcake, the photo, all
   assert.equal(scene(g).minseok.x, 1010)
   toMinseok(g)
   let said = talkThrough(g, ['together', 'fishcake'])
-  assert.ok(said.includes('나 오늘 반차ㅋㅋ'), said.join('|'))
+  assert.ok(said.includes('나 오늘 반차야.'), said.join('|'))
   assert.ok(memsOf(g).includes('memory_contact_without_reason'))
   assert.ok(memsOf(g).includes('memory_warm_fishcake_soup'))
   assert.equal(ev(g, E7.MEET), 'met')

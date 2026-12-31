@@ -21,6 +21,7 @@ import { TITLE_KO } from './data/gameConfig.js'
 import ArtStore from './game/ArtStore.js'
 import GameEngine from './game/GameEngine.js'
 import { browserStorage } from './game/SaveManager.js'
+import './styles/tokens.css'
 import './styles/game.css'
 import './styles/panels.css'
 import './styles/night.css'
@@ -88,7 +89,7 @@ export default function NothingHappened({ exitHref = '#/' }) {
   const Panel = top && PANELS[top.type]
   const story = engine?.story
   return (
-    <div className="nh" aria-label={TITLE_KO}>
+    <div className={`nh nh--text-${engine?.save?.textSize || 'normal'}`} aria-label={TITLE_KO}>
       <div className="nh-stage" ref={stage} data-mode={mode} data-menu={menu || ''} data-phone={phone ? 'open' : ''} data-panel={top?.type || ''} data-touch={touch ? 'on' : ''}>
         <canvas className="nh-canvas" ref={canvas} aria-hidden="true" />
 

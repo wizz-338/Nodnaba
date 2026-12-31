@@ -63,7 +63,7 @@ export const EVENTS = {
   },
   // DEV 0.0.5: the bus stop and the bus. Nothing in `later` is shown in this version.
   // The record (notes) keeps: clues in the order seen (clueOrder), what was done
-  // while waiting (waiting: ['talk', 'bench', 'sky', ...]), the route boarded,
+  // while waiting (waiting: ['talk', 'bench', 'sky', …]), the route boarded,
   // whether the song was remembered (song), and the memories found.
   event_bus_route_2026: {
     title: '몇 번 버스였더라',

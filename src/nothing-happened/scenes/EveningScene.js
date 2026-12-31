@@ -20,6 +20,7 @@ const BYE = 'event_see_you_again_2026'
 const BARK_GAP = 22 // seconds between two things he says on his own
 const BARK_LINE = 2.6 // seconds a line stays
 const CHATS = ['minseok-chat', 'minseok-chat-2', 'minseok-chat-3']
+const AUTO_HOLD = 5 // s: the longest a talk that starts by itself waits for a prompt to go
 
 // DEV 0.0.8: the way home was chosen before this version had a home to go to
 export const stoppedAtHome = (p) => !!p.flags['home:done'] && !p.flags['ep7:start'] && !p.flags['office:replay']
@@ -227,14 +228,19 @@ export default class EveningScene extends RoomScene {
       }
       if (this.story.events.is(LONG, 'shortcut')) this.wantRiver = false
     }
+    // DEV 0.0.9: a remark he makes on his own waits a moment while something is in reach (the
+    // player is about to use it; a talk there used to take the prompt away under their finger),
+    // at most 5 s. What the story itself says next is never held.
+    this.holdAuto = this.engine.ui.prompt ? (this.holdAuto || 0) + dt : 0
+    const waitForPrompt = this.holdAuto > 0 && this.holdAuto < AUTO_HOLD
     // he never got round to the photo on the shopping street: he shows it on the way
     const f = this.progress.flags
-    if (this.free && this.companion && !f['minseok:photo'] && f['minseok:met'] && this.t > 2 && !['evening_shopping_street', 'sunset_hill'].includes(this.map.id)) {
+    if (!waitForPrompt && this.free && this.companion && !f['minseok:photo'] && f['minseok:met'] && this.t > 2 && !['evening_shopping_street', 'sunset_hill'].includes(this.map.id)) {
       f['minseok:photo'] = true
       this.say('minseok-photo')
       return
     }
-    if (this.free && this.queue.length) {
+    if (this.free && this.queue.length && !(waitForPrompt && this.queue[0][2] === 'aside')) {
       const [id, then] = this.queue.shift()
       this.say(id, then)
     }

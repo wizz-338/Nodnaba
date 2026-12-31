@@ -503,8 +503,64 @@ def room_pictures(made):
     return out
 
 
+def city_wide(w=1200, h=170, seed=61):
+    """DEV 0.0.9: the town beyond the villas, for the chapter's end: rows of apartment blocks far
+    off, thousands of small windows, a few of them lit. Tiled in x; hazier lower down."""
+    rnd = random.Random(seed)
+    a = np.zeros((h, w, 4), float)
+    dark = []                                  # unlit windows of the nearer rows (some light up)
+    bodies = [rgb(c) for c in ('#141841', '#181d4a', '#1c2152', '#20265a')]
+    warm = [rgb(c) for c in ('#ffd9a0', '#ffe4bc', '#ffcf90', '#f6c98e')]
+    cool = rgb('#a9c0ff')
+    for row in range(3):                       # three rows, the farthest first (shorter, bluer)
+        x = rnd.randint(0, 20)
+        base = h - 18 + row * 6
+        while x < w:
+            bw = rnd.choice((14, 18, 22, 26, 30, 38))
+            bh = rnd.randint(34, 92) - (2 - row) * 14 + (18 if rnd.random() < 0.08 else 0)
+            top = base - bh
+            body = np.array(bodies[min(3, row + rnd.randint(0, 1))], float)
+            x0, x1 = x, min(w, x + bw)
+            a[top:h, x0:x1, :3] = body
+            a[top:h, x0:x1, 3] = 255
+            a[top:h, max(x0, x1 - 1):x1, :3] = body * 1.18               # a lit edge
+            lit = 0.2 + 0.11 * row + rnd.uniform(-0.08, 0.08)
+            for wy in range(top + 4, h - 2, 4):
+                for wx in range(x0 + 2, x1 - 2, 3 if row == 0 else 4):
+                    r = rnd.random()
+                    if r < lit:
+                        c = np.array(cool if rnd.random() < 0.09 else rnd.choice(warm), float)
+                        k = 0.78 + 0.22 * rnd.random() - (2 - row) * 0.14
+                        a[wy, wx, :3] = body * (1 - k) + c * k
+                        if row == 2 and rnd.random() < 0.5:
+                            a[wy, min(w - 1, wx + 1), :3] = body * (1 - k * 0.7) + c * k * 0.7
+                    elif r < lit + 0.3:
+                        a[wy, wx, :3] = body * 1.12
+                        if row >= 1:
+                            dark.append((wx, wy, row))
+            if bh > 70 and rnd.random() < 0.35:                         # a red light on the tallest
+                a[max(0, top - 1), x0 + bw // 2, :] = (255, 92, 92, 255)
+            x += bw + rnd.randint(0, 6)
+    # haze: lower down, the town's light in the air
+    yy = np.arange(h)[:, None]
+    haze = np.clip((yy - h * 0.55) / (h * 0.45), 0, 1) ** 1.8 * 0.3
+    a[..., :3] = a[..., :3] * (1 - haze[..., None]) + np.array(rgb('#2e2f68'), float) * haze[..., None]
+    # the windows that come on and go off while one watches (the game draws them): kept only where
+    # nothing nearer covers them (the top half of the towers)
+    pick = random.Random(seed + 1)
+    dark = [d for d in dark if d[1] < h * 0.62]
+    pick.shuffle(dark)
+    js = '// made by scripts/nothing-happened-night.py (city_wide): windows of the far town that light\n'
+    js += '// up and go dark in the night view. [x, y] in the city-wide picture.\n'
+    js += 'export const CITY_WINDOWS = ' + str([[x, y] for x, y, _ in sorted(dark[:56])]) + '\n'
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'nothing-happened', 'data', 'cityWindows.js'), 'w') as f:
+        f.write(js)
+    return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8), 'RGBA')
+
+
 def main(only=None):
     made = {}
+    made['backgrounds/neighborhood-2026-night/city-wide'] = city_wide()
     made.update(street_night())
     made.update(characters_night())
     made.update(rooms_night())

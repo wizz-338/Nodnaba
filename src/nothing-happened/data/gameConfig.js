@@ -59,3 +59,10 @@ export const COMPANY = { name: '온결테크', address: '한빛산업단지 3로
 // Systems that later versions switch on. Nothing is behind them yet
 // except that a phone app naming one stays hidden while it is false.
 export const FEATURES = { aiOn: false, assets: false, memories: false, memoryRestore: false }
+
+// DEV 0.0.9: reading settings. Speed: times the words' usual pace (instant: the whole line at
+// once). Size: times the text's usual size, in the talk and the panels.
+export const TEXT_SPEEDS = { slow: 0.6, normal: 1, fast: 1.8, instant: Infinity }
+export const TEXT_SPEED_LABELS = { slow: '느리게', normal: '보통', fast: '빠르게', instant: '바로' }
+export const TEXT_SIZES = { normal: 1, large: 1.12, larger: 1.25 }
+export const TEXT_SIZE_LABELS = { normal: '보통', large: '크게', larger: '더 크게' }

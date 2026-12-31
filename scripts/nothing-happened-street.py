@@ -160,9 +160,19 @@ def cumulus(w, h, seed, banks, tones, light=(-0.52, -0.6, 0.6), soft=0.0, puff=1
     crease = np.clip(1 - NZ * 1.6, 0, 1) * 0.5
     under = np.clip((y - (BASE - 30)) / 30, 0, 1) ** 1.3
     fine = fbm(w, h, 12, seed + 13, 2) - 0.5
-    lit = 0.36 + 0.5 * lam - 0.1 * crease + 0.12 * HT - 0.3 * under + 0.06 * fine
+    # DEV 0.0.9: deeper undersides: each puff's lower part is shaded by the puffs over it, the
+    # flat base is a darker band, and the light is spread over the whole palette (bright tops
+    # stay bright; the bellies now reach the palette's shadow end)
+    occl_up = np.roll(blur(m, 5), 6, axis=0)
+    lit = 0.34 + 0.54 * lam - 0.16 * crease + 0.12 * HT - 0.38 * under + 0.06 * fine
+    lit = lit - 0.12 * np.clip(occl_up - 0.55, 0, 1)
     edge = inside & (blur(inside.astype(float), 1) < 0.8)
     lit = np.where(edge, lit + np.where(lam > 0.1, 0.2, 0.08), lit)
+    v = lit[inside]
+    if v.size:
+        lo_, hi_ = np.percentile(v, 3), np.percentile(v, 98)
+        lit = (lit - lo_) / max(1e-3, hi_ - lo_)
+        lit = np.clip(lit, 0, 1) ** 1.05
     lit = lit * (1 - soft) + soft * 0.62
     im = ramp(np.clip(lit, 0, 1), tones, 0.8)
     out = np.dstack([im, np.where(inside, 255, 0).astype(np.uint8)])

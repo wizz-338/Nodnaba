@@ -268,7 +268,7 @@ await test('walking right: window, box, clock, desk, sketchbook, note, door', as
     } else await page.keyboard.press('Escape')
   }
   await stand(page, 'door')
-  for (const t of ['아직 나갈 준비가 되지 않았다.', '집 열쇠가 보이지 않는다. 문을 잠그지 않고 나갈 수는 없다.', '어제 어디에 뒀더라...']) {
+  for (const t of ['아직 나갈 준비가 되지 않았다.', '집 열쇠가 보이지 않는다. 문을 잠그지 않고 나갈 수는 없다.', '어제 어디에 뒀더라…']) {
     assert.equal(await page.locator('.nh-talk .nh-sr').innerText(), t)
     await page.waitForSelector('.nh-talk__next.is-on')
     await page.keyboard.press('Space')

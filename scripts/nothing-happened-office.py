@@ -608,16 +608,72 @@ def memory_images():
     save(crop(O + 'office', (1060, 120, 1300, 270), eve), 'ui/memory-office-evening')
 
 
+# ---------------------------------------------------------------- DEV 0.0.9: light and depth
+
+def _blur(a, r):
+    if r <= 0:
+        return a
+    k = np.exp(-np.arange(-3 * r, 3 * r + 1) ** 2 / (2 * r * r)); k /= k.sum()
+    pad = 3 * r
+    b = np.pad(a, ((pad, pad), (0, 0)), mode='edge')
+    b = np.apply_along_axis(lambda v: np.convolve(v, k, 'valid'), 0, b)
+    b = np.pad(b, ((0, 0), (pad, pad)), mode='edge')
+    return np.apply_along_axis(lambda v: np.convolve(v, k, 'valid'), 1, b)
+
+def finish(im, wall_y, light_xs, glossy=False, seed=0):
+    """DEV 0.0.9: the offices' light and depth, put over a finished room picture (shapes, ids and
+    holes untouched): the ceiling's edge and the upper wall a little in shade, the light pooled
+    under the lamps and near the windows, the wall's foot shaded where it meets the floor, the
+    floor darker away from the light, on glossy floors a soft reflection of the wall, and a fine
+    texture so the big pale planes are not flat."""
+    a = np.asarray(im.convert('RGBA')).astype(float)
+    rgb_, al = a[..., :3], a[..., 3:4]
+    h, w = rgb_.shape[:2]
+    y, x = np.mgrid[0:h, 0:w].astype(float)
+    pools = np.zeros((h, w))
+    for lx, k in light_xs:
+        pools += k * np.exp(-(((x - lx) / 260) ** 2 + ((y - wall_y * 0.55) / 230) ** 2))
+    pools = np.clip(pools, 0, 1)
+    shade = np.zeros((h, w))
+    shade += 0.24 * np.clip(1 - y / (wall_y * 0.62), 0, 1) ** 1.4                        # under the ceiling
+    shade += 0.2 * np.exp(-((y - wall_y) / 9) ** 2) * (y < wall_y)                       # the wall's foot
+    fy = np.clip((y - wall_y) / max(1, h - wall_y), 0, 1)
+    shade += (y >= wall_y) * (0.08 + 0.2 * fy) * (1 - 0.6 * pools) + (y >= wall_y) * 0.12 * np.exp(-((y - wall_y) / 7) ** 2)                       # the floor
+    shade += (y < wall_y) * 0.12 * (1 - pools)                                            # wall away from light
+    lift = 0.14 * pools                                                                    # warm light in the pools
+    warm = np.array([255, 244, 226], float)
+    cool = np.array([92, 86, 140], float)
+    out = rgb_ * (1 - shade[..., None]) + cool * (shade[..., None] * 0.25)
+    out = out * (1 - lift[..., None]) + warm * lift[..., None]
+    if glossy:                                                                             # a soft, faint mirror
+        band = rgb_[max(0, 2 * wall_y - h):wall_y][::-1]
+        refl = np.zeros_like(rgb_)
+        refl[wall_y:wall_y + band.shape[0]] = band[: h - wall_y]
+        rb = np.dstack([_blur(refl[..., c], 2) for c in range(3)])
+        k = (y >= wall_y) * np.clip(1 - (y - wall_y) / 56, 0, 1) * 0.28
+        out = out * (1 - k[..., None]) + rb * k[..., None]
+    rnd = np.random.default_rng(seed)
+    grain = (rnd.random((h, w)) - 0.5) * 5                                                 # fine texture
+    out = out + grain[..., None]
+    out = np.clip(out, 0, 255)
+    res = np.concatenate([out, al], axis=2).astype(np.uint8)
+    res[al[..., 0] == 0] = 0
+    return Image.fromarray(res, 'RGBA')
+
+
+LAMPS = lambda w, k: [(cx, k) for cx in range(90, w, 180)]
+
+
 def main():
-    save(lobby(), O + 'lobby')
+    save(finish(lobby(), WALL, [(150, 0.8)] + LAMPS(1100, 0.12), glossy=True, seed=1), O + 'lobby')
     save(outside(300, 240), O + 'lobby-outside')
-    save(office(), O + 'office')
+    save(finish(office(), WALL, LAMPS(OFFICE_W, 0.1) + [(1200, 0.6)], seed=2), O + 'office')
     save(office_front(), O + 'office-front')
     save(outside(320, 200), O + 'office-outside')
-    save(meeting(), O + 'meeting')
+    save(finish(meeting(), WALL, LAMPS(800, 0.1) + [(650, 0.6)], seed=3), O + 'meeting')
     save(meeting_front(), O + 'meeting-front')
     save(outside(240, 200), O + 'meeting-outside')
-    save(break_room(), O + 'break')
+    save(finish(break_room(), WALL, LAMPS(800, 0.1) + [(330, 0.7)], glossy=True, seed=4), O + 'break')
     save(break_front(), O + 'break-front')
     save(outside(220, 200), O + 'break-outside')
     save(roof(), O + 'roof')

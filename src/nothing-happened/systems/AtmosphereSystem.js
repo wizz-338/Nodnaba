@@ -128,6 +128,10 @@ export class OutdoorAir {
   constructor({ count = 34, minutes = 0, sun = { x: 70, y: 40 }, random = Math.random, makeCanvas = null } = {}) {
     this.t = 0
     this.cache = makeCanvas ? makeCanvas() : null
+    // DEV 0.0.9: the quarter-size light, already scaled up to the canvas's own pixels when it is
+    // repainted (four times a second), so each frame only lays it on 1:1 instead of scaling it
+    // smoothly over the whole screen again (that was a sixth of the frame time at 1920x1080)
+    this.big = makeCanvas ? makeCanvas() : null
     if (this.cache) {
       this.cache.width = VIEW.w / 4
       this.cache.height = VIEW.h / 4
@@ -183,9 +187,29 @@ export class OutdoorAir {
         this.paintLight(g, camY, 'lighter') // added up on a clear canvas, then screened over the street
         this.painted = this.t
         this.paintedY = camY
+        this.bigFor = 0
       }
-      ctx.imageSmoothingEnabled = true
-      ctx.drawImage(this.cache, 0, 0, VIEW.w, VIEW.h)
+      const m = ctx.getTransform()
+      if (this.big && m.b === 0 && m.c === 0) {
+        const w = Math.round(VIEW.w * m.a)
+        const h = Math.round(VIEW.h * m.d)
+        if (this.big.width !== w || this.big.height !== h) (this.big.width = w), (this.big.height = h), (this.bigFor = 0)
+        if (this.bigFor !== this.painted) {
+          const b = this.big.getContext('2d')
+          b.setTransform(1, 0, 0, 1, 0, 0)
+          b.clearRect(0, 0, w, h)
+          b.imageSmoothingEnabled = true
+          b.drawImage(this.cache, 0, 0, w, h)
+          this.bigFor = this.painted
+        }
+        ctx.setTransform(1, 0, 0, 1, m.e, m.f)
+        ctx.imageSmoothingEnabled = false
+        ctx.drawImage(this.big, 0, 0)
+        ctx.setTransform(m)
+      } else {
+        ctx.imageSmoothingEnabled = true
+        ctx.drawImage(this.cache, 0, 0, VIEW.w, VIEW.h)
+      }
     } else this.paintLight(ctx, camY, 'screen')
     this.drawMotes(ctx)
     ctx.restore()

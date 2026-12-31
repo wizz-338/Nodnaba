@@ -62,10 +62,10 @@ export const EVENING = {
   'minseok-meet': [
     ...ms('오, 왔네.', '퇴근했냐?'),
     I('응. 너는?'),
-    ...ms('나 오늘 반차ㅋㅋ', { text: '뭐 좀 먹을래?', choices: FOOD_CHOICES }),
+    ...ms('나 오늘 반차야.', { text: '뭐 좀 먹을래?', choices: FOOD_CHOICES }),
   ],
   'minseok-meet-noreply': [
-    ...ms('어? 왔네.', '답장도 안 하고ㅋㅋ', '퇴근했냐?'),
+    ...ms('어? 왔네.', '답장도 안 하고.', '퇴근했냐?'),
     I('응. 방금.'),
     ...ms({ text: '뭐 좀 먹을래?', choices: FOOD_CHOICES }),
   ],
@@ -89,7 +89,7 @@ export const EVENING = {
     ...ms({ text: '맞다. 국물은 공짜였고.', do: [{ memory: 'memory_warm_fishcake_soup' }] }),
   ],
   'food-tteokbokki': [me('떡볶이 한 접시를 둘이 나눠 먹었다.'), ...ms('맵다.', '근데 맛있다.'), I('옛날 맛이랑 똑같네.'), ...ms('그런가? 더 매워진 것 같은데.')],
-  'food-bungeoppang': [me('붕어빵 세 개. 봉투 안이 뜨겁다.'), ...ms('너 아직도 머리부터 먹냐?'), I('꼬리부터 먹는 사람이 이상한 거야.'), ...ms('ㅋㅋ 그 얘기 또 하네.')],
+  'food-bungeoppang': [me('붕어빵 세 개. 봉투 안이 뜨겁다.'), ...ms('너 아직도 머리부터 먹냐?'), I('꼬리부터 먹는 사람이 이상한 거야.'), ...ms('하하, 그 얘기 또 하네.')],
   'food-his': [...ms('그럼 나만 하나 먹는다.'), me('민석이 종이컵에 국물을 받아 후후 분다.'), ...ms('옛날에는 이거 진짜 싸지 않았냐?')],
   'food-pass': [...ms('그래, 걷자.', '배는 아직 안 고프네.')],
 
@@ -198,9 +198,9 @@ export const EVENING = {
       ],
     },
   ],
-  'farewell-contact': [...ms({ text: 'ㅇㅋ. 들어가라.', do: [{ act: ['bye'] }] })],
+  'farewell-contact': [...ms({ text: '오케이. 들어가라.', do: [{ act: ['bye'] }] })],
   'farewell-careful': [...ms({ text: '너도.', do: [{ act: ['bye'] }] })],
-  'farewell-mine': [...ms({ text: 'ㅋㅋ 그래, 기다린다.', do: [{ act: ['bye'] }] })],
+  'farewell-mine': [...ms({ text: '하하, 그래. 기다린다.', do: [{ act: ['bye'] }] })],
   'after-bye': [me('민석이 골목 쪽으로 걸어갔다.')],
   'night-shops': [me('가게들 불이 환하다.')],
 }

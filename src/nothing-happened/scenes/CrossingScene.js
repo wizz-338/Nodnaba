@@ -77,7 +77,7 @@ export default class CrossingScene extends EveningScene {
         this.trainX = null
         s.state = 'UP'
         s.next = EVERY[0] + (EVERY[1] - EVERY[0]) * this.rand()
-        if (this.c.with && near && !this.progress.flags['seen:train-he']) this.queue.push(['train-he'])
+        if (this.c.with && near && !this.progress.flags['seen:train-he']) this.queue.push(['train-he', null, 'aside'])
       }
     }
     if (s.state !== 'UP') this.blink += dt
