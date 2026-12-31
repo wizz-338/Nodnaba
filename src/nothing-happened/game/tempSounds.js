@@ -602,6 +602,8 @@ Object.assign(MAKERS, {
 })
 
 export const TEMP_SOUNDS = Object.keys(MAKERS)
+// the raw samples of one made sound, before finish() (for the tests)
+export const makeTempSound = (name) => MAKERS[name]?.() ?? null
 const SOUNDS_LOOP = new Set(Object.entries(SOUNDS).filter(([, s]) => s.loop).map(([k]) => k))
 
 // DEV 0.0.9: made sounds are kept under -1 dBFS (a few winds and the bed went over full scale and

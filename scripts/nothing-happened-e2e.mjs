@@ -2970,6 +2970,48 @@ async function pathPlay(name, wrong) {
     await p.context().close()
   }
 }
+await test('DEV 0.0.9 phones (667x375, 740x360, 932x430): the title, its settings, the pause menu and its settings fit, every button at least 44 px and on screen', async () => {
+  for (const size of [{ width: 667, height: 375 }, { width: 740, height: 360 }, { width: 932, height: 430 }]) {
+    const p = await open(size, { isMobile: true, hasTouch: true, deviceScaleFactor: 2 })
+    try {
+      const fits = async (where) => {
+        const boxes = await p.evaluate(() => [...document.querySelectorAll('.nh .nh-menu button, .nh .nh-settings button, .nh-title button, .nh-pause button, .nh-touch button')]
+          .filter((b) => b.offsetParent && getComputedStyle(b).visibility !== 'hidden')
+          .map((b) => { b.scrollIntoView({ block: 'nearest' }); const r = b.getBoundingClientRect(); return { t: b.innerText.trim() || b.getAttribute('aria-label'), x: r.x, y: r.y, w: r.width, h: r.height } }))
+        assert.ok(boxes.length > 2, `${where}: no buttons`)
+        for (const b of boxes) {
+          assert.ok(b.h >= 43.5 && b.w >= 43.5, `${size.width}x${size.height} ${where}: "${b.t}" is ${b.w.toFixed(0)}x${b.h.toFixed(0)}`)
+          assert.ok(b.x >= -1 && b.y >= -1 && b.x + b.w <= size.width + 1 && b.y + b.h <= size.height + 1, `${size.width}x${size.height} ${where}: "${b.t}" off screen`)
+        }
+        return boxes.length
+      }
+      await p.goto(SITE)
+      await p.evaluate(([k, v]) => localStorage.setItem(k, JSON.stringify({ version: 3, progress: v })), [KEY, { scene: 'neighborhood', era: '2026', player: { x: 980, facing: 1 }, stage: 'free', flags: { 'street:intro': true, 'street:been': true, 'episode1:title': true }, time: { minutes: 430, light: 20 } }])
+      await p.goto(`${SITE}?m${GAME}`)
+      await mode(p, 'title')
+      await settled(p)
+      await fits('title')
+      await p.tap('.nh-menu button:has-text("설정")')
+      await p.waitForTimeout(300)
+      await fits('title settings')
+      await shot(p, `09-phone-${size.width}-settings`)
+      await p.tap('.nh-menu button:has-text("돌아가기"), .nh-settings button:has-text("돌아가기")')
+      await p.tap('text=이어하기')
+      await mode(p, 'play')
+      await settled(p)
+      await fits('playing')
+      await p.tap('[data-touch="pause"]')
+      await p.waitForSelector('.nh-pause')
+      await fits('pause')
+      await p.tap('.nh-pause button:has-text("설정")')
+      await p.waitForTimeout(300)
+      await fits('pause settings')
+      await shot(p, `09-phone-${size.width}-pause-settings`)
+    } finally {
+      await p.context().close()
+    }
+  }
+})
 await test('the whole story, path A: a new story to the end of EPISODE 06, everything that can be taken, by keyboard and mouse', async () => {
   const log = await pathPlay('A', false)
   console.log(`       path A: ${log.parts.length} parts, ${log.memories} memories, ${log.photos} photos`)
@@ -2978,6 +3020,7 @@ await test('the whole story, path A: a new story to the end of EPISODE 06, every
 })
 // EPISODE 07 by other ways, each to the chapter screen. B, D, E go on from path A's own save at
 // the night street (a played day, not a made-up one); F and G start from DEV 0.0.7 saves.
+const NIGHT_END = {}
 async function nightFrom(how, size, opts, prog) {
   const p = await open(size, opts)
   try {
@@ -2992,7 +3035,10 @@ async function nightFrom(how, size, opts, prog) {
       await p.waitForSelector('.nh-stage:is([data-mode="play"], [data-mode="dialogue"], [data-mode="cut"])', { timeout: 20000 })
       await settled(p)
     }
-    return { p, log: await nightPlay(p, how, {}, how, { fromStreet: !!prog?.flags?.['ep7:title'] }) }
+    const log = await nightPlay(p, how, {}, how, { fromStreet: !!prog?.flags?.['ep7:title'] })
+    // DEV 0.0.9: the whole store at the chapter's end, for path H
+    NIGHT_END[how] = await p.evaluate(() => Object.fromEntries(Object.keys(localStorage).map((k) => [k, localStorage.getItem(k)])))
+    return { p, log }
   } catch (e) {
     await shot(p, `P-night-${how}-failed`).catch(() => {})
     throw e
@@ -3011,6 +3057,44 @@ pathLog.night = {}
 await test('EPISODE 07, path B: straight home and to bed, nothing else; the ending skipped; the chapter ends all the same', async () => {
   const { log } = await nightFrom('skip', { width: 1920, height: 1080 }, {}, fromA())
   pathLog.night.B = log
+})
+await test('DEV 0.0.9, path H: a DEV 0.0.8 save after the chapter: the title says so, continuing opens the chapter screen, the ending plays again and nothing changes', async () => {
+  const end = NIGHT_END.skip
+  assert.ok(end, 'path B never reached the chapter screen (its save is where H starts)')
+  const doc = JSON.parse(end[KEY])
+  doc.game = 'DEV 0.0.8' // as the public 0.0.8 wrote it; settings without the 0.0.9 text options
+  delete doc.settings.textSpeed
+  delete doc.settings.textSize
+  const before = { ...end, [KEY]: JSON.stringify(doc) }
+  const p = await open({ width: 1280, height: 720 })
+  try {
+    await p.goto(SITE)
+    await p.evaluate((o) => { localStorage.clear(); for (const [a, b] of Object.entries(o)) localStorage.setItem(a, b) }, before)
+    await p.goto(`${SITE}${GAME}`)
+    await mode(p, 'title')
+    await settled(p)
+    const state = await p.locator('.nh-title__state').innerText()
+    assert.ok(state.includes('CHAPTER 01') && state.includes('완료'), state)
+    assert.ok((await p.locator('.nh-stage').innerText()).includes('DEV 0.0.9'))
+    await p.click('text=이어하기')
+    await mode(p, 'chapter', 15000)
+    await shot(p, 'H-chapter')
+    await p.click('.nh-chapter button:has-text("엔딩 다시 보기")')
+    await mode(p, 'ending', 8000)
+    await p.waitForTimeout(6000)
+    await shot(p, 'H-ending')
+    await p.keyboard.press('e')
+    await mode(p, 'chapter', 10000)
+    const after = await p.evaluate(() => Object.fromEntries(Object.keys(localStorage).map((k) => [k, localStorage.getItem(k)])))
+    const was = JSON.parse(before[KEY]).progress
+    const now = JSON.parse(after[KEY]).progress
+    assert.deepEqual(Object.keys(now.memories).sort(), Object.keys(was.memories).sort())
+    assert.ok(now.objects.chapter_01.chapterCompleted && now.objects.chapter_01.endingSeen)
+    for (const [k, v] of Object.entries(before)) if (k !== KEY) assert.equal(after[k], v, `${k} changed`)
+    assert.ok(Object.keys(after).some((k) => k.includes(':backup-chapter01')), 'the chapter backup is gone')
+  } finally {
+    await p.context().close()
+  }
 })
 await test('EPISODE 07, path D: the page reloaded on the street, in the shop, while the phone rings, in the ending and on the chapter screen', async () => {
   const { log } = await nightFrom('refresh', { width: 1280, height: 720 }, {}, fromA())

@@ -166,7 +166,7 @@
 .nh-talk__choices button:hover::before, .nh-talk__choices button:focus-visible::before { opacity: 1; }
 /* DEV 0.0.9: on a touch screen every choice is at least a finger tall */
 .nh-stage[data-touch='on'] .nh-talk__choices button { min-height: 44px; }
-.nh-stage[data-touch='on'] .nh-menu button { min-height: 44px; }
+.nh-stage[data-touch='on'] .nh-menu button { min-height: 44px; min-width: 44px; }
 /* what "continue" leads to, on the title */
 .nh-title__state { min-height: 1.6cqw; margin-top: var(--nh-space-3) !important; font-size: var(--nh-text-xs); color: var(--nh-lilac); letter-spacing: 0.04em; }
 .nh-title__state[data-state='complete'] { color: var(--nh-peach); }

@@ -88,11 +88,21 @@ const RUNS = JSON.parse(process.env.RUNS || 'null') || [
   // DEV 0.0.8 release: a new story to CHAPTER 01's end — B: leaving out all that can be left out;
   // D: refreshed at every main place; E: touch only, on a phone held sideways
   { name: 'path-B-new-story-skip', story: true, skip: true }, { name: 'path-D-new-story-refresh', story: true, refresh: true }, { name: 'path-E-new-story-touch', story: true, touch: true },
+  // DEV 0.0.9: the polish: panels opened and shut, places and their music changed, the settings
+  // changed over and over, a phone tapped and turned, the ending again and again with a reconnect
+  // after the chapter, a long stay; listeners, live sounds, audio contexts and memory watched
+  { name: 'polish-ui', polish: 'ui' }, { name: 'polish-ui-cpu4', polish: 'ui', cpu: 4 },
+  { name: 'polish-scenes', polish: 'scenes' }, { name: 'polish-scenes-slow-pictures', polish: 'scenes', slow: 1500 },
+  { name: 'polish-settings', polish: 'settings' }, { name: 'polish-settings-touch', polish: 'settings', touch: true },
+  { name: 'polish-tap-667', polish: 'tap', touch: true, size: [667, 375] }, { name: 'polish-tap-740-cpu4', polish: 'tap', touch: true, size: [740, 360], cpu: 4 },
+  { name: 'polish-tap-932', polish: 'tap', touch: true, size: [932, 430] },
+  { name: 'polish-ending', polish: 'ending', skip: true }, { name: 'polish-ending-touch', polish: 'ending', skip: true, touch: true },
+  { name: 'polish-long', polish: 'long', long: 180 },
 ]
 const results = []
 for (const run of RUNS) {
   slow = run.slow || 0
-  const ctx = await browser.newContext(run.touch ? { viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : { viewport: { width: 1280, height: 720 } })
+  const ctx = await browser.newContext(run.touch ? { viewport: run.size ? { width: run.size[0], height: run.size[1] } : { width: 844, height: 390 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : { viewport: { width: 1280, height: 720 } })
   await ctx.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.fulfill({ status: 200, contentType: 'text/css', body: '' }))
   const p = await ctx.newPage()
   const errors = []
@@ -624,6 +634,203 @@ for (const run of RUNS) {
     if (log.backups !== 1) throw new Error(`${log.backups} chapter backups`)
     log.done = true
   }
+  // ---- DEV 0.0.9: the polish runs (see RUNS)
+  const polishRun = async () => {
+    await p.addInitScript(() => {
+      const live = (window.__eve = { sources: 0, listeners: 0, contexts: 0 })
+      const AC = window.AudioContext
+      if (AC) {
+        window.AudioContext = class extends AC {
+          constructor(...a) {
+            super(...a)
+            live.contexts++
+            const close = this.close.bind(this)
+            this.close = (...b) => (live.contexts--, close(...b))
+          }
+        }
+        const make = AC.prototype.createBufferSource
+        AC.prototype.createBufferSource = function () {
+          const s = make.call(this)
+          const start = s.start.bind(s)
+          s.start = (...a) => (live.sources++, s.addEventListener('ended', () => live.sources--), start(...a))
+          return s
+        }
+      }
+      const add = EventTarget.prototype.addEventListener
+      const remove = EventTarget.prototype.removeEventListener
+      EventTarget.prototype.addEventListener = function (...a) {
+        if (this === window || this === document) live.listeners++
+        return add.apply(this, a)
+      }
+      EventTarget.prototype.removeEventListener = function (...a) {
+        if (this === window || this === document) live.listeners--
+        return remove.apply(this, a)
+      }
+    })
+    const save = eveSave('neighborhood', 1300, {
+      flags: { 'minseok:with': false, 'home:done': true, 'ep7:start': true, 'ep7:title': true, 'office:done': true },
+      events: { event_grandmother_photo_2026: { state: 'completed', history: [] } },
+      objects: { companion: { with: false, barks: {}, chat: 0 }, radio: { fixed: true, power: true, volume: 6, station: 987 } },
+    })
+    save.time = { minutes: 1180, light: 0 }
+    await p.goto(`${SITE}?r=${run.name}`)
+    await p.evaluate(([k, v]) => localStorage.setItem(k, JSON.stringify({ version: 3, progress: v })), [KEY, save])
+    await p.goto(`${SITE}?r=${run.name}${run.touch ? '&m' : ''}#/game/nothing-happened`)
+    await p.waitForSelector('.nh-stage[data-mode="title"]', { timeout: 60000 })
+    await settledE()
+    await tap('text=이어하기')
+    await playing()
+    await settledE()
+    await talkThroughE()
+    const cdp = await ctx.newCDPSession(p)
+    await cdp.send('Performance.enable')
+    const metrics = async () => Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((m) => [m.name, m.value]))
+    const sample = async () => {
+      await p.evaluate(() => window.gc?.())
+      const m = await metrics()
+      return { t: Math.round((Date.now() - t0) / 1000), heapMB: +(m.JSHeapUsedSize / 1048576).toFixed(1), domNodes: m.Nodes, ...(await p.evaluate(() => ({ ...window.__eve }))) }
+    }
+    const modeNow = () => p.evaluate(() => document.querySelector('.nh-stage')?.dataset.mode)
+    await p.waitForTimeout(1500)
+    log.samples = [await sample()]
+    const kind = run.polish
+    if (kind === 'ui') {
+      // every panel, opened and shut, forty times; the game is back to walking each time
+      for (let i = 0; i < 40; i++) {
+        for (const k of ['i', 'n', 'Tab', 'Escape']) {
+          await p.keyboard.press(k)
+          await p.waitForTimeout(run.cpu ? 120 : 60)
+          await closeAll()
+        }
+        if (i % 10 === 9) {
+          if ((await modeNow()) !== 'play') throw new Error(`left in ${await modeNow()} after the panels`)
+          log.samples.push(await sample())
+        }
+      }
+    } else if (kind === 'scenes') {
+      // into the shop and out again, twelve times: the place and its music change each time
+      for (let i = 0; i < 12; i++) {
+        await standE('store-door', 'left')
+        await sceneIs('convenience_store')
+        await settledE()
+        await talkThroughE(['radio', 'drink'])
+        await standE('store-door', 'left')
+        await talkThroughE()
+        await sceneIs('neighborhood')
+        await settledE()
+        await talkThroughE()
+        if (i % 4 === 3) log.samples.push(await sample())
+      }
+      log.trips = 12
+    } else if (kind === 'settings') {
+      // the settings changed thirty times in the pause menu: what is shown is what is kept
+      await press('Escape', '[data-touch="pause"]')
+      await p.waitForSelector('.nh-pause')
+      await tap('.nh-pause button:has-text("설정")')
+      for (let i = 0; i < 30; i++) {
+        await tap('.nh-pause button:has-text("대사 속도")')
+        await tap('.nh-pause button:has-text("글자 크기")')
+        if (i % 3 === 0) await p.locator('.nh-pause input[type="range"]').first().fill(String((i * 7) % 101)).catch(() => {})
+      }
+      const shown = await p.evaluate(() => [...document.querySelectorAll('.nh-pause button')].map((b) => b.innerText).join('|'))
+      const kept = await p.evaluate((k) => JSON.parse(localStorage.getItem(k)).settings, KEY)
+      const LABEL = { slow: '느리게', normal: '보통', fast: '빠르게', instant: '바로' }
+      log.settings = { textSpeed: kept.textSpeed, textSize: kept.textSize }
+      if (!['slow', 'normal', 'fast', 'instant'].includes(kept.textSpeed) || !['normal', 'large', 'larger'].includes(kept.textSize)) throw new Error(`settings kept as ${JSON.stringify(kept)}`)
+      const cls = await p.evaluate(() => document.querySelector('.nh').className)
+      if (!cls.includes(`nh--text-${kept.textSize}`)) throw new Error(`text size ${kept.textSize} not on the page (${cls})`)
+      if (!shown.includes(`대사 속도: ${LABEL[kept.textSpeed]}`)) throw new Error(`shown ${shown}, kept ${kept.textSpeed}`)
+      await closeAll()
+      for (let i = 0; i < 3 && (await modeNow()) !== 'play'; i++) await press('Escape', '[data-touch="pause"]')
+      // and after a refresh the same
+      await p.reload()
+      await p.waitForSelector('.nh-stage[data-mode="title"]', { timeout: 60000 })
+      const again = await p.evaluate((k) => JSON.parse(localStorage.getItem(k)).settings, KEY)
+      if (again.textSpeed !== kept.textSpeed || again.textSize !== kept.textSize) throw new Error('the settings did not survive a refresh')
+      await settledE()
+      await tap('text=이어하기')
+      await playing()
+      await settledE()
+    } else if (kind === 'tap') {
+      // a phone: the buttons hammered, then turned round six times; nothing keeps walking
+      const btns = ['left', 'right', 'interact', 'next', 'inventory', 'notebook']
+      for (let i = 0; i < 150; i++) {
+        const b = btns[(i * 7) % btns.length]
+        const el = p.locator(`[data-touch="${b}"]`)
+        if (await el.count()) await el.first().tap({ timeout: 2000 }).catch(() => {})
+        if (i % 15 === 14) (await closeAll(), await talkThroughE())
+      }
+      await closeAll()
+      await talkThroughE()
+      const [w, h] = run.size
+      for (let i = 0; i < 6; i++) {
+        const right = p.locator('[data-touch="right"]')
+        if (i % 2 === 0 && (await right.count())) await right.dispatchEvent('pointerdown', { pointerId: 30 + i, pointerType: 'touch', isPrimary: true })
+        await p.setViewportSize(i % 2 === 0 ? { width: h, height: w } : { width: w, height: h })
+        await p.evaluate(() => dispatchEvent(new Event('orientationchange')))
+        await p.waitForTimeout(700)
+      }
+      await p.setViewportSize({ width: w, height: h })
+      await p.evaluate(() => dispatchEvent(new Event('orientationchange')))
+      await p.waitForTimeout(1500)
+      await closeAll()
+      await talkThroughE()
+      const x0 = (await progressOf()).player.x
+      await p.waitForTimeout(5600)
+      const x1 = (await progressOf()).player.x
+      if (x0 !== x1) throw new Error(`still walking after the taps and turns: ${x0} -> ${x1}`)
+      const off = await p.evaluate(([W, H]) => [...document.querySelectorAll('.nh-touch button')].filter((b) => b.offsetParent).map((b) => b.getBoundingClientRect()).filter((r) => r.right > W + 1 || r.bottom > H + 1 || r.width < 43.5 || r.height < 43.5).length, [w, h])
+      if (off) throw new Error(`${off} touch buttons off screen or under 44 px`)
+    } else if (kind === 'ending') {
+      // to the chapter's end, then the ending again ten times and a reconnect three times
+      await nightOn()
+      log.done = false
+      const mems = Object.keys((await progressOf()).memories).sort().join()
+      log.samples.push(await sample())
+      for (let i = 0; i < 10; i++) {
+        await tap('.nh-chapter button:has-text("엔딩 다시 보기")')
+        await p.waitForSelector('.nh-stage[data-mode="ending"]', { timeout: 10000 })
+        await p.waitForTimeout(i % 3 === 0 ? 9000 : 2500)
+        if (run.touch) await p.tap('.nh-skip')
+        else await p.keyboard.press('e')
+        await p.waitForSelector('.nh-stage[data-mode="chapter"]', { timeout: 15000 })
+        if (i % 5 === 4) log.samples.push(await sample())
+      }
+      for (let i = 0; i < 3; i++) {
+        await p.reload()
+        await p.waitForSelector('.nh-stage[data-mode="title"]', { timeout: 60000 })
+        await settledE()
+        const state = await p.locator('.nh-title__state').innerText()
+        if (!state.includes('완료')) throw new Error(`the title does not say the chapter is done: ${state}`)
+        await tap('text=이어하기')
+        await p.waitForSelector('.nh-stage[data-mode="chapter"]', { timeout: 15000 })
+      }
+      if (Object.keys((await progressOf()).memories).sort().join() !== mems) throw new Error('the memories changed with the ending again')
+      const backups = await p.evaluate((k) => Object.keys(localStorage).filter((x) => x.startsWith(`${k}:backup-chapter01`)).length, KEY)
+      if (backups !== 1) throw new Error(`${backups} chapter backups`)
+      log.replays = 10
+    } else if (kind === 'long') {
+      // a long stay on the night street, walking now and then
+      for (let i = 0; i < run.long / 20; i++) {
+        const k = i % 2 ? 'a' : 'd'
+        await p.keyboard.down(k)
+        await p.waitForTimeout(1500)
+        await p.keyboard.up(k)
+        await talkThroughE()
+        await p.waitForTimeout(18000)
+        if (i % 3 === 2) log.samples.push(await sample())
+      }
+    }
+    log.samples.push(await sample())
+    const errs = errors.length
+    const [a, z] = [log.samples[0], log.samples.at(-1)]
+    if (z.listeners > a.listeners + 2) throw new Error(`listeners grew ${a.listeners} -> ${z.listeners}`)
+    if (z.sources > 12) throw new Error(`${z.sources} sounds still live`)
+    if (z.contexts > 1) throw new Error(`${z.contexts} audio contexts live`)
+    if (z.heapMB > a.heapMB + 40) throw new Error(`memory grew ${a.heapMB} -> ${z.heapMB} MB`)
+    if (errs) throw new Error(`${errs} page errors`)
+    log.done = true
+  }
   const eveRun = async () => {
     // live sound sources, and listeners, counted in the page (what a long stay could leave behind)
     await p.addInitScript(() => {
@@ -978,6 +1185,10 @@ for (const run of RUNS) {
     }
     if (run.night) {
       await nightRun()
+      throw null
+    }
+    if (run.polish) {
+      await polishRun()
       throw null
     }
     await p.goto(`${SITE}?r=${run.name}#/game/nothing-happened`)

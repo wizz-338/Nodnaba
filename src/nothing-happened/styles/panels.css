@@ -209,7 +209,7 @@
   touch-action: none;
   -webkit-touch-callout: none;
 }
-.nh .nh-touch__acts button { border-radius: 1.2cqw; min-width: max(40px, 5cqw); min-height: max(40px, 5cqw); font-size: max(12px, 1.3cqw); }
+.nh .nh-touch__acts button { border-radius: 1.2cqw; min-width: max(44px, 5cqw); min-height: max(44px, 5cqw); font-size: max(12px, 1.3cqw); }
 .nh .nh-touch [data-touch='interact'], .nh .nh-touch [data-touch='advance'] { min-width: max(56px, 7.5cqw); min-height: max(56px, 7.5cqw); border-radius: 50%; background: rgba(255, 169, 184, 0.75); color: var(--plum); }
 .nh .nh-touch button:active { background: rgba(255, 217, 194, 0.85); color: var(--plum); }
 .nh-touch[data-mode='dialogue'] .nh-touch__walk { visibility: hidden; }

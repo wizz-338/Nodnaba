@@ -4310,5 +4310,96 @@ console.log('EPISODE 07 별다를 것 없는 하루: the way home, the night, CH
   })
 }
 
+// ---- DEV 0.0.9: polish (settings, text speed, the held remark, sounds, the old notice)
+{
+  const { TEXT_SPEEDS, TEXT_SIZES, VERSION } = await import('../src/nothing-happened/data/gameConfig.js')
+  const { finish, makeTempSound: makeSound } = await import('../src/nothing-happened/game/tempSounds.js')
+
+  await test('0.0.9 settings: an 0.0.8 save starts with normal text; speed and size are kept; nothing else changes', async () => {
+    assert.equal(VERSION, 'DEV 0.0.9')
+    const other = { 'nodnaba:survivor:save': 'keep me' }
+    const old = { version: 3, game: 'DEV 0.0.8', settings: { audio: { master: 0.4 }, motion: 'calm' }, progress: streetSave({ scene: 'neighborhood', player: { x: 600, facing: 1 } }) }
+    const store = storage({ ...other, [SAVE_KEY]: JSON.stringify(old) })
+    const g = await bootAt(null, store)
+    assert.deepEqual([g.game.save.textSpeed, g.game.save.textSize, g.game.save.motion], ['normal', 'normal', 'calm'])
+    g.game.setTextSpeed('fast')
+    g.game.setTextSize('larger')
+    g.game.destroy()
+    const doc = JSON.parse(store.getItem(SAVE_KEY))
+    assert.deepEqual([doc.version, doc.settings.textSpeed, doc.settings.textSize, doc.settings.motion, doc.settings.audio.master], [3, 'fast', 'larger', 'calm', 0.4])
+    assert.equal(doc.progress.scene, 'neighborhood')
+    assert.equal(store.getItem('nodnaba:survivor:save'), 'keep me')
+    const h = await bootAt(null, store)
+    assert.deepEqual([h.game.save.textSpeed, h.game.save.textSize], ['fast', 'larger'])
+    h.game.destroy()
+    // a broken value falls back to normal
+    const bad = storage({ [SAVE_KEY]: JSON.stringify({ ...old, settings: { ...old.settings, textSpeed: 'warp', textSize: 99 } }) })
+    const b = await bootAt(null, bad)
+    assert.ok(b.game.save.textSpeed in TEXT_SPEEDS && b.game.save.textSize in TEXT_SIZES)
+    b.game.destroy()
+  })
+
+  await test('0.0.9 text speed: faster settings show more letters in the same time; "at once" shows the whole line', () => {
+    const scripts = { t: [{ who: 'a', text: '가나다라마바사아자차카타파하가나다라마바사아자차카타파하' }] }
+    const shownAfter = (speed) => {
+      const d = new DialogueSystem(scripts)
+      d.speed = speed
+      d.start('t')
+      d.update(0.3)
+      return Math.floor(d.shown)
+    }
+    const [slow, normal, fast] = [TEXT_SPEEDS.slow, TEXT_SPEEDS.normal, TEXT_SPEEDS.fast].map(shownAfter)
+    assert.ok(slow < normal && normal < fast, [slow, normal, fast].join(','))
+    assert.equal(shownAfter(TEXT_SPEEDS.instant), scripts.t[0].text.length)
+  })
+
+  await test('0.0.9 sounds: no made sound goes over -1 dBFS; looping sounds join without a jump', () => {
+    for (const name of TEMP_SOUNDS) {
+      const loop = !!SOUNDS[name]?.loop
+      const d = finish(makeSound(name), loop)
+      let peak = 0
+      for (let i = 0; i < d.length; i++) peak = Math.max(peak, Math.abs(d[i]))
+      assert.ok(peak <= 0.8913, `${name} peak ${peak}`)
+      assert.ok(Number.isFinite(peak) && peak > 0, `${name} silent or broken`)
+      if (loop) assert.ok(Math.abs(d[d.length - 1] - d[0]) < 0.08, `${name} seam ${Math.abs(d[d.length - 1] - d[0])}`)
+    }
+  })
+
+  await test('0.0.9 Minseok: his own remark waits while a prompt is shown (at most 5 s); what the story says is not held', async () => {
+    const g = await withMinseok()
+    photoNow(g)
+    goTo(g, 'to-crossing')
+    travelled(g, 'railway_crossing')
+    talkThrough(g)
+    const sc = scene(g)
+    const prompt = { id: 'test-prompt', label: '보기' }
+    const hold = (secs) => {
+      for (let t = 0; t < secs; t += 0.1) {
+        g.game.ui.prompt = prompt
+        sc.update(0.1)
+      }
+    }
+    sc.queue.length = 0
+    sc.queue.push(['train-he', null, 'aside'])
+    hold(2)
+    assert.equal(g.game.ui.mode === 'dialogue', false)
+    assert.equal(sc.queue.length, 1)
+    hold(3.5)
+    assert.equal(sc.queue.length, 0, 'a held remark still comes after 5 s')
+    talkThrough(g)
+    // a story line is never held
+    sc.queue.push(['train-he', null])
+    hold(0.3)
+    assert.equal(sc.queue.length, 0)
+    g.game.destroy()
+  })
+
+  await test('0.0.9 the "ep7-dev" notice of 0.0.7 is gone; no other notice was removed', () => {
+    const src = readFileSync(new URL('../src/nothing-happened/components/Notice.jsx', import.meta.url), 'utf8')
+    assert.ok(!/['"]ep7-dev['"]\s*:/.test(src))
+    assert.ok(/'ep5-dev':/.test(src) && /'dev-end':/.test(src))
+  })
+}
+
 console.log(`\n${passed} passed, ${failed.length} failed`)
 process.exit(failed.length ? 1 : 0)
