@@ -1,0 +1,663 @@
+{
+ "version": "DEV 0.0.9",
+ "branch": "dev/nothing-happened",
+ "baseline": "03f2755 (DEV 0.0.8 public)",
+ "mergedToMain": false,
+ "deployed": false,
+ "integratedRun": {
+  "command": "npm run test:nothing:all -- --stress",
+  "commit": "a3763dd",
+  "start": "2027-01-01T06:43:26+09:00",
+  "end": "2027-01-01T11:30:37+09:00",
+  "exit": 0,
+  "total": 283,
+  "passed": 283,
+  "failed": 0,
+  "consoleProblems": 0,
+  "steps": {
+   "logic": [
+    138,
+    0
+   ],
+   "browser": [
+    52,
+    0
+   ],
+   "stress": [
+    93,
+    0
+   ],
+   "build": "passed",
+   "manoRun": "passed",
+   "manoColony": "passed",
+   "manoSurvivor": "passed",
+   "mordyTypecheck": "passed"
+  }
+ },
+ "separate": {
+  "hojo": {
+   "typecheck": "passed",
+   "logic": [
+    26,
+    0
+   ],
+   "e2e": "completed 390/960/844"
+  },
+  "warehouse": {
+   "logic": [
+    31,
+    0
+   ],
+   "e2e": [
+    42,
+    1
+   ],
+   "failure": "no console errors there: fonts.googleapis.com blocked by this environment (same as 0.0.8)"
+  }
+ },
+ "performance": {
+  "short": [
+   {
+    "place": "morning room",
+    "size": "1920x1080",
+    "v008": [
+     49.4,
+     54,
+     52.5
+    ],
+    "v009": [
+     51.6,
+     54.2,
+     54
+    ]
+   },
+   {
+    "place": "morning room",
+    "size": "1280x720",
+    "v008": [
+     60,
+     60,
+     60
+    ],
+    "v009": [
+     60,
+     60,
+     60
+    ]
+   },
+   {
+    "place": "morning room",
+    "size": "844x390",
+    "v008": [
+     60,
+     60,
+     60
+    ],
+    "v009": [
+     60,
+     60,
+     60
+    ]
+   },
+   {
+    "place": "day street",
+    "size": "1920x1080",
+    "v008": [
+     40,
+     43.9,
+     45.5
+    ],
+    "v009": [
+     55,
+     54.7,
+     56.1
+    ]
+   },
+   {
+    "place": "day street",
+    "size": "1280x720",
+    "v008": [
+     60,
+     60,
+     60
+    ],
+    "v009": [
+     59.6,
+     60,
+     60
+    ]
+   },
+   {
+    "place": "day street",
+    "size": "844x390",
+    "v008": [
+     60,
+     60,
+     60
+    ],
+    "v009": [
+     60,
+     60,
+     60
+    ]
+   },
+   {
+    "place": "day shop",
+    "size": "1920x1080",
+    "v008": [
+     56.2,
+     60,
+     59.8
+    ],
+    "v009": [
+     59.2,
+     60,
+     60
+    ]
+   },
+   {
+    "place": "day shop",
+    "size": "1280x720",
+    "v008": [
+     60,
+     60,
+     60
+    ],
+    "v009": [
+     60,
+     60,
+     60
+    ]
+   },
+   {
+    "place": "day shop",
+    "size": "844x390",
+    "v008": [
+     60,
+     60,
+     60
+    ],
+    "v009": [
+     60,
+     60,
+     60
+    ]
+   },
+   {
+    "place": "sunset hill",
+    "size": "1920x1080",
+    "v008": [
+     57.5,
+     60,
+     59.6
+    ],
+    "v009": [
+     59.4,
+     59.8,
+     59.8
+    ]
+   },
+   {
+    "place": "sunset hill",
+    "size": "1280x720",
+    "v008": [
+     59.8,
+     59.8,
+     60
+    ],
+    "v009": [
+     60,
+     60,
+     60
+    ]
+   },
+   {
+    "place": "sunset hill",
+    "size": "844x390",
+    "v008": [
+     60,
+     60,
+     60
+    ],
+    "v009": [
+     60,
+     60,
+     60
+    ]
+   },
+   {
+    "place": "night street",
+    "size": "1920x1080",
+    "v008": [
+     38.4,
+     45.7,
+     46.4
+    ],
+    "v009": [
+     56.8,
+     55,
+     57.3
+    ]
+   },
+   {
+    "place": "night street",
+    "size": "1280x720",
+    "v008": [
+     60,
+     60,
+     60
+    ],
+    "v009": [
+     60,
+     60,
+     60
+    ]
+   },
+   {
+    "place": "night street",
+    "size": "844x390",
+    "v008": [
+     60,
+     60,
+     60
+    ],
+    "v009": [
+     60,
+     60,
+     60
+    ]
+   },
+   {
+    "place": "night shop",
+    "size": "1920x1080",
+    "v008": [
+     55.7,
+     59.4,
+     60
+    ],
+    "v009": [
+     58.6,
+     58.2,
+     60
+    ]
+   },
+   {
+    "place": "night shop",
+    "size": "1280x720",
+    "v008": [
+     60,
+     60,
+     60
+    ],
+    "v009": [
+     60,
+     60,
+     60
+    ]
+   },
+   {
+    "place": "night shop",
+    "size": "844x390",
+    "v008": [
+     60,
+     60,
+     60
+    ],
+    "v009": [
+     60,
+     60,
+     60
+    ]
+   },
+   {
+    "place": "night room",
+    "size": "1920x1080",
+    "v008": [
+     52.6,
+     53.9,
+     55.9
+    ],
+    "v009": [
+     52.3,
+     52.3,
+     54.7
+    ]
+   },
+   {
+    "place": "night room",
+    "size": "1280x720",
+    "v008": [
+     60,
+     60,
+     60
+    ],
+    "v009": [
+     60,
+     60,
+     60
+    ]
+   },
+   {
+    "place": "night room",
+    "size": "844x390",
+    "v008": [
+     60,
+     60,
+     60
+    ],
+    "v009": [
+     60,
+     60,
+     60
+    ]
+   },
+   {
+    "place": "night view",
+    "size": "1920x1080",
+    "v008": [
+     48.2,
+     47.6,
+     47.7
+    ],
+    "v009": [
+     53.7,
+     53.6,
+     53.7
+    ]
+   },
+   {
+    "place": "night view",
+    "size": "1280x720",
+    "v008": [
+     57.1,
+     60,
+     59.4
+    ],
+    "v009": [
+     58.8,
+     58.8,
+     59.2
+    ]
+   },
+   {
+    "place": "night view",
+    "size": "844x390",
+    "v008": [
+     60,
+     60,
+     60
+    ],
+    "v009": [
+     60,
+     60,
+     60
+    ]
+   },
+   {
+    "place": "ending",
+    "size": "1920x1080",
+    "v008": [
+     33.5,
+     32.6,
+     39.8
+    ],
+    "v009": [
+     42.7,
+     42.9,
+     43.8
+    ]
+   },
+   {
+    "place": "ending",
+    "size": "1280x720",
+    "v008": [
+     58.8,
+     59.8,
+     59.4
+    ],
+    "v009": [
+     60,
+     59.8,
+     59.4
+    ]
+   },
+   {
+    "place": "ending",
+    "size": "844x390",
+    "v008": [
+     60,
+     60,
+     60
+    ],
+    "v009": [
+     59.8,
+     60,
+     60
+    ]
+   }
+  ],
+  "long": [
+   {
+    "id": "0.0.8|sunset hill 5 min",
+    "samples": 150,
+    "minutes": 5,
+    "fpsMin": 60,
+    "fpsAvg": 60.0,
+    "heapMB": [
+     5.9,
+     5.5
+    ],
+    "listeners": [
+     225,
+     262
+    ],
+    "nodes": [
+     238,
+     233
+    ]
+   },
+   {
+    "id": "0.0.8|night street 5 min",
+    "samples": 150,
+    "minutes": 5,
+    "fpsMin": 60,
+    "fpsAvg": 60.0,
+    "heapMB": [
+     7.6,
+     5.9
+    ],
+    "listeners": [
+     439,
+     281
+    ],
+    "nodes": [
+     758,
+     281
+    ]
+   },
+   {
+    "id": "0.0.8|night room 5 min",
+    "samples": 150,
+    "minutes": 5,
+    "fpsMin": 52.9,
+    "fpsAvg": 60.0,
+    "heapMB": [
+     7.9,
+     5.8
+    ],
+    "listeners": [
+     460,
+     294
+    ],
+    "nodes": [
+     759,
+     272
+    ]
+   },
+   {
+    "id": "0.0.8|night view 5 min",
+    "samples": 60,
+    "minutes": 5,
+    "fpsMin": 58.5,
+    "fpsAvg": 60.0,
+    "heapMB": [
+     8,
+     5.8
+    ],
+    "listeners": [
+     461,
+     281
+    ],
+    "nodes": [
+     786,
+     246
+    ]
+   },
+   {
+    "id": "0.0.8|ending x6",
+    "samples": 6,
+    "minutes": 4.7,
+    "fpsMin": 56.7,
+    "fpsAvg": 58.9,
+    "heapMB": [
+     7.6,
+     5.2
+    ],
+    "listeners": [
+     465,
+     281
+    ],
+    "nodes": [
+     791,
+     240
+    ]
+   },
+   {
+    "id": "0.0.9|sunset hill 5 min",
+    "samples": 150,
+    "minutes": 5,
+    "fpsMin": 59.5,
+    "fpsAvg": 60.0,
+    "heapMB": [
+     6.6,
+     5.1
+    ],
+    "listeners": [
+     229,
+     254
+    ],
+    "nodes": [
+     273,
+     234
+    ]
+   },
+   {
+    "id": "0.0.9|night street 5 min",
+    "samples": 150,
+    "minutes": 5,
+    "fpsMin": 59.5,
+    "fpsAvg": 60.0,
+    "heapMB": [
+     7.3,
+     5.9
+    ],
+    "listeners": [
+     441,
+     300
+    ],
+    "nodes": [
+     761,
+     311
+    ]
+   },
+   {
+    "id": "0.0.9|night room 5 min",
+    "samples": 150,
+    "minutes": 5,
+    "fpsMin": 58,
+    "fpsAvg": 60.0,
+    "heapMB": [
+     7.6,
+     5.7
+    ],
+    "listeners": [
+     462,
+     288
+    ],
+    "nodes": [
+     761,
+     257
+    ]
+   },
+   {
+    "id": "0.0.9|night view 5 min",
+    "samples": 60,
+    "minutes": 5,
+    "fpsMin": 58.5,
+    "fpsAvg": 60.0,
+    "heapMB": [
+     7,
+     5.2
+    ],
+    "listeners": [
+     463,
+     283
+    ],
+    "nodes": [
+     792,
+     248
+    ]
+   },
+   {
+    "id": "0.0.9|ending x6",
+    "samples": 6,
+    "minutes": 4.6,
+    "fpsMin": 58.8,
+    "fpsAvg": 59.5,
+    "heapMB": [
+     7.9,
+     5.2
+    ],
+    "listeners": [
+     467,
+     283
+    ],
+    "nodes": [
+     792,
+     242
+    ]
+   }
+  ]
+ },
+ "playtimeAutomatedMinutes": {
+  "A": 6.6,
+  "B": 6.2,
+  "C": null,
+  "D": 9.0,
+  "E": 10.8
+ },
+ "unchanged": [
+  "character sprites (32 files byte-identical)",
+  "NPC behaviour",
+  "music files"
+ ],
+ "unverified": [
+  "listening quality",
+  "real phones and GPUs",
+  "public site",
+  "bus-stop NPC flake cause",
+  "human play time"
+ ],
+ "outputs": [
+  "NH-demo-morning/store/bus/rooftop/river/sunset/night/bedroom.png",
+  "NH-keyvisual-16x9/4x5/1x1.png",
+  "NH-trailer-30s.mp4",
+  "NH-trailer-60s.mp4",
+  "DEV-0.0.9-before-after.png",
+  "DEV-0.0.9-before-after-2.png",
+  "DEV-0.0.9-character-comparison.png",
+  "DEV-0.0.9-ui-comparison.png",
+  "DEV-0.0.9-screenshots.png",
+  "NH-DEV-0.0.9-listening-pack.zip"
+ ]
+}

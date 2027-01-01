@@ -38,3 +38,10 @@ Kept for session restarts. Spec: `DEV-0.0.9.md` (verbatim).
 - [x] Text: one ellipsis (… for ..., 34 lines), Minseok's spoken lines without chat laughs (ㅋㅋ/ㅇㅋ
   in speech -> 야./하하,/오케이); phone messages keep theirs. Tests' quoted lines updated to match.
 - logic 133/133.
+- [x] Key visuals from a real hill frame; trailer drafts (30 s, 60 s) recorded from the build
+  (scripts/nothing-happened-trailer.mjs); before/after sheets; listening pack.
+- [x] Tests: logic +5 (138), e2e path H and phones at three sizes (52), stress +12 polish runs (93).
+  Found and fixed by the phone test: short menu buttons and touch action buttons under 44 px.
+- [x] Perf 0.0.8 vs 0.0.9, 3 sizes x 3 repeats, 5-minute runs and the ending six times.
+- [x] Docs: DEMO-0.1.0 checklist, English prep, text changes, play time, README, backlog.
+- [x] One integrated run with stress, start to end: 283/283 (a3763dd).
